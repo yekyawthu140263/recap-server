@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="my"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
 <title>Y&amp;S Recap</title>
 <style>
 @font-face{font-family:"A13_WenYoe";src:url("/fonts/A13-WenYoe.ttf") format("truetype")}
@@ -68,6 +70,11 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 .blurprev{position:absolute;background:rgba(10,20,35,.48);backdrop-filter:blur(14px) saturate(.65);-webkit-backdrop-filter:blur(14px) saturate(.65);border:2px dashed #38bdf8;border-radius:8px;box-shadow:inset 0 0 0 2px #ffffff55,0 2px 10px #0008;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;z-index:3;display:none}
 .blurprev .blab{position:absolute;left:6px;top:4px;background:#0284c7;color:#fff;font-size:12px;font-weight:800;border-radius:999px;padding:2px 9px;pointer-events:none}
 .blurprev .bhd{position:absolute;right:-16px;bottom:-16px;width:34px;height:34px;background:#0284c7;border:3px solid #fff;border-radius:50%;cursor:nwse-resize;touch-action:none;z-index:4}
+.pvloading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;background:#0f2a4acc;font-size:18px;font-weight:800;z-index:7;text-align:center;padding:16px}
+.pvloading .spin{width:42px;height:42px;border-radius:50%;border:5px solid #ffffff44;border-top-color:#fff;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#toast{position:fixed;left:16px;right:16px;bottom:104px;z-index:50;background:#991b1b;color:#fff;border-radius:14px;padding:14px 16px;font-weight:700;line-height:1.6;display:none;box-shadow:0 6px 24px #0005}
+.ver{font-size:11px;color:#94a3b8;font-weight:400}
 .tl{font-size:13px;line-height:1.7;background:#f1f7fe;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 </style></head><body>
 <div class="top"><div class="logo"><span>Y&amp;S</span> Recap</div></div>
@@ -86,7 +93,7 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 <div class="card" id="uploadCard">
   <div class="drop" id="drop"><div class="up">⬆</div><b>Video ဖိုင် ရွေးပါ</b>
   <div>ဒီနေရာကို ဆွဲထည့်လည်းရပါတယ် · MP4, MOV, MKV</div></div>
-  <input type="file" id="video" accept="video/mp4,video/quicktime,video/x-matroska" style="display:none">
+  <input type="file" id="video" accept="video/*,.mp4,.mov,.mkv,.m4v,.webm" style="display:none">
   <div class="note" id="fileName"></div>
   <div class="divider">သို့မဟုတ် Link ထည့်ပါ</div>
   <div class="linkrow"><input type="text" id="link" placeholder="🔗 TikTok / YouTube link">
@@ -98,10 +105,10 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 <div class="card" id="previewCard" style="display:none">
   <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px">
     <div style="font-size:20px;font-weight:800;word-break:break-all;flex:1" id="editorName">Video</div>
-    <button class="btn" id="changeVideo" style="flex:none;padding:9px 12px;font-size:14px">↺ Video ပြောင်းမယ်</button>
+    <div class="note" id="fileMeta" style="margin:0"></div><button class="btn" id="changeVideo" style="flex:none;padding:9px 12px;font-size:14px">↺ Video ပြောင်းမယ်</button>
   </div>
   <div class="preview" id="preview">
-    <div class="phone" id="phone"><video id="pv" playsinline preload="auto"></video><div id="borderPrev"></div><div class="cropbox" id="cropBox"><div class="grid"></div><div class="hd tl" data-c="tl"></div><div class="hd tr" data-c="tr"></div><div class="hd bl" data-c="bl"></div><div class="hd br" data-c="br"></div></div>
+    <div class="phone" id="phone"><video id="pv" playsinline webkit-playsinline muted preload="metadata"></video><div class="pvloading" id="pvLoading"><div class="spin"></div><div>Video ဖွင့်နေဆဲ…</div><div style="font-size:13px;font-weight:400" id="pvLoadingName"></div></div><div id="borderPrev"></div><div class="cropbox" id="cropBox"><div class="grid"></div><div class="hd tl" data-c="tl"></div><div class="hd tr" data-c="tr"></div><div class="hd bl" data-c="bl"></div><div class="hd br" data-c="br"></div></div>
       <div class="wm" id="wmPrev">Y&amp;SRECAP</div>
       <div class="blurprev" id="blurPrev"><span class="blab">Blur ဖုံး</span><div class="bhd" id="blurHandle"></div></div><div class="subbox" id="subPrev">ဒီနေရာမှာ စာတန်းထိုး ပေါ်မယ်</div></div>
     <div class="side">
@@ -342,14 +349,92 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 </div>
 </div>
 
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span></div>
+<div id="toast" role="alert"></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-21-1407</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
+<script>
+/* Early file handler: registered BEFORE the big main script, so picking a
+   video shows the editor synchronously even if main-script wiring fails. */
+(function(){
+var $=function(id){return document.getElementById(id);};
+var objUrl='';
+function toast(msg){var t=$('toast');if(!t)return;t.textContent='⚠️ '+msg;t.style.display='block';
+clearTimeout(t._h);t._h=setTimeout(function(){t.style.display='none';},6000);}
+window.__ysToast=toast;
+function fmtSize(n){if(!n&&n!==0)return'';var u=['B','KB','MB','GB'],i=0;
+while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(i?1:0)+' '+u[i];}
+function showEditorNow(name,sizeText){
+  var steps=$('stepsCard'),up=$('uploadCard'),pc=$('previewCard'),pv=$('preview'),
+      pb=$('playbar'),sc=$('settingsCard');
+  if(steps)steps.style.display='none';
+  if(up)up.style.display='none';
+  if(pc)pc.style.display='block';
+  if(pv)pv.style.display='flex';
+  if(pb)pb.style.display='flex';
+  if(sc)sc.style.display='block';
+  if($('editorName'))$('editorName').textContent=name||'Video';
+  if($('fileMeta'))$('fileMeta').textContent=sizeText||'';
+  if($('fileName'))$('fileName').textContent='🎬 '+(name||'Video');
+  if($('sumTop'))$('sumTop').textContent=name||'Video';
+  var ld=$('pvLoading');if(ld)ld.style.display='flex';
+  if($('pvLoadingName'))$('pvLoadingName').textContent=(name||'')+(sizeText?' · '+sizeText:'');
+  window.scrollTo(0,0);
+}
+window.__ysShowEditorNow=showEditorNow;
+function hideLoading(){var ld=$('pvLoading');if(ld)ld.style.display='none';}
+window.__ysHidePvLoading=hideLoading;
+function handleFile(f){
+  if(!f)return;
+  var sizeText=fmtSize(f.size);
+  /* 1) Editor FIRST, synchronously — before createObjectURL/metadata. */
+  showEditorNow(f.name,sizeText);
+  var okType=/^video\//.test(f.type||'')||/\.(mp4|mov|mkv|m4v|webm)$/i.test(f.name||'');
+  if(!okType){hideLoading();
+    toast('ဒီဖိုင်က Video ဖိုင် မဟုတ်နိုင်ပါ ('+f.name+') — MP4 / MOV / MKV ဖိုင် ရွေးပါ။ Editor ကိုတော့ ပြထားပေးပါတယ်။');
+    return;}
+  /* 2) Local preview only; upload happens on Start. */
+  try{
+    if(objUrl)URL.revokeObjectURL(objUrl);
+    objUrl=URL.createObjectURL(f);
+    window.__ysObjUrl=objUrl;
+    var v=$('pv');
+    v.muted=true;v.playsInline=true;v.preload='metadata';
+    v.src=objUrl;
+    if(v.load)v.load();
+  }catch(e){hideLoading();
+    toast('Video Preview ဖွင့်လို့ မရပါ — ဒါပေမဲ့ ▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့ ရပါတယ်။');}
+  /* 3) Let main script sync summary/overlays (never blocks editor). */
+  try{window.dispatchEvent(new CustomEvent('ys-file',{detail:{name:f.name,size:f.size}}));}catch(e){}
+  if(window.__ysAfterFile){try{window.__ysAfterFile(f);}catch(e){}}
+}
+window.__ysHandleFile=handleFile;
+var input=$('video'),drop=$('drop'),v=$('pv');
+if(input){
+  input.addEventListener('click',function(){input.value='';}); /* same file reselect */
+  input.addEventListener('change',function(){handleFile(input.files&&input.files[0]);});
+}
+if(drop&&input){
+  drop.addEventListener('click',function(){input.value='';input.click();});
+  drop.addEventListener('dragover',function(e){e.preventDefault();});
+  drop.addEventListener('drop',function(e){e.preventDefault();
+    var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+    if(f){try{input.files=e.dataTransfer.files;}catch(err){}handleFile(f);}});
+}
+if(v){
+  ['loadedmetadata','loadeddata','canplay'].forEach(function(ev){
+    v.addEventListener(ev,hideLoading);});
+  v.addEventListener('error',function(){hideLoading();
+    if(v.getAttribute('src'))toast('ဒီ Video ကို ဖုန်းမှာ Preview ပြလို့ မရပါ (codec မကိုက်နိုင်ပါ) — Editor မှာ settings ချိန်ပြီး ▶ စတင်ထုတ်မယ် နှိပ်လို့ ရပါတယ်။');},true);
+}
+})();
+</script>
 <script>
 const $=id=>document.getElementById(id);
 let downloadId='', blurCount=0, currentJob='';
 const state={mode:'ai',ratio:'9:16',sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.69},
-blurBox:{enabled:true,x:0,y:0.59,w:1,h:0.10}}; // full-width default over original subtitles let objUrl=''; let videoDur=0, trimPlaying=false, customFontFamily=''; // translation: manual Copy/Paste via Gemini only
+blurBox:{enabled:true,x:0,y:0.59,w:1,h:0.10}}; // full-width default over original subtitles
+let objUrl=''; let videoDur=0, trimPlaying=false, customFontFamily=''; // translation: manual Copy/Paste via Gemini only
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
 segWire('subAlignSeg',v=>{state.sub_align=v;state.sub_pos.x=v==='left'?0.08:v==='right'?0.92:0.5;syncSubPrev();});
@@ -359,16 +444,16 @@ $('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.clas
 $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $('tabs').querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
 document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));$(b.dataset.p).classList.add('on');});
-// upload / preview
-$('drop').onclick=()=>$('video').click();
-$('drop').ondragover=e=>e.preventDefault();
-$('drop').ondrop=e=>{e.preventDefault();if(e.dataTransfer.files[0]){$('video').files=e.dataTransfer.files;onFile();}};
-$('video').onchange=onFile;
+// upload / preview: file change is handled by the EARLY script above
+// (editor shows synchronously). Here we only sync settings afterwards.
+window.addEventListener('ys-file',()=>{downloadId='';});
+window.__ysAfterFile=()=>{try{summary();syncSubPrev();syncWm();}catch(e){}};
 // In-place transform: upload card is replaced at the same top position by the editor.
-function showEditor(){$('stepsCard').style.display='none';$('uploadCard').style.display='none';
+function showEditor(){if(window.__ysShowEditorNow)window.__ysShowEditorNow($('editorName').textContent,'');
+else{$('stepsCard').style.display='none';$('uploadCard').style.display='none';
 $('previewCard').style.display='block';$('preview').style.display='flex';$('playbar').style.display='flex';
-$('settingsCard').style.display='block';summary();syncSubPrev();syncWm();
-window.scrollTo({top:0,behavior:'smooth'});}
+$('settingsCard').style.display='block';window.scrollTo(0,0);}
+try{summary();syncSubPrev();syncWm();}catch(e){}}
 function showUpload(){const pvEl=$('pv');pvEl.pause();pvEl.removeAttribute('src');pvEl.load();
 downloadId='';$('video').value='';$('link').value='';$('fileName').textContent='';
 $('sumTop').textContent='Video မရွေးရသေး';$('playBtn').textContent='▶';trimPlaying=false;setTrimDuration(0);
@@ -377,11 +462,7 @@ $('stepsCard').style.display='block';$('uploadCard').style.display='block';summa
 window.scrollTo({top:0,behavior:'smooth'});}
 $('changeVideo').onclick=showUpload;
 function onFile(){const f=$('video').files[0];if(!f)return;downloadId='';
-$('fileName').textContent='🎬 '+f.name;$('sumTop').textContent=f.name;$('editorName').textContent=f.name;
-showEditor(); // editor appears INSTANTLY, before metadata loads
-if(objUrl)URL.revokeObjectURL(objUrl);
-objUrl=URL.createObjectURL(f); // local preview only — upload happens on ▶ စတင်ထုတ်မယ်
-const pvEl=$('pv');pvEl.preload='auto';pvEl.src=objUrl;}
+if(window.__ysHandleFile)window.__ysHandleFile(f);}
 $('pasteBtn').onclick=async()=>{try{$('link').value=await navigator.clipboard.readText();}catch(e){alert('Paste လုပ်ဖို့ Link အကွက်ကို ဖိထားပြီး Paste ရွေးပါ');}};
 $('dlLink').onclick=async()=>{const url=$('link').value.trim();if(!url){alert('Link အရင် ထည့်ပါ');return;}
 $('dlLink').disabled=true;$('dlLink').textContent='⏳ ဒေါင်းနေဆဲ...';
@@ -389,7 +470,7 @@ try{const r=await fetch('/api/link-download',{method:'POST',headers:{'Content-Ty
 const d=await r.json();if(!r.ok)throw new Error(d.detail||'ဒေါင်းလို့ မရပါ');
 downloadId=d.download_id;$('video').value='';$('fileName').textContent='🎬 Link Video ('+d.duration+'s) ရပြီ';
 $('sumTop').textContent='Link Video';$('editorName').textContent=d.filename||'link-video.mp4';
-$('pv').src='/api/link-download/'+downloadId+'/video';setTrimDuration(d.duration||0);showEditor();
+showEditor();$('pv').muted=true;$('pv').preload='metadata';$('pv').src='/api/link-download/'+downloadId+'/video';setTrimDuration(d.duration||0);
 }catch(e){alert(e.message);}finally{$('dlLink').disabled=false;$('dlLink').textContent='⬇ Link ကနေ ဒေါင်းမယ်';}};
 // side buttons
 $('blurBtn').onclick=()=>{$('fit').value='blur';exitCropMode();
@@ -532,7 +613,7 @@ $('time').textContent=fmt(pv.currentTime)+' / '+fmt(pv.duration);};
 $('seek').oninput=()=>{if(pv.duration)pv.currentTime=$('seek').value/100*pv.duration;};
 function summary(){const fit=$('fit').value==='blur'?'Blur':$('fit').value==='crop'?'Crop':'အမည်း';
 $('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · စာတန်းဖွင့် · မြန်မာ · Gemini Manual';}
-syncSliders();summary();
+try{syncSliders();summary();}catch(e){console.warn(e);}
 
 // ---- Crop editor (drag/resize, aspect locked to ratio) ----
 function ratioVal(){const m={'9:16':9/16,'1:1':1,'4:5':4/5,'16:9':16/9};return m[state.ratio]||0;}
