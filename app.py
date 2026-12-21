@@ -11,6 +11,7 @@ The user's API key is sent per-request from the browser, used once, and
 never logged or saved on the server.
 """
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -880,6 +881,58 @@ def health():
             "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS,
             "voices": VOICE_LABELS, "ratios": list(RATIOS) + ["original"],
             "fits": FITS, "modes": MODES, "encoder": detect_encoder()}
+
+
+PREVIEW_NAMES = {"thiha": "သီဟ", "nilar": "နီလာ", "gtts": "Google"}
+_preview_lock = threading.Lock()
+
+
+@app.get("/api/voice-preview")
+def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
+                  pitch: str = "4", clarity: str = "clear"):
+    """Short sample in the SELECTED voice/settings. Never substitutes a
+    different voice: if Thiha/Nilar (edge-tts) fails, return a Burmese
+    error so the user knows, instead of playing Google voice as 'Thiha'."""
+    opts = clean_options({"voice": voice, "voice_speed_60": voice_speed_60,
+                          "pitch": pitch, "clarity": clarity})
+    key = hashlib.sha1(json.dumps(
+        {k: opts[k] for k in ("voice", "voice_speed_60", "pitch", "clarity")},
+        sort_keys=True).encode()).hexdigest()[:16]
+    cache = Path(os.environ.get("RECAP_PREVIEW_DIR",
+                                "/tmp/recap-voice-preview"))
+    cache.mkdir(parents=True, exist_ok=True)
+    out = cache / f"preview_{key}.mp3"
+    if out.exists() and out.stat().st_size > 500:
+        return FileResponse(out, media_type="audio/mpeg",
+                            filename="voice-preview.mp3")
+    text = (f"မင်္ဂလာပါ၊ ဒါက {PREVIEW_NAMES[opts['voice']]}အသံ "
+            "အစမ်းနားထောင်တာပါ။")
+    with _preview_lock:
+        if out.exists() and out.stat().st_size > 500:
+            return FileResponse(out, media_type="audio/mpeg",
+                                filename="voice-preview.mp3")
+        raw = cache / f"raw_{key}.mp3"
+        try:
+            # force_gtts only when Google voice itself is selected
+            _synth_one(text, opts, raw, force_gtts=opts["voice"] == "gtts")
+        except Exception as e:
+            raw.unlink(missing_ok=True)
+            raise HTTPException(
+                502, f"{VOICE_LABELS[opts['voice']]} အစမ်းအသံ ထုတ်လို့ "
+                     f"မရပါ — ဆက်သွယ်မှု ပြတ်နေနိုင်ပါတယ်။ "
+                     f"ခဏနေမှ ထပ်နှိပ်ကြည့်ပါ။ ({e})")
+        af = clarity_chain(opts["clarity"])
+        if opts["voice"] == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
+            af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
+        r = run(["ffmpeg", "-y", "-i", str(raw), "-af", af,
+                 "-ac", "1", "-ar", "48000", "-codec:a", "libmp3lame",
+                 "-b:a", "96k", str(out)])
+        raw.unlink(missing_ok=True)
+        if r.returncode != 0 or not out.exists() or out.stat().st_size < 500:
+            out.unlink(missing_ok=True)
+            raise HTTPException(500, "အစမ်းအသံဖိုင် ပြောင်းလို့ မရပါ။")
+    return FileResponse(out, media_type="audio/mpeg",
+                        filename="voice-preview.mp3")
 
 
 @app.post("/api/link-download")
