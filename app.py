@@ -77,6 +77,7 @@ STEPS = [
 
 
 def set_job(job_id: str, **kw) -> None:
+    kw.setdefault("updated_at", time.time())
     with jobs_lock:
         jobs.setdefault(job_id, {}).update(kw)
 
@@ -401,16 +402,50 @@ def encoder_args(encoder: str, preset_name: str) -> list[str]:
 # ---------------------------------------------------------------- pipeline
 
 def extract_audio(video: Path, wav: Path) -> None:
-    r = run(["ffmpeg", "-y", "-i", str(video), "-vn", "-ac", "1",
-             "-ar", "16000", str(wav)])
+    # Fastest path for Whisper: first audio stream only, 16 kHz mono PCM.
+    r = run(["ffmpeg", "-y", "-i", str(video), "-map", "0:a:0", "-vn",
+             "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)])
     if r.returncode != 0:
         raise RuntimeError("အသံ ထုတ်ယူလို့ မရပါ — Video ဖိုင် ပျက်နေနိုင်ပါတယ်။")
 
 
-def transcribe(wav: Path) -> list[dict]:
-    """Return [{start, end, text}] with timestamps (VAD-filtered)."""
+_whisper_model = None
+_whisper_lock = threading.Lock()
+
+
+def _get_whisper_model():
+    """Load once per process and reuse — reloading (or re-downloading)
+    the model on every job was a big part of the 16% stall on Render."""
+    global _whisper_model
+    if _whisper_model is None:
+        with _whisper_lock:
+            if _whisper_model is None:
+                try:
+                    from faster_whisper import WhisperModel
+                except ImportError:
+                    raise RuntimeError(
+                        "faster-whisper မသွင်းရသေးပါ။ Server မှာ ဒီ command run ပါ: "
+                        "pip install faster-whisper (Docker သုံးရင် အလိုအလျောက် ပါပြီးသားပါ)")
+                # Render free is a fraction of a CPU: 2 threads is the
+                # sweet spot; more threads just thrash the shared core.
+                threads = int(os.environ.get(
+                    "WHISPER_THREADS",
+                    str(max(1, min(2, os.cpu_count() or 1)))))
+                _whisper_model = WhisperModel(
+                    WHISPER_MODEL, device=WHISPER_DEVICE,
+                    compute_type=WHISPER_COMPUTE, cpu_threads=threads,
+                    num_workers=1)
+    return _whisper_model
+
+
+def transcribe(wav: Path, progress_cb=None) -> list[dict]:
+    """Return [{start, end, text}] with timestamps (VAD-filtered).
+
+    Fastest settings (beam 1) and segments are consumed lazily so
+    progress_cb(count, last_end_seconds) fires as each line arrives —
+    the UI can show real movement instead of sitting at 16%."""
     if MOCK_TRANSCRIPT:
-        return [
+        mock = [
             {"start": 0.0, "end": 12.0,
              "text": "她出生时丑到吓坏了接生医生，三个哥哥来看她都吓跑了。"},
             {"start": 18.0, "end": 30.0,
@@ -418,17 +453,22 @@ def transcribe(wav: Path) -> list[dict]:
             {"start": 30.0, "end": 42.0,
              "text": "十八年没人管她，直到她考上明州大学，家里才接她回来。"},
         ]
-    try:
-        from faster_whisper import WhisperModel
-    except ImportError:
-        raise RuntimeError(
-            "faster-whisper မသွင်းရသေးပါ။ Server မှာ ဒီ command run ပါ: "
-            "pip install faster-whisper (Docker သုံးရင် အလိုအလျောက် ပါပြီးသားပါ)")
-    model = WhisperModel(WHISPER_MODEL, device=WHISPER_DEVICE,
-                         compute_type=WHISPER_COMPUTE)
-    segments, _info = model.transcribe(str(wav), vad_filter=True)
-    out = [{"start": round(s.start, 2), "end": round(s.end, 2),
-            "text": s.text.strip()} for s in segments if s.text.strip()]
+        if progress_cb:
+            for i, m in enumerate(mock, 1):
+                progress_cb(i, m["end"])
+        return mock
+    model = _get_whisper_model()
+    segments, _info = model.transcribe(
+        str(wav), beam_size=1, best_of=1, vad_filter=True,
+        condition_on_previous_text=False, word_timestamps=False,
+        temperature=0.0)
+    out = []
+    for s in segments:
+        if s.text.strip():
+            out.append({"start": round(s.start, 2), "end": round(s.end, 2),
+                        "text": s.text.strip()})
+            if progress_cb:
+                progress_cb(len(out), s.end)
     if not out:
         raise RuntimeError("စာသား ပြောင်းလို့ မရပါ — Video ထဲ စကားပြောသံ မကြားရပါ။")
     return out
@@ -1077,7 +1117,36 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
         wav = work / "audio.wav"
         extract_audio(video, wav)
         step(1)
-        transcript = transcribe(wav)
+        t0 = time.time()
+        set_job(job_id, step_label="စာသားပြောင်းနေဆဲ (Transcript)…",
+                transcript_lines_done=0, log=log)
+
+        def _tx_progress(count: int, last_end: float) -> None:
+            # Map audio position onto 16% -> 32% of the whole job.
+            frac = min(1.0, last_end / total) if total > 0 else 0.0
+            set_job(job_id, percent=int(16 + frac * 16),
+                    transcript_lines_done=count,
+                    step_label=(f"စာသားပြောင်းနေဆဲ… {count} ကြောင်း ရပြီ "
+                                f"({int(last_end)}/{int(total)} စက္ကန့်)"),
+                    log=log)
+
+        # Heartbeat: even while Whisper is chewing a long silent stretch
+        # (no new segment), updated_at keeps moving so the UI can tell
+        # "slow" apart from "stuck".
+        stop_hb = threading.Event()
+
+        def _heartbeat() -> None:
+            while not stop_hb.wait(10):
+                set_job(job_id, heartbeat_at=time.time(),
+                        elapsed_sec=int(time.time() - t0))
+
+        hb = threading.Thread(target=_heartbeat, daemon=True)
+        hb.start()
+        try:
+            transcript = transcribe(wav, progress_cb=_tx_progress)
+        finally:
+            stop_hb.set()
+        log.append(f"Transcript ကြာချိန် {int(time.time() - t0)} စက္ကန့်")
         speaking = speaking_ranges(transcript, total)
         gaps = non_speaking_ranges(speaking, total)
         log.append(f"Transcript {len(transcript)} ကြောင်း၊ စကားပြောအပိုင်း "
@@ -1379,9 +1448,14 @@ async def submit_translation(job_id: str, payload: dict):
 @app.get("/api/jobs/{job_id}")
 def job_status(job_id: str):
     with jobs_lock:
-        job = jobs.get(job_id)
+        job = dict(jobs.get(job_id) or {})
     if not job:
         raise HTTPException(404, "Job မတွေ့ပါ။")
+    now = time.time()
+    if job.get("created"):
+        job["age_sec"] = int(now - job["created"])
+    if job.get("updated_at"):
+        job["since_update_sec"] = int(now - job["updated_at"])
     return JSONResponse(job)
 
 

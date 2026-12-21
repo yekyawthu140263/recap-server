@@ -6,12 +6,20 @@ RUN useradd -m -u 1000 user
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+# Pre-download the Whisper model INTO the image at build time, so the
+# first job on Render free does not sit downloading it at "16%".
+# Cache lives in /app/hf-cache (image layer), NOT /tmp.
+ARG WHISPER_MODEL=tiny
+ENV HOME=/tmp HF_HOME=/app/hf-cache WHISPER_MODEL=${WHISPER_MODEL}
+RUN mkdir -p /app/hf-cache && python -c "\
+from faster_whisper import WhisperModel; \
+WhisperModel('${WHISPER_MODEL}', device='cpu', compute_type='int8')" \
+    && chown -R user:user /app/hf-cache
 COPY . .
-RUN mkdir -p /app/jobs /tmp/hf-cache && chown -R user:user /app /tmp/hf-cache
+RUN mkdir -p /app/jobs && chown -R user:user /app
 USER user
 # Do NOT hard-set PORT here: Render injects PORT (default 10000) at runtime
 # and the app must bind 0.0.0.0:$PORT. HF Spaces/local fall back to 7860
 # (README frontmatter app_port: 7860).
-ENV HOME=/tmp HF_HOME=/tmp/hf-cache WHISPER_MODEL=small
 EXPOSE 7860
 CMD ["sh", "-c", "PORT=${PORT:-7860} exec python app.py"]
