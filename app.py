@@ -43,7 +43,9 @@ VOICES = {"thiha": "my-MM-ThihaNeural", "nilar": "my-MM-NilarNeural",
 VOICE_LABELS = {"thiha": "သီဟ (Thiha) အမျိုးသားအသံ",
                 "nilar": "နီလာ (Nilar) အမျိုးသမီးအသံ",
                 "gtts": "Google အမျိုးသမီး AI အသံ (gTTS)"}
-RATIOS = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080)}
+RATIOS = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080), "4:5": (1080, 1350)}
+MODES = ("ai", "pro", "subtitle", "script")
+TRANSLATION_MODES = ("manual", "auto")
 FITS = ("blur", "crop", "black")
 CLARITIES = ("normal", "clear", "clearest")
 RENDER_PRESETS = {"fast": ("veryfast", 23), "balanced": ("faster", 21),
@@ -138,9 +140,19 @@ def clean_options(raw: dict) -> dict:
         "speed": speed_mult,
         "voice_speed_60": v60,
         "clarity": pick("clarity", CLARITIES, "clear"),
-        "pitch": int(num("pitch", 0, -10, 10)),
+        "pitch": int(num("pitch", 4, -10, 10)),
         "gap_speed": gap if gap in ("2", "3", "4", "trim") else "3",
         "render_preset": pick("render_preset", tuple(RENDER_PRESETS), "fast"),
+        "mode": pick("mode", MODES, "ai"),
+        "translation_mode": pick("translation_mode", TRANSLATION_MODES, "manual"),
+        "blur_count": int(num("blur_count", 0, 0, 5)),
+        "blur_full": str(raw.get("blur_full", "1")).lower() in ("1","true","on","yes"),
+        "blur_height_pct": num("blur_height_pct", 10, 3, 40),
+        "blur_bottom_pct": num("blur_bottom_pct", 31, 0, 80),
+        "watermark_on": str(raw.get("watermark_on", "1")).lower() in ("1","true","on","yes"),
+        "watermark_text": re.sub(r"[^A-Za-z0-9 &._-]", "", str(raw.get("watermark_text") or "Y&SRECAP"))[:30] or "Y&SRECAP",
+        "watermark_size": int(num("watermark_size", 30, 12, 80)),
+        "watermark_opacity": num("watermark_opacity", 25, 0, 100),
     }
 
 
@@ -293,13 +305,18 @@ def merge_transcript_lines(transcript: list[dict]) -> list[dict]:
     return lines
 
 
-def build_translation_prompt(lines: list[dict]) -> str:
+def build_translation_prompt(lines: list[dict], mode: str = "ai") -> str:
     """The user's exact dubbing-translator prompt contract."""
     n = len(lines)
     inputs = "\n".join(
         f'ID: {l["id"]} | Duration: {l["duration"]}s | Text: "{l["text"]}"'
         for l in lines)
-    return f"""You are a professional video dubbing translator. You MUST translate the following Chinese subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+    mode_note = {
+        "pro": " PRO MODE: use richer, more polished storytelling and stronger hooks, still natural spoken Burmese.",
+        "subtitle": " SUBTITLE MODE: keep lines extra short and clear for on-screen captions.",
+        "script": " SCRIPT MODE: retell as an engaging recap script in your own words, following the actions in order.",
+    }.get(mode, "")
+    return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following Chinese subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Inputs:
 {inputs}"""
@@ -439,7 +456,8 @@ def _narration_gemini(prompt: str, api_key: str, model: str) -> str:
 
 
 def make_narration(transcript: list[dict], api_key: str, model: str,
-                   provider: str = "gemini", total: float = 0.0) -> dict:
+                   provider: str = "gemini", total: float = 0.0,
+                   mode: str = "ai") -> dict:
     provider = (provider or "gemini").strip().lower()
     if provider not in PROVIDERS:
         raise RuntimeError("Provider မှားနေပါတယ် — Gemini ဒါမှမဟုတ် OpenRouter ရွေးပါ။")
@@ -452,7 +470,7 @@ def make_narration(transcript: list[dict], api_key: str, model: str,
     lines = merge_transcript_lines(transcript)
     if not lines:
         raise RuntimeError("Transcript စာကြောင်း မရှိပါ။")
-    prompt = build_translation_prompt(lines)
+    prompt = build_translation_prompt(lines, mode)
     model = (model or "").strip() or PROVIDERS[provider]
 
     def call(p: str) -> str:
@@ -609,10 +627,14 @@ def wrap_caption(text: str, width: int = 34, max_lines: int = 3) -> str:
     return "\\N".join(lines[:max_lines])
 
 
-def build_ass(title: str, pieces: list[dict], w: int, h: int) -> str:
+def build_ass(title: str, pieces: list[dict], w: int, h: int, opts: dict | None = None) -> str:
     scale = min(w, h) / 1080.0
     title_fs, cap_fs = int(64 * scale), int(48 * scale)
-    margin_v = int(120 * scale) if h >= w else int(60 * scale)
+    opts = opts or {}
+    if opts.get("blur_full") or opts.get("blur_count"):
+        margin_v = int(h * float(opts.get("blur_bottom_pct", 31)) / 100)
+    else:
+        margin_v = int(120 * scale) if h >= w else int(60 * scale)
     head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {w}
@@ -705,11 +727,42 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
         raise RuntimeError("Narration အသံ ဆက်လို့ မရပါ။")
 
     ass = work / "subs.ass"
-    ass.write_text(build_ass(title, pieces, w, h), encoding="utf-8")
+    ass.write_text(build_ass(title, pieces, w, h, opts), encoding="utf-8")
     fonts = str(FONTS_DIR) if FONTS_DIR.exists() else "/usr/share/fonts"
-    vf = f"subtitles={ass}:fontsdir={fonts}"
+    # Blur box over original subtitles + watermark + captions, one pass.
+    chain = "[0:v]"
+    graph_parts = []
+    cur = "0:v"
+    if opts.get("blur_full") or opts.get("blur_count"):
+        bh = max(20, int(h * float(opts.get("blur_height_pct", 10)) / 100))
+        by = max(0, h - int(h * float(opts.get("blur_bottom_pct", 31)) / 100) - bh)
+        bw = w if opts.get("blur_full") else int(w * 0.92)
+        bx = (w - bw) // 2
+        graph_parts.append(
+            f"[{cur}]split=2[base][cropin];"
+            f"[cropin]crop={bw}:{bh}:{bx}:{by},boxblur=18:2,eq=brightness=-0.12[blurred];"
+            f"[base][blurred]overlay={bx}:{by}[boxed]")
+        cur = "boxed"
+    if opts.get("watermark_on") and opts.get("watermark_text"):
+        scale = min(w, h) / 1080.0
+        fs = max(14, int(opts.get("watermark_size", 30) * scale * 1.6))
+        alpha = float(opts.get("watermark_opacity", 25)) / 100.0
+        wm = str(opts["watermark_text"]).replace(":", "").replace("'", "")
+        font = next((f for f in (
+            Path("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"),
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+            Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+            FONTS_DIR / "NotoSansMyanmar-Bold.ttf") if f.exists()),
+            FONTS_DIR / "NotoSansMyanmar-Bold.ttf")
+        graph_parts.append(
+            f"[{cur}]drawtext=fontfile={font}:text='{wm}':fontsize={fs}:"
+            f"fontcolor=white@{alpha:.2f}:x=(w-text_w)/2:y=(h-text_h)/2[wmout]")
+        cur = "wmout"
+    graph_parts.append(f"[{cur}]subtitles={ass}:fontsdir={fonts}[vfinal]")
+    graph = ";".join(graph_parts)
     r = run(["ffmpeg", "-y", "-i", str(silent), "-i", str(narration),
-             "-vf", vf, "-map", "0:v", "-map", "1:a", *enc, "-r", "30",
+             "-filter_complex", graph, "-map", "[vfinal]", "-map", "1:a",
+             *enc, "-r", "30",
              "-c:a", "aac", "-b:a", "160k", "-shortest", str(out_path)])
     if r.returncode != 0:
         raise RuntimeError("နောက်ဆုံး Render မအောင်မြင်ပါ။")
@@ -725,34 +778,19 @@ def timeline_text(pieces: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def run_job(job_id: str, video: Path, api_key: str, model: str,
-            provider: str, opts: dict) -> None:
+
+job_contexts: dict[str, dict] = {}
+
+
+def _finish_job(job_id: str, narration: dict) -> None:
+    ctx = job_contexts[job_id]
+    video, opts, total, log = ctx["video"], ctx["opts"], ctx["total"], ctx["log"]
     work = JOBS_DIR / job_id
-    log: list[str] = []
     try:
         def step(idx: int) -> None:
             key, label = STEPS[idx]
             set_job(job_id, status="running", step=key, step_label=label,
                     percent=int(idx / len(STEPS) * 100), log=log)
-
-        total = probe_duration(video)
-        step(0)
-        wav = work / "audio.wav"
-        extract_audio(video, wav)
-        step(1)
-        transcript = transcribe(wav)
-        speaking = speaking_ranges(transcript, total)
-        gaps = non_speaking_ranges(speaking, total)
-        log.append(f"Transcript {len(transcript)} ကြောင်း၊ စကားပြောအပိုင်း "
-                   f"{len(speaking)} ပိုင်း၊ မပြောတဲ့အပိုင်း {len(gaps)} ပိုင်း")
-        (work / "transcript.json").write_text(
-            json.dumps({"transcript": transcript, "speaking": speaking,
-                        "non_speaking": gaps}, ensure_ascii=False, indent=1),
-            encoding="utf-8")
-        step(2)
-        narration = make_narration(transcript, api_key, model, provider,
-                                   total=total)
-        api_key = ""  # drop from memory as soon as used
         log.extend(narration.get("log") or [])
         caption_full = (narration["caption"] + "\n"
                         + " ".join(narration.get("hashtags") or []))
@@ -768,19 +806,17 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
                      "out_dur": p["out_dur"], "text": p["text"],
                      "speed": p.get("speed")} for p in pieces]
         (work / "narration.txt").write_text(
-            "\n\n".join(s["text"] for s in segments)
+            "\n\n".join(sg["text"] for sg in segments)
             + "\n\n--- Timeline ---\n" + timeline_text(pieces),
             encoding="utf-8")
         (work / "caption.txt").write_text(
             f"{narration['title']}\n\n{caption_full}", encoding="utf-8")
-        set_job(job_id, title=narration["title"],
-                caption=caption_full, hashtags=narration.get("hashtags"),
-                timeline=timeline,
+        set_job(job_id, title=narration["title"], caption=caption_full,
+                hashtags=narration.get("hashtags"), timeline=timeline,
                 voice_used=voice_label, log=log)
         step(5)
         out = work / "recap.mp4"
-        info = render_video(video, narration["title"], pieces, work, out,
-                            opts)
+        info = render_video(video, narration["title"], pieces, work, out, opts)
         log.append(f"Render: {info['width']}x{info['height']} "
                    f"({opts['ratio']}, {opts['fit']}), encoder "
                    f"{info['encoder']}, preset {opts['render_preset']}")
@@ -788,7 +824,51 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
                 duration=round(probe_duration(out), 1), log=log,
                 encoder=info["encoder"],
                 output_size=f"{info['width']}x{info['height']}")
-    except Exception as e:  # surface Burmese message to UI
+    except Exception as e:
+        set_job(job_id, status="error", error=str(e), log=log)
+
+
+def run_job(job_id: str, video: Path, api_key: str, model: str,
+            provider: str, opts: dict) -> None:
+    work = JOBS_DIR / job_id
+    log: list[str] = []
+    try:
+        def step(idx: int) -> None:
+            key, label = STEPS[idx]
+            set_job(job_id, status="running", step=key, step_label=label,
+                    percent=int(idx / len(STEPS) * 100), log=log)
+        total = probe_duration(video)
+        step(0)
+        wav = work / "audio.wav"
+        extract_audio(video, wav)
+        step(1)
+        transcript = transcribe(wav)
+        speaking = speaking_ranges(transcript, total)
+        gaps = non_speaking_ranges(speaking, total)
+        log.append(f"Transcript {len(transcript)} ကြောင်း၊ စကားပြောအပိုင်း "
+                   f"{len(speaking)} ပိုင်း၊ မပြောတဲ့အပိုင်း {len(gaps)} ပိုင်း")
+        (work / "transcript.json").write_text(
+            json.dumps({"transcript": transcript, "speaking": speaking,
+                        "non_speaking": gaps}, ensure_ascii=False, indent=1),
+            encoding="utf-8")
+        lines = merge_transcript_lines(transcript)
+        prompt = build_translation_prompt(lines, opts.get("mode", "ai"))
+        job_contexts[job_id] = {"video": video, "opts": opts, "total": total,
+                                "log": log, "lines": lines,
+                                "transcript": transcript}
+        if opts.get("translation_mode") == "manual":
+            set_job(job_id, status="awaiting_translation", percent=33,
+                    step="narration",
+                    step_label="Transcript ရပြီ — ဘာသာပြန် စောင့်နေဆဲ",
+                    prompt_text=prompt,
+                    transcript_lines=lines, log=log)
+            return
+        step(2)
+        narration = make_narration(transcript, api_key, model, provider,
+                                   total=total, mode=opts.get("mode", "ai"))
+        api_key = ""
+        _finish_job(job_id, narration)
+    except Exception as e:
         set_job(job_id, status="error", error=str(e), log=log)
 
 
@@ -799,39 +879,94 @@ def health():
     return {"ok": True, "whisper_model": WHISPER_MODEL,
             "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS,
             "voices": VOICE_LABELS, "ratios": list(RATIOS) + ["original"],
-            "fits": FITS, "encoder": detect_encoder()}
+            "fits": FITS, "modes": MODES, "encoder": detect_encoder()}
+
+
+@app.post("/api/link-download")
+async def link_download(payload: dict):
+    url = str((payload or {}).get("url") or "").strip()
+    if not re.match(r"https?://", url) or not any(
+            d in url for d in ("tiktok.com", "youtube.com", "youtu.be")):
+        raise HTTPException(400, "TikTok / YouTube Link ပဲ ထည့်လို့ရပါတယ်။")
+    dl_id = uuid.uuid4().hex[:12]
+    work = JOBS_DIR / "_links" / dl_id
+    work.mkdir(parents=True, exist_ok=True)
+    out = work / "source.mp4"
+    try:
+        r = run(["yt-dlp", "--no-playlist", "--max-filesize",
+                 f"{MAX_UPLOAD_MB}M", "-f",
+                 "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/best",
+                 "--merge-output-format", "mp4", "-o", str(out), url],
+                timeout=600)
+    except FileNotFoundError:
+        raise HTTPException(500, "yt-dlp မသွင်းရသေးပါ — Video ဖိုင် တိုက်ရိုက် တင်ပါ။")
+    if r.returncode != 0 or not out.exists() or probe_duration(out) <= 0:
+        shutil.rmtree(work, ignore_errors=True)
+        raise HTTPException(400, "Link ကနေ ဒေါင်းလို့ မရပါ — Site က ပိတ်ထားနိုင်ပါတယ်။ "
+                                 "Video ကို ဖုန်းထဲ ဒေါင်းပြီး ဖိုင်အဖြစ် တင်ပါ။")
+    return {"download_id": dl_id, "filename": "link-video.mp4",
+            "duration": round(probe_duration(out), 1)}
 
 
 @app.post("/api/jobs")
-async def create_job(video: UploadFile = File(...),
+async def create_job(video: UploadFile | None = File(None),
+                     download_id: str = Form(""),
                      api_key: str = Form(""), model: str = Form(""),
                      provider: str = Form("gemini"),
                      ratio: str = Form("9:16"), fit: str = Form("blur"),
                      voice: str = Form("thiha"), speed: str = Form(""),
                      voice_speed_60: str = Form(""),
-                     clarity: str = Form("clear"), pitch: str = Form("0"),
+                     clarity: str = Form("clear"), pitch: str = Form("4"),
                      gap_speed: str = Form("3"),
-                     render_preset: str = Form("fast")):
-    if not (video.filename or "").lower().endswith((".mp4", ".mov", ".mkv")):
-        raise HTTPException(400, "MP4 Video ဖိုင်ပဲ တင်လို့ရပါတယ်။")
+                     render_preset: str = Form("fast"),
+                     mode: str = Form("ai"),
+                     translation_mode: str = Form("manual"),
+                     blur_count: str = Form("0"), blur_full: str = Form("1"),
+                     blur_height_pct: str = Form("10"),
+                     blur_bottom_pct: str = Form("31"),
+                     watermark_on: str = Form("1"),
+                     watermark_text: str = Form("Y&SRECAP"),
+                     watermark_size: str = Form("30"),
+                     watermark_opacity: str = Form("25")):
     opts = clean_options({"ratio": ratio, "fit": fit, "voice": voice,
                           "speed": speed, "voice_speed_60": voice_speed_60,
                           "clarity": clarity, "pitch": pitch,
                           "gap_speed": gap_speed,
-                          "render_preset": render_preset})
+                          "render_preset": render_preset, "mode": mode,
+                          "translation_mode": translation_mode,
+                          "blur_count": blur_count, "blur_full": blur_full,
+                          "blur_height_pct": blur_height_pct,
+                          "blur_bottom_pct": blur_bottom_pct,
+                          "watermark_on": watermark_on,
+                          "watermark_text": watermark_text,
+                          "watermark_size": watermark_size,
+                          "watermark_opacity": watermark_opacity})
     job_id = uuid.uuid4().hex[:12]
     work = JOBS_DIR / job_id
     work.mkdir(parents=True, exist_ok=True)
     dest = work / "source.mp4"
-    size = 0
-    with dest.open("wb") as f:
-        while chunk := await video.read(1024 * 1024):
-            size += len(chunk)
-            if size > MAX_UPLOAD_MB * 1024 * 1024:
-                shutil.rmtree(work, ignore_errors=True)
-                raise HTTPException(
-                    413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ်။")
-            f.write(chunk)
+    if download_id:
+        src = JOBS_DIR / "_links" / re.sub(r"[^a-f0-9]", "", download_id) / "source.mp4"
+        if not src.exists():
+            shutil.rmtree(work, ignore_errors=True)
+            raise HTTPException(400, "Link Video မတွေ့ပါ — Link ကနေ ပြန်ဒေါင်းပါ။")
+        shutil.copyfile(src, dest)
+    elif video is not None and video.filename:
+        if not video.filename.lower().endswith((".mp4", ".mov", ".mkv")):
+            shutil.rmtree(work, ignore_errors=True)
+            raise HTTPException(400, "MP4 / MOV / MKV Video ဖိုင်ပဲ တင်လို့ရပါတယ်။")
+        size = 0
+        with dest.open("wb") as f:
+            while chunk := await video.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_UPLOAD_MB * 1024 * 1024:
+                    shutil.rmtree(work, ignore_errors=True)
+                    raise HTTPException(
+                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ်။")
+                f.write(chunk)
+    else:
+        shutil.rmtree(work, ignore_errors=True)
+        raise HTTPException(400, "Video ဖိုင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ။")
     if probe_duration(dest) <= 0:
         shutil.rmtree(work, ignore_errors=True)
         raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
@@ -841,6 +976,32 @@ async def create_job(video: UploadFile = File(...),
                      args=(job_id, dest, api_key, model, provider, opts),
                      daemon=True).start()
     return {"job_id": job_id, "options": opts}
+
+
+@app.post("/api/jobs/{job_id}/translation")
+async def submit_translation(job_id: str, payload: dict):
+    ctx = job_contexts.get(job_id)
+    with jobs_lock:
+        job = jobs.get(job_id)
+    if not ctx or not job:
+        raise HTTPException(404, "Job မတွေ့ပါ — အစက ပြန်စပါ။")
+    if job.get("status") != "awaiting_translation":
+        raise HTTPException(400, "ဒီ Job က ဘာသာပြန် စောင့်နေတာ မဟုတ်ပါ။")
+    json_text = str((payload or {}).get("json_text") or "").strip()
+    if not json_text:
+        raise HTTPException(400, "ဘာသာပြန် JSON အရင် ထည့်ပါ။")
+    try:
+        narration = parse_translation(json_text, ctx["lines"])
+    except _CountMismatch as m:
+        raise HTTPException(
+            400, f"ဘာသာပြန် အရေအတွက် မကိုက်ပါ ({m.got}/{m.want} ကြောင်း) — "
+                 f"translations ထဲမှာ စာကြောင်း {m.want} ကြောင်း အတိအကျ ပါရမယ်။")
+    except RuntimeError as e:
+        raise HTTPException(400, str(e) + " JSON ပုံစံ မှန်မမှန် စစ်ပါ။")
+    set_job(job_id, status="running", step_label="ဘာသာပြန် ရပြီ — ဆက်လုပ်နေဆဲ")
+    threading.Thread(target=_finish_job, args=(job_id, narration),
+                     daemon=True).start()
+    return {"ok": True}
 
 
 @app.get("/api/jobs/{job_id}")
