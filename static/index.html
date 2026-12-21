@@ -22,6 +22,12 @@
   .err{background:#7f1d1d;color:#fecaca;padding:12px;border-radius:10px;margin-top:14px;display:none}
   .done{display:none;margin-top:16px} .done a{display:block;background:#14532d;color:#bbf7d0;padding:12px;border-radius:10px;margin:8px 0;text-decoration:none;font-weight:600}
   pre{white-space:pre-wrap;background:#0f172a;padding:12px;border-radius:10px;font-size:14px}
+  .keyrow{display:flex;gap:10px;align-items:stretch}
+  .keyrow input{flex:1;min-width:0}
+  .getkey{display:flex;align-items:center;justify-content:center;white-space:nowrap;
+    background:#38bdf8;color:#082f49;font-weight:700;font-size:16px;
+    padding:12px 16px;border-radius:10px;text-decoration:none;cursor:pointer}
+  .getkey:active{opacity:.8}
 </style>
 </head>
 <body>
@@ -40,9 +46,14 @@
   <div class="note" id="providerNote"></div>
 
   <label>၃။ API Key (ကိုယ့် Key)</label>
-  <input type="password" id="key" placeholder="Key ကူးထည့်ပါ" autocomplete="off">
-  <div class="note">Key က ဒီ Browser ထဲမှာပဲ သိမ်းတယ် (localStorage)။ Server ပေါ် မသိမ်းဘူး၊
-  Narration ရေးဖို့ တစ်ခါပဲ သုံးတယ်။ ဘယ်သူ့ကိုမှ မပို့ပါနဲ့။</div>
+  <div class="keyrow">
+    <input type="password" id="key" placeholder="Key ကူးထည့်ပါ" autocomplete="off">
+    <a id="getKey" class="getkey" href="https://aistudio.google.com/apikey"
+       target="_blank" rel="noopener noreferrer">🔑 Key ယူရန်</a>
+  </div>
+  <div class="note">Key ယူပြီး ဒီနေရာမှာ Paste လုပ်ပါ (Key ကို ဘယ်သူ့ကိုမှ မပို့ပါနဲ့)။
+  Key က ဒီ Browser ထဲမှာပဲ သိမ်းတယ် (localStorage)။ Server ပေါ် မသိမ်းဘူး၊
+  Narration ရေးဖို့ တစ်ခါပဲ သုံးတယ်။</div>
 
   <label>၄။ Model</label>
   <input type="text" id="model" value="gemini-2.5-flash">
@@ -72,8 +83,9 @@
     <option value="gtts">Google အမျိုးသမီး AI အသံ</option>
   </select>
   <div class="row">
-    <div><label>အမြန်နှုန်း <span id="speedVal">1.00x</span></label>
-      <input type="range" id="speed" min="0.8" max="1.3" step="0.05" value="1"></div>
+    <div><label>အမြန်နှုန်း: <span id="speedVal">1</span></label>
+      <input type="range" id="voice_speed_60" min="1" max="60" step="1" value="1">
+      <div class="note">1 = ပုံမှန်၊ ကိန်းကြီးလေ မြန်လေ</div></div>
     <div><label>အသံအနိမ့်အမြင့် (Pitch) <span id="pitchVal">0</span></label>
       <input type="range" id="pitch" min="-10" max="10" step="1" value="0"></div>
   </div>
@@ -135,10 +147,14 @@ const $ = id => document.getElementById(id);
 const PROVIDERS = {
   gemini: {keyName: 'gemini_key', modelName: 'gemini_model',
            model: 'gemini-2.5-flash', placeholder: 'AIza...',
+           keyUrl: 'https://aistudio.google.com/apikey',
+           keyLabel: '🔑 Gemini Key ယူရန်',
            note: 'အခမဲ့ Key ကို aistudio.google.com မှာ ရယူနိုင်တယ်။',
            modelNote: 'Gemini အခမဲ့ Model — တစ်မိနစ်/တစ်နေ့စာ limit ရှိတယ်၊ ကုန်ရင် ခဏစောင့်ရတယ်။'},
   openrouter: {keyName: 'openrouter_key', modelName: 'openrouter_model',
            model: 'openrouter/free', placeholder: 'sk-or-...',
+           keyUrl: 'https://openrouter.ai/settings/keys',
+           keyLabel: '🔑 OpenRouter Key ယူရန်',
            note: 'အခမဲ့ Key ကို openrouter.ai မှာ ရယူနိုင်တယ်။',
            modelNote: 'အခမဲ့ Model — တစ်နေ့ အကြိမ် ၅၀ အထိ ရတယ်။'}
 };
@@ -154,6 +170,8 @@ function loadProviderFields() {
   $('model').value = localStorage.getItem(c.modelName) || c.model;
   $('providerNote').textContent = c.note;
   $('modelNote').textContent = c.modelNote;
+  $('getKey').href = c.keyUrl;
+  $('getKey').textContent = c.keyLabel;
 }
 $('provider').value = localStorage.getItem('recap_provider') || 'gemini';
 if (!PROVIDERS[$('provider').value]) $('provider').value = 'gemini';
@@ -170,17 +188,25 @@ $('provider').onchange = () => {
 };
 
 
-const OPT_IDS = ['ratio','fit','voice','speed','clarity','pitch','gap_speed','render_preset'];
+const OPT_IDS = ['ratio','fit','voice','voice_speed_60','clarity','pitch','gap_speed','render_preset'];
+if (localStorage.getItem('recap_voice_speed_60') === null &&
+    localStorage.getItem('recap_speed') !== null) {
+  const old = Number(localStorage.getItem('recap_speed'));
+  if (old > 0) localStorage.setItem('recap_voice_speed_60',
+    String(Math.min(60, Math.max(1, Math.round(1 + (old - 1) * 59 / 0.6)))));
+}
 OPT_IDS.forEach(id => {
   const saved = localStorage.getItem('recap_' + id);
   if (saved !== null) $(id).value = saved;
   $(id).onchange = () => localStorage.setItem('recap_' + id, $(id).value);
 });
 function syncSliders() {
-  $('speedVal').textContent = Number($('speed').value).toFixed(2) + 'x';
+  const v = Number($('voice_speed_60').value);
+  $('speedVal').textContent = v === 1 ? '1 (ပုံမှန်)' : String(v);
   $('pitchVal').textContent = $('pitch').value;
 }
-$('speed').oninput = syncSliders; $('pitch').oninput = syncSliders; syncSliders();
+$('voice_speed_60').oninput = () => { syncSliders(); localStorage.setItem('recap_voice_speed_60', $('voice_speed_60').value); };
+$('pitch').oninput = syncSliders; syncSliders();
 
 $('go').onclick = async () => {
   const file = $('video').files[0];
