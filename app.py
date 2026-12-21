@@ -11,6 +11,8 @@ The user's API key is sent per-request from the browser, used once, and
 never logged or saved on the server.
 """
 import asyncio
+import contextlib
+import gc
 import hashlib
 import json
 import os
@@ -27,6 +29,28 @@ import httpx
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+
+# Cap native thread pools before any heavy library loads: on Render free
+# (512 MB, fraction of a CPU) host core count is misleading and every extra
+# thread carries its own buffers/arenas.
+for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
+           "NUMEXPR_NUM_THREADS", "TOKENIZERS_PARALLELISM"):
+    os.environ.setdefault(_k, "2" if _k != "TOKENIZERS_PARALLELISM" else "false")
+os.environ.setdefault("MALLOC_ARENA_MAX", "2")
+
+
+def _env_int(name: str, default: int, lo: int, hi: int) -> int:
+    try:
+        return min(hi, max(lo, int(os.environ.get(name, default))))
+    except (TypeError, ValueError):
+        return default
+
+
+# x264/ffmpeg threads: 2 is the 512 MB sweet spot (was "-threads 0" = every
+# host core, each with frame buffers -> OOM/restart on Render free).
+FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
+TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
+VERSION = "v2026-12-21-1510"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -80,6 +104,42 @@ app = FastAPI(title="Y&S Recap Server")
 jobs: dict[str, dict] = {}
 jobs_lock = threading.Lock()
 preview_uploads: dict[str, dict] = {}
+
+# ONE heavy operation at a time (preview transcode / trim+extract+whisper /
+# render / frame extract / link download+merge). Solo use is unaffected;
+# a second heavy task queues instead of stacking ffmpeg+whisper in 512 MB
+# (the 2026-12-21 Render memory-limit restart). Light work (uploads
+# streamed to disk, TTS network calls, status polls) is NOT blocked.
+_heavy_lock = threading.Lock()
+# TTS stays 4-parallel for network latency, but at most 2 audio ffmpeg
+# conversions run at once.
+_audio_ffmpeg_sem = threading.Semaphore(2)
+
+
+@contextlib.contextmanager
+def heavy_slot(on_wait=None):
+    if not _heavy_lock.acquire(blocking=False):
+        if on_wait:
+            try:
+                on_wait()
+            except Exception:
+                pass
+        _heavy_lock.acquire()
+    try:
+        yield
+    finally:
+        _heavy_lock.release()
+        gc.collect()
+
+
+def _malloc_trim() -> None:
+    """Return freed heap arenas to the OS (glibc) so RSS actually drops
+    after whisper/render instead of staying at the high-water mark."""
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
 
 STEPS = [
     ("extract", "အသံထုတ်ယူခြင်း"),
@@ -410,7 +470,7 @@ def detect_encoder() -> str:
     for cand in ("h264_nvenc", "h264_qsv", "h264_videotoolbox"):
         if cand not in listed:
             continue
-        r = run(["ffmpeg", "-y", "-f", "lavfi", "-i",
+        r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-f", "lavfi", "-i",
                  "color=c=black:s=320x240:d=0.2:r=30", "-c:v", cand,
                  "-f", "null", "-"], timeout=60)
         if r.returncode == 0:
@@ -424,7 +484,9 @@ def encoder_args(encoder: str, preset_name: str) -> list[str]:
     """preset_name is an output quality (fast/hd) or legacy preset name.
     fast = ultrafast/crf26, hd = veryfast/crf23. No zerolatency tune:
     it disables B-frames and hurts quality/size for little gain here.
-    -threads 0 lets x264 use every core the server actually has."""
+    Threads are capped (FFMPEG_THREADS, default 2): "-threads 0" on a
+    shared host spawns a thread per host core, each holding frame
+    buffers, which OOMs the 512 MB free instance."""
     if preset_name in OUTPUT_QUALITIES:
         q = OUTPUT_QUALITIES[preset_name]
         preset, crf = q["preset"], q["crf"]
@@ -442,14 +504,15 @@ def encoder_args(encoder: str, preset_name: str) -> list[str]:
         return ["-c:v", encoder, "-q:v", str(max(1, 100 - crf * 3)),
                 "-pix_fmt", "yuv420p"]
     return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf),
-            "-threads", "0", "-pix_fmt", "yuv420p"]
+            "-threads", str(FFMPEG_THREADS), "-pix_fmt", "yuv420p"]
 
 
 # ---------------------------------------------------------------- pipeline
 
 def extract_audio(video: Path, wav: Path) -> None:
     # Fastest path for Whisper: first audio stream only, 16 kHz mono PCM.
-    r = run(["ffmpeg", "-y", "-i", str(video), "-map", "0:a:0", "-vn",
+    r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+             "-threads", "1", "-i", str(video), "-map", "0:a:0", "-vn",
              "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav)])
     if r.returncode != 0:
         raise RuntimeError("အသံ ထုတ်ယူလို့ မရပါ — Video ဖိုင် ပျက်နေနိုင်ပါတယ်။")
@@ -460,8 +523,10 @@ _whisper_lock = threading.Lock()
 
 
 def _get_whisper_model():
-    """Load once per process and reuse — reloading (or re-downloading)
-    the model on every job was a big part of the 16% stall on Render."""
+    """Load from the image cache on demand. The model is RELEASED after
+    each transcript (see transcribe): keeping ctranslate2 resident while
+    ffmpeg renders was a large slice of the 512 MB budget. Tiny reloads
+    from local cache in seconds; no re-download."""
     global _whisper_model
     if _whisper_model is None:
         with _whisper_lock:
@@ -474,14 +539,20 @@ def _get_whisper_model():
                         "pip install faster-whisper (Docker သုံးရင် အလိုအလျောက် ပါပြီးသားပါ)")
                 # Render free is a fraction of a CPU: 2 threads is the
                 # sweet spot; more threads just thrash the shared core.
-                threads = int(os.environ.get(
-                    "WHISPER_THREADS",
-                    str(max(1, min(2, os.cpu_count() or 1)))))
+                threads = _env_int("WHISPER_THREADS", 2, 1, 4)
                 _whisper_model = WhisperModel(
                     WHISPER_MODEL, device=WHISPER_DEVICE,
                     compute_type=WHISPER_COMPUTE, cpu_threads=threads,
                     num_workers=1)
     return _whisper_model
+
+
+def _release_whisper_model() -> None:
+    global _whisper_model
+    with _whisper_lock:
+        _whisper_model = None
+    gc.collect()
+    _malloc_trim()
 
 
 def transcribe(wav: Path, progress_cb=None) -> list[dict]:
@@ -504,17 +575,23 @@ def transcribe(wav: Path, progress_cb=None) -> list[dict]:
                 progress_cb(i, m["end"])
         return mock
     model = _get_whisper_model()
-    segments, _info = model.transcribe(
-        str(wav), beam_size=1, best_of=1, vad_filter=True,
-        condition_on_previous_text=False, word_timestamps=False,
-        temperature=0.0)
-    out = []
-    for s in segments:
-        if s.text.strip():
-            out.append({"start": round(s.start, 2), "end": round(s.end, 2),
-                        "text": s.text.strip()})
-            if progress_cb:
-                progress_cb(len(out), s.end)
+    try:
+        segments, _info = model.transcribe(
+            str(wav), beam_size=1, best_of=1, vad_filter=True,
+            condition_on_previous_text=False, word_timestamps=False,
+            temperature=0.0)
+        out = []
+        for s in segments:
+            if s.text.strip():
+                out.append({"start": round(s.start, 2), "end": round(s.end, 2),
+                            "text": s.text.strip()})
+                if progress_cb:
+                    progress_cb(len(out), s.end)
+    finally:
+        # Free the model BEFORE the (long, manual) translation wait and
+        # the render, so ffmpeg gets the full 512 MB.
+        del model
+        _release_whisper_model()
     if not out:
         raise RuntimeError("စာသား ပြောင်းလို့ မရပါ — Video ထဲ စကားပြောသံ မကြားရပါ။")
     return out
@@ -830,15 +907,17 @@ def synthesize_segments(segments: list[dict], work: Path,
         af = clarity_chain(opts["clarity"])
         if used_voice == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
             af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
-        r = run(["ffmpeg", "-y", "-i", str(mp3), "-af", af,
-                 "-ac", "1", "-ar", "48000", str(wav)])
+        with _audio_ffmpeg_sem:
+            r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                     "-threads", "1", "-i", str(mp3), "-af", af,
+                     "-ac", "1", "-ar", "48000", str(wav)])
         if r.returncode != 0:
             raise RuntimeError("အသံဖိုင် ပြောင်းလို့ မရပါ။")
         return {**seg, "audio": wav, "audio_dur": probe_duration(wav),
                 "voice_used": used_voice}
 
     out: list[dict | None] = [None] * len(segments)
-    workers = max(1, min(4, len(segments)))
+    workers = max(1, min(TTS_WORKERS, len(segments)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futs = {pool.submit(one, i, seg): i
                 for i, seg in enumerate(segments)}
@@ -1059,9 +1138,13 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
                    f"fade=t=out:st={fade_out:.3f}:d=0.08[vbase];"
                  + _overlay_chain(opts, w, h, "vbase", ass, fonts))
         seg_out = work / f"piece_{i:03d}.mp4"
-        r = run(["ffmpeg", "-y", "-ss", f"{p['start']:.2f}",
+        r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                 "-threads", str(FFMPEG_THREADS),
+                 "-ss", f"{p['start']:.2f}",
                  "-t", f"{src_dur:.2f}", "-i", str(source), "-an",
-                 "-filter_complex", graph, "-map", "[vout]", *enc,
+                 "-filter_complex", graph,
+                 "-filter_complex_threads", str(FFMPEG_THREADS),
+                 "-map", "[vout]", *enc,
                  "-r", "30", str(seg_out)])
         if r.returncode != 0:
             raise RuntimeError(f"Render အပိုင်း {i + 1} မအောင်မြင်ပါ။")
@@ -1072,10 +1155,10 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
             af = (f"apad,atrim=duration={out_dur:.3f},"
                   f"afade=t=in:st=0:d=0.05,"
                   f"afade=t=out:st={max(0.0, out_dur - 0.05):.3f}:d=0.05")
-            r = run(["ffmpeg", "-y", "-i", str(p["audio"]), "-af", af,
+            r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-i", str(p["audio"]), "-af", af,
                      "-ac", "1", "-ar", "48000", str(aud_out)])
         else:
-            r = run(["ffmpeg", "-y", "-f", "lavfi", "-i",
+            r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-f", "lavfi", "-i",
                      "anullsrc=r=48000:cl=mono", "-t", f"{out_dur:.3f}",
                      str(aud_out)])
         if r.returncode != 0:
@@ -1089,19 +1172,19 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     vlist = work / "videos.txt"
     vlist.write_text("".join(f"file '{p.name}'\n" for p in piece_videos))
     silent = work / "silent.mp4"
-    r = run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(vlist),
+    r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-f", "concat", "-safe", "0", "-i", str(vlist),
              "-c", "copy", str(silent)])
     if r.returncode != 0:
         raise RuntimeError("Video အပိုင်းတွေ ဆက်လို့ မရပါ။")
     alist = work / "audios.txt"
     alist.write_text("".join(f"file '{p.name}'\n" for p in piece_audios))
     narration = work / "narration_mix.wav"
-    r = run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(alist),
+    r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-f", "concat", "-safe", "0", "-i", str(alist),
              "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000",
              str(narration)])
     if r.returncode != 0:
         raise RuntimeError("Narration အသံ ဆက်လို့ မရပါ။")
-    r = run(["ffmpeg", "-y", "-i", str(silent), "-i", str(narration),
+    r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-i", str(silent), "-i", str(narration),
              "-map", "0:v", "-map", "1:a", "-c:v", "copy",
              "-c:a", "aac", "-b:a", "160k", "-shortest",
              "-movflags", "+faststart", str(out_path)])
@@ -1169,8 +1252,11 @@ def _finish_job(job_id: str, narration: dict) -> None:
             set_job(job_id, percent=int(83 + (i / max(1, n)) * 16),
                     step_label=f"FastRender… အပိုင်း {min(i + 1, n)}/{n}",
                     log=log)
-        info = render_video(video, narration["title"], pieces, work, out,
-                            opts, progress_cb=_render_progress)
+        _release_whisper_model()  # belt-and-braces: render gets full RAM
+        with heavy_slot(on_wait=lambda: set_job(
+                job_id, step_label="အခြားအလုပ် ပြီးအောင် စောင့်နေဆဲ…", log=log)):
+            info = render_video(video, narration["title"], pieces, work,
+                                out, opts, progress_cb=_render_progress)
         log.append(f"Render: {info['width']}x{info['height']} "
                    f"({opts['ratio']}, {opts['fit']}), encoder "
                    f"{info['encoder']}, quality {opts.get('output_quality','fast')}")
@@ -1182,6 +1268,9 @@ def _finish_job(job_id: str, narration: dict) -> None:
         set_job(job_id, status="error", error=str(e), log=log)
     finally:
         _stop_hb.set()
+        job_contexts.pop(job_id, None)
+        gc.collect()
+        _malloc_trim()
 
 
 def apply_trim(video: Path, work: Path, opts: dict, log: list) -> tuple[Path, float]:
@@ -1201,9 +1290,13 @@ def apply_trim(video: Path, work: Path, opts: dict, log: list) -> tuple[Path, fl
         return video, total
     out = work / "trimmed.mp4"
     dur = end - start
-    r = run(["ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", str(video),
+    r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+             "-threads", str(FFMPEG_THREADS),
+             "-ss", f"{start:.3f}", "-i", str(video),
              "-t", f"{dur:.3f}", "-map", "0:v:0", "-map", "0:a?",
-             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-threads", "0",
+             "-filter_threads", str(FFMPEG_THREADS),
+             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24",
+             "-threads", str(FFMPEG_THREADS),
              "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
              "-movflags", "+faststart", str(out)])
     if r.returncode != 0 or not out.exists() or probe_duration(out) <= 0:
@@ -1217,12 +1310,16 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
             provider: str, opts: dict) -> None:
     work = JOBS_DIR / job_id
     log: list[str] = []
+    _heavy_cm = None
     try:
         def step(idx: int) -> None:
             key, label = STEPS[idx]
             set_job(job_id, status="running", step=key, step_label=label,
                     percent=int(idx / len(STEPS) * 100), log=log)
         step(0)
+        _heavy_cm = heavy_slot(on_wait=lambda: set_job(
+            job_id, step_label="အခြားအလုပ် ပြီးအောင် စောင့်နေဆဲ…", log=log))
+        _heavy_cm.__enter__()
         video, total = apply_trim(video, work, opts, log)
         wav = work / "audio.wav"
         extract_audio(video, wav)
@@ -1256,6 +1353,12 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
             transcript = transcribe(wav, progress_cb=_tx_progress)
         finally:
             stop_hb.set()
+            # Transcript done (whisper already freed): release the heavy
+            # slot so preview/render of another task is not blocked during
+            # the manual-translation wait / narration network call.
+            if _heavy_cm is not None:
+                _heavy_cm.__exit__(None, None, None)
+                _heavy_cm = None
         log.append(f"Transcript ကြာချိန် {int(time.time() - t0)} စက္ကန့်")
         speaking = speaking_ranges(transcript, total)
         gaps = non_speaking_ranges(speaking, total)
@@ -1284,6 +1387,9 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
         _finish_job(job_id, narration)
     except Exception as e:
         set_job(job_id, status="error", error=str(e), log=log)
+    finally:
+        if _heavy_cm is not None:
+            _heavy_cm.__exit__(None, None, None)
 
 
 # ------------------------------------------------------------------- API
@@ -1301,7 +1407,11 @@ def bundled_font(name: str):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "whisper_model": WHISPER_MODEL,
+    return {"ok": True, "version": VERSION,
+            "ffmpeg_threads": FFMPEG_THREADS, "tts_workers": TTS_WORKERS,
+            "heavy_busy": _heavy_lock.locked(),
+            "whisper_loaded": _whisper_model is not None,
+            "whisper_model": WHISPER_MODEL,
             "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS,
             "voices": VOICE_LABELS, "ratios": list(RATIOS) + ["original"],
             "fits": FITS, "modes": MODES,
@@ -1349,9 +1459,11 @@ def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
         af = clarity_chain(opts["clarity"])
         if opts["voice"] == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
             af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
-        r = run(["ffmpeg", "-y", "-i", str(raw), "-af", af,
-                 "-ac", "1", "-ar", "48000", "-codec:a", "libmp3lame",
-                 "-b:a", "96k", str(out)])
+        with _audio_ffmpeg_sem:
+            r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                     "-threads", "1", "-i", str(raw), "-af", af,
+                     "-ac", "1", "-ar", "48000", "-codec:a", "libmp3lame",
+                     "-b:a", "96k", str(out)])
         raw.unlink(missing_ok=True)
         if r.returncode != 0 or not out.exists() or out.stat().st_size < 500:
             out.unlink(missing_ok=True)
@@ -1390,20 +1502,32 @@ def _set_preview(up_id: str, **kw) -> None:
 
 
 def _transcode_preview(up_id: str, src: Path, work: Path) -> None:
+    # Queues behind a running render/transcript instead of stacking a
+    # second x264 encode into 512 MB.
+    with heavy_slot(on_wait=lambda: _set_preview(
+            up_id, status="queued", percent=0)):
+        _transcode_preview_inner(up_id, src, work)
+
+
+def _transcode_preview_inner(up_id: str, src: Path, work: Path) -> None:
     try:
         dur = probe_duration(src)
         w, h = probe_size(src)
         _set_preview(up_id, status="transcoding", percent=1,
                      duration=round(dur, 1), width=w, height=h)
         # poster frame first, so positioning is visible while transcoding
-        run(["ffmpeg", "-y", "-ss", "1", "-i", str(src), "-frames:v", "1",
+        run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+             "-threads", "1", "-ss", "1", "-i", str(src), "-frames:v", "1",
              "-vf", "scale='min(480,iw)':-2", "-q:v", "4",
              str(work / "poster.jpg")], timeout=120)
         out = work / "preview.mp4"
-        cmd = ["ffmpeg", "-y", "-i", str(src),
+        cmd = ["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+               "-threads", str(FFMPEG_THREADS), "-i", str(src),
                "-map", "0:v:0", "-map", "0:a:0?",
                "-vf", "scale='min(360,iw)':-2", "-r", "24",
-               "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-threads", "0",
+               "-filter_threads", str(FFMPEG_THREADS),
+               "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30",
+               "-threads", str(FFMPEG_THREADS),
                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "48k",
                "-movflags", "+faststart", "-progress", "pipe:1",
                "-nostats", str(out)]
@@ -1532,18 +1656,28 @@ async def preview_frame(video: UploadFile = File(...),
                 f.write(chunk)
         if size < 1000:
             raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
-        src_w, src_h = probe_size(src)
         out = work / "frame.jpg"
-        # scale down to max width 720, keep aspect, even height
-        vf = "scale='min(720,iw)':-2"
-        for seek in (at, 0.0):
-            r = run(["ffmpeg", "-y", "-ss", f"{seek:.2f}", "-i", str(src),
-                     "-frames:v", "1", "-vf", vf, "-q:v", "3", str(out)],
-                    timeout=120)
-            if r.returncode == 0 and out.exists() and out.stat().st_size > 500:
-                break
-            out.unlink(missing_ok=True)
-        else:
+
+        def _extract() -> tuple[int, int, bool]:
+            # Heavy slot + worker thread: decoding a 4K/HEVC frame must
+            # neither stack onto a running render nor block the event
+            # loop (status polls / health) while it runs.
+            with heavy_slot():
+                w0, h0 = probe_size(src)
+                vf = "scale='min(720,iw)':-2"
+                for seek in (at, 0.0):
+                    r = run(["ffmpeg", "-nostats", "-loglevel", "error",
+                             "-y", "-threads", "1", "-ss", f"{seek:.2f}",
+                             "-i", str(src), "-frames:v", "1", "-vf", vf,
+                             "-q:v", "3", str(out)], timeout=120)
+                    if (r.returncode == 0 and out.exists()
+                            and out.stat().st_size > 500):
+                        return w0, h0, True
+                    out.unlink(missing_ok=True)
+                return w0, h0, False
+
+        src_w, src_h, ok = await asyncio.to_thread(_extract)
+        if not ok:
             raise HTTPException(400, "Preview ပုံ ထုတ်လို့ မရပါ — "
                                      "▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့ ရပါတယ်။")
         data = out.read_bytes()
@@ -1564,12 +1698,18 @@ async def link_download(payload: dict):
     work = JOBS_DIR / "_links" / dl_id
     work.mkdir(parents=True, exist_ok=True)
     out = work / "source.mp4"
+    def _download():
+        # yt-dlp merge is an ffmpeg job: queue it like other heavy work
+        # and keep it off the event loop.
+        with heavy_slot():
+            return run(["yt-dlp", "--no-playlist", "--max-filesize",
+                        f"{MAX_UPLOAD_MB}M", "-f",
+                        "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/best",
+                        "--merge-output-format", "mp4", "-o", str(out), url],
+                       timeout=600)
+
     try:
-        r = run(["yt-dlp", "--no-playlist", "--max-filesize",
-                 f"{MAX_UPLOAD_MB}M", "-f",
-                 "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/best",
-                 "--merge-output-format", "mp4", "-o", str(out), url],
-                timeout=600)
+        r = await asyncio.to_thread(_download)
     except FileNotFoundError:
         raise HTTPException(500, "yt-dlp မသွင်းရသေးပါ — Video ဖိုင် တိုက်ရိုက် တင်ပါ။")
     if r.returncode != 0 or not out.exists() or probe_duration(out) <= 0:

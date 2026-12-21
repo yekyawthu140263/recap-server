@@ -24,3 +24,9 @@ services:
         value: int8
       - key: MAX_UPLOAD_MB
         value: "200"
+      # 512 MB guardrails: one heavy ffmpeg/whisper op at a time in-app;
+      # cap x264/ffmpeg + whisper threads (host core count misleads).
+      - key: FFMPEG_THREADS
+        value: "2"
+      - key: WHISPER_THREADS
+        value: "2"
