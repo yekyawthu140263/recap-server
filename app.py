@@ -1396,6 +1396,18 @@ def download(job_id: str, name: str):
     return FileResponse(path, filename=name)
 
 
+NO_CACHE = {"Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache", "Expires": "0"}
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/index.html", include_in_schema=False)
+def index_page():
+    """Serve UI with no-cache so phones always get the newest version."""
+    return FileResponse(BASE / "static" / "index.html",
+                        media_type="text/html", headers=NO_CACHE)
+
+
 app.mount("/", StaticFiles(directory=BASE / "static", html=True),
           name="static")
 
