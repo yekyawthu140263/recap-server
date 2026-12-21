@@ -24,13 +24,14 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
 FONTS_DIR = BASE / "fonts"
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "200"))
+MAX_DURATION_SEC = float(os.environ.get("MAX_DURATION_SEC", "600"))  # 10 min
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
 WHISPER_DEVICE = os.environ.get("WHISPER_DEVICE", "cpu")
 WHISPER_COMPUTE = os.environ.get("WHISPER_COMPUTE", "int8")
@@ -65,6 +66,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="Y&S Recap Server")
 jobs: dict[str, dict] = {}
 jobs_lock = threading.Lock()
+preview_uploads: dict[str, dict] = {}
 
 STEPS = [
     ("extract", "အသံထုတ်ယူခြင်း"),
@@ -82,7 +84,7 @@ def set_job(job_id: str, **kw) -> None:
         jobs.setdefault(job_id, {}).update(kw)
 
 
-def run(cmd: list[str], timeout: int = 1800) -> subprocess.CompletedProcess:
+def run(cmd: list[str], timeout: int = 7200) -> subprocess.CompletedProcess:  # long jobs: no 30-min kill
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
 
@@ -895,7 +897,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def render_video(source: Path, title: str, pieces: list[dict], work: Path,
-                 out_path: Path, opts: dict) -> dict:
+                 out_path: Path, opts: dict, progress_cb=None) -> dict:
     """Sync render: speaking exact, gaps fast-forwarded, original audio 0%.
     Returns {encoder, width, height}."""
     src_w, src_h = probe_size(source)
@@ -908,6 +910,8 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     enc = encoder_args(encoder, opts["render_preset"])
     piece_videos, piece_audios = [], []
     for i, p in enumerate(pieces):
+        if progress_cb:
+            progress_cb(i, len(pieces))  # per-segment: memory-safe, streamed
         src_dur = max(0.3, p["end"] - p["start"])
         out_dur = max(0.3, p["out_dur"])
         if p["kind"] == "speak":
@@ -1006,6 +1010,8 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
         cur = "bord"
     graph_parts.append(f"[{cur}]subtitles={ass}:fontsdir={fonts}[vfinal]")
     graph = ";".join(graph_parts)
+    if progress_cb:
+        progress_cb(len(pieces), len(pieces))
     r = run(["ffmpeg", "-y", "-i", str(silent), "-i", str(narration),
              "-filter_complex", graph, "-map", "[vfinal]", "-map", "1:a",
              *enc, "-r", "30",
@@ -1032,6 +1038,13 @@ def _finish_job(job_id: str, narration: dict) -> None:
     ctx = job_contexts[job_id]
     video, opts, total, log = ctx["video"], ctx["opts"], ctx["total"], ctx["log"]
     work = JOBS_DIR / job_id
+    _t0 = time.time()
+    _stop_hb = threading.Event()
+    def _hb() -> None:
+        while not _stop_hb.wait(10):
+            set_job(job_id, heartbeat_at=time.time(),
+                    elapsed_sec=int(time.time() - _t0))
+    threading.Thread(target=_hb, daemon=True).start()
     try:
         def step(idx: int) -> None:
             key, label = STEPS[idx]
@@ -1062,7 +1075,12 @@ def _finish_job(job_id: str, narration: dict) -> None:
                 voice_used=voice_label, log=log)
         step(5)
         out = work / "recap.mp4"
-        info = render_video(video, narration["title"], pieces, work, out, opts)
+        def _render_progress(i: int, n: int) -> None:
+            set_job(job_id, percent=int(83 + (i / max(1, n)) * 16),
+                    step_label=f"FastRender… အပိုင်း {min(i + 1, n)}/{n}",
+                    log=log)
+        info = render_video(video, narration["title"], pieces, work, out,
+                            opts, progress_cb=_render_progress)
         log.append(f"Render: {info['width']}x{info['height']} "
                    f"({opts['ratio']}, {opts['fit']}), encoder "
                    f"{info['encoder']}, preset {opts['render_preset']}")
@@ -1072,6 +1090,8 @@ def _finish_job(job_id: str, narration: dict) -> None:
                 output_size=f"{info['width']}x{info['height']}")
     except Exception as e:
         set_job(job_id, status="error", error=str(e), log=log)
+    finally:
+        _stop_hb.set()
 
 
 def apply_trim(video: Path, work: Path, opts: dict, log: list) -> tuple[Path, float]:
@@ -1249,6 +1269,200 @@ def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
                         filename="voice-preview.mp3")
 
 
+
+def _check_duration(path: Path, opts: dict | None = None) -> None:
+    dur = probe_duration(path)
+    if dur <= MAX_DURATION_SEC + 1:
+        return
+    if opts:  # a trim window inside 10 min is fine
+        a = float(opts.get("trim_start") or 0)
+        b = float(opts.get("trim_end") or 0)
+        if b > a and b - a <= MAX_DURATION_SEC:
+            return
+    raise HTTPException(
+        400, f"Video က {int(dur // 60)} မိနစ် {int(dur % 60)} စက္ကန့် ရှိပါတယ် — "
+             "10 မိနစ်အထိပဲ ရပါတယ်။ Trim နဲ့ 10 မိနစ်အတွင်း ဖြတ်ပြီး စမ်းပါ။")
+
+
+# ------------------------------------------------------- preview proxy
+# Whole-video preview for phones that cannot decode the source codec:
+# upload once -> low-res H.264 proxy -> watch/seek in editor -> the SAME
+# uploaded original is reused for the job on Start (no second upload).
+
+def _preview_dir(up_id: str) -> Path:
+    return JOBS_DIR / "_preview_uploads" / re.sub(r"[^a-f0-9]", "", up_id)
+
+
+def _set_preview(up_id: str, **kw) -> None:
+    with jobs_lock:
+        preview_uploads.setdefault(up_id, {}).update(kw)
+
+
+def _transcode_preview(up_id: str, src: Path, work: Path) -> None:
+    try:
+        dur = probe_duration(src)
+        w, h = probe_size(src)
+        _set_preview(up_id, status="transcoding", percent=1,
+                     duration=round(dur, 1), width=w, height=h)
+        # poster frame first, so positioning is visible while transcoding
+        run(["ffmpeg", "-y", "-ss", "1", "-i", str(src), "-frames:v", "1",
+             "-vf", "scale='min(720,iw)':-2", "-q:v", "3",
+             str(work / "poster.jpg")], timeout=120)
+        out = work / "preview.mp4"
+        cmd = ["ffmpeg", "-y", "-i", str(src),
+               "-map", "0:v:0", "-map", "0:a:0?",
+               "-vf", "scale='min(480,iw)':-2", "-r", "24",
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",
+               "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "64k",
+               "-movflags", "+faststart", "-progress", "pipe:1",
+               "-nostats", str(out)]
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, text=True)
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            if line.startswith("out_time_ms=") and dur > 0:
+                try:
+                    sec = int(line.split("=", 1)[1]) / 1_000_000
+                except ValueError:
+                    continue
+                _set_preview(up_id, percent=min(
+                    99, max(1, int(sec / dur * 100))))
+        proc.wait(timeout=7200)
+        if proc.returncode != 0 or not out.exists() or out.stat().st_size < 1000:
+            _set_preview(up_id, status="error", percent=0,
+                         error="Preview Video ပြင်လို့ မရပါ — "
+                               "▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့ ရပါတယ်။")
+            return
+        _set_preview(up_id, status="ready", percent=100)
+    except Exception as e:  # never crash the server for a preview
+        _set_preview(up_id, status="error", percent=0,
+                     error=f"Preview Video ပြင်လို့ မရပါ ({e}) — "
+                           "▶ စတင်ထုတ်မယ် နှိပ်လို့ ရပါတယ်။")
+
+
+@app.post("/api/preview-upload")
+async def preview_upload(video: UploadFile = File(...)):
+    name = (video.filename or "").lower()
+    if not name.endswith((".mp4", ".mov", ".mkv", ".m4v", ".webm")):
+        raise HTTPException(400, "MP4 / MOV / MKV Video ဖိုင်ပဲ တင်လို့ရပါတယ်။")
+    up_id = uuid.uuid4().hex[:12]
+    work = _preview_dir(up_id)
+    work.mkdir(parents=True, exist_ok=True)
+    src = work / ("source" + Path(name).suffix)
+    size = 0
+    try:
+        with src.open("wb") as f:
+            while chunk := await video.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_UPLOAD_MB * 1024 * 1024:
+                    raise HTTPException(
+                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — 10 မိနစ်အထိ၊ {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
+                f.write(chunk)
+    except HTTPException:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
+    if size < 1000 or probe_duration(src) <= 0:
+        shutil.rmtree(work, ignore_errors=True)
+        raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
+    try:
+        _check_duration(src)
+    except HTTPException:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
+    _set_preview(up_id, status="queued", percent=0,
+                 filename=video.filename, size=size)
+    threading.Thread(target=_transcode_preview, args=(up_id, src, work),
+                     daemon=True).start()
+    return {"upload_id": up_id, "status": "queued"}
+
+
+@app.get("/api/preview-upload/{up_id}")
+def preview_status(up_id: str):
+    with jobs_lock:
+        st = dict(preview_uploads.get(up_id) or {})
+    if not st:
+        # server restarted: infer from files on disk
+        work = _preview_dir(up_id)
+        if (work / "preview.mp4").exists():
+            st = {"status": "ready", "percent": 100}
+        elif work.exists():
+            st = {"status": "transcoding", "percent": 1}
+        else:
+            raise HTTPException(404, "Preview မတွေ့ပါ — ပြန်တင်ပါ။")
+    st["upload_id"] = up_id
+    st["poster"] = (_preview_dir(up_id) / "poster.jpg").exists()
+    return st
+
+
+@app.get("/api/preview-upload/{up_id}/poster")
+def preview_poster(up_id: str):
+    path = _preview_dir(up_id) / "poster.jpg"
+    if not path.exists():
+        raise HTTPException(404, "Preview ပုံ မရသေးပါ။")
+    return FileResponse(path, media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/preview-upload/{up_id}/video")
+def preview_video(up_id: str):
+    path = _preview_dir(up_id) / "preview.mp4"
+    if not path.exists():
+        raise HTTPException(404, "Preview Video မရသေးပါ။")
+    # FileResponse honours Range requests (seeking in the editor)
+    return FileResponse(path, media_type="video/mp4",
+                        filename="preview.mp4",
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/preview-frame")
+async def preview_frame(video: UploadFile = File(...),
+                        time_sec: float = Form(1.0),
+                        t: float = Form(-1.0)):
+    """Extract one JPEG frame server-side for phones whose browser cannot
+    decode the video codec (e.g. HEVC), so crop/subtitle/blur positioning
+    is visible. The uploaded file is used once and deleted; nothing is
+    stored and Start is never blocked by this."""
+    name = (video.filename or "").lower()
+    if not name.endswith((".mp4", ".mov", ".mkv", ".m4v", ".webm")):
+        raise HTTPException(400, "MP4 / MOV / MKV Video ဖိုင်ပဲ တင်လို့ရပါတယ်။")
+    at = t if t >= 0 else time_sec
+    at = min(max(float(at or 0), 0.0), 3600.0)
+    work = JOBS_DIR / "_preview" / uuid.uuid4().hex[:12]
+    work.mkdir(parents=True, exist_ok=True)
+    try:
+        src = work / ("source" + Path(name).suffix)
+        size = 0
+        with src.open("wb") as f:
+            while chunk := await video.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_UPLOAD_MB * 1024 * 1024:
+                    raise HTTPException(
+                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — 10 မိနစ်အထိ၊ {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
+                f.write(chunk)
+        if size < 1000:
+            raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
+        src_w, src_h = probe_size(src)
+        out = work / "frame.jpg"
+        # scale down to max width 720, keep aspect, even height
+        vf = "scale='min(720,iw)':-2"
+        for seek in (at, 0.0):
+            r = run(["ffmpeg", "-y", "-ss", f"{seek:.2f}", "-i", str(src),
+                     "-frames:v", "1", "-vf", vf, "-q:v", "3", str(out)],
+                    timeout=120)
+            if r.returncode == 0 and out.exists() and out.stat().st_size > 500:
+                break
+            out.unlink(missing_ok=True)
+        else:
+            raise HTTPException(400, "Preview ပုံ ထုတ်လို့ မရပါ — "
+                                     "▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့ ရပါတယ်။")
+        data = out.read_bytes()
+        return Response(content=data, media_type="image/jpeg", headers={
+            "Cache-Control": "no-store",
+            "X-Source-Width": str(src_w), "X-Source-Height": str(src_h)})
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 @app.post("/api/link-download")
 async def link_download(payload: dict):
     url = str((payload or {}).get("url") or "").strip()
@@ -1286,6 +1500,7 @@ def link_video(dl_id: str):
 @app.post("/api/jobs")
 async def create_job(video: UploadFile | None = File(None),
                      download_id: str = Form(""),
+                     upload_id: str = Form(""),
                      api_key: str = Form(""), model: str = Form(""),
                      provider: str = Form("gemini"),
                      ratio: str = Form("9:16"), fit: str = Form("blur"),
@@ -1366,7 +1581,15 @@ async def create_job(video: UploadFile | None = File(None),
     work = JOBS_DIR / job_id
     work.mkdir(parents=True, exist_ok=True)
     dest = work / "source.mp4"
-    if download_id:
+    if upload_id:
+        # reuse the original already uploaded for the preview proxy
+        up_dir = _preview_dir(upload_id)
+        cands = sorted(up_dir.glob("source.*")) if up_dir.exists() else []
+        if not cands:
+            shutil.rmtree(work, ignore_errors=True)
+            raise HTTPException(400, "Preview Upload မတွေ့ပါ — Video ပြန်ရွေးပါ။")
+        shutil.copyfile(cands[0], dest)
+    elif download_id:
         src = JOBS_DIR / "_links" / re.sub(r"[^a-f0-9]", "", download_id) / "source.mp4"
         if not src.exists():
             shutil.rmtree(work, ignore_errors=True)
@@ -1383,7 +1606,7 @@ async def create_job(video: UploadFile | None = File(None),
                 if size > MAX_UPLOAD_MB * 1024 * 1024:
                     shutil.rmtree(work, ignore_errors=True)
                     raise HTTPException(
-                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ်။")
+                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — 10 မိနစ်အထိ၊ {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
                 f.write(chunk)
     else:
         shutil.rmtree(work, ignore_errors=True)
@@ -1391,6 +1614,11 @@ async def create_job(video: UploadFile | None = File(None),
     if probe_duration(dest) <= 0:
         shutil.rmtree(work, ignore_errors=True)
         raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
+    try:
+        _check_duration(dest, opts)
+    except HTTPException:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
     if subtitle_font is not None and subtitle_font.filename:
         ext = Path(subtitle_font.filename).suffix.lower()
         if ext not in (".ttf", ".otf"):
