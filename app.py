@@ -26,7 +26,7 @@ import uuid
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -50,13 +50,13 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-21-1510"
+VERSION = "v2026-12-21-2025"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
 FONTS_DIR = BASE / "fonts"
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "200"))
-MAX_DURATION_SEC = float(os.environ.get("MAX_DURATION_SEC", "600"))  # 10 min
+MAX_DURATION_SEC = float(os.environ.get("MAX_DURATION_SEC", "660"))  # 11:00 max (10:59 accepted)
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
 WHISPER_DEVICE = os.environ.get("WHISPER_DEVICE", "cpu")
 WHISPER_COMPUTE = os.environ.get("WHISPER_COMPUTE", "int8")
@@ -70,10 +70,10 @@ VOICES = {"thiha": "my-MM-ThihaNeural", "nilar": "my-MM-NilarNeural",
 VOICE_LABELS = {"thiha": "သီဟ (Thiha) အမျိုးသားအသံ",
                 "nilar": "နီလာ (Nilar) အမျိုးသမီးအသံ",
                 "gtts": "Google အမျိုးသမီး AI အသံ (gTTS)"}
-RATIOS = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080), "4:5": (1080, 1350)}
+RATIOS = {"9:16": (1080, 1920), "3:4": (1080, 1440), "16:9": (1920, 1080), "1:1": (1080, 1080), "4:5": (1080, 1350)}
 # Output quality: ⚡ fast (720-class, ultrafast, default — speed target:
 # 6-min video in ~10-15 min total) vs 🎬 hd (1080-class, veryfast).
-RATIOS_FAST = {"9:16": (720, 1280), "16:9": (1280, 720),
+RATIOS_FAST = {"9:16": (720, 1280), "3:4": (720, 960), "16:9": (1280, 720),
                "1:1": (720, 720), "4:5": (720, 900)}
 OUTPUT_QUALITIES = {
     "fast": {"label": "⚡ မြန် (720)", "preset": "ultrafast", "crf": 26,
@@ -102,6 +102,16 @@ GAP_MIN = 1.2          # gaps shorter than this are jump-cut away
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="Y&S Recap Server")
 jobs: dict[str, dict] = {}
+cancelled_jobs: set[str] = set()
+
+
+class JobCancelled(Exception):
+    pass
+
+
+def _check_cancel(job_id: str) -> None:
+    if job_id in cancelled_jobs:
+        raise JobCancelled()
 jobs_lock = threading.Lock()
 preview_uploads: dict[str, dict] = {}
 
@@ -147,7 +157,7 @@ STEPS = [
     ("narration", "Gemini ဘာသာပြန် / Narration ရေး"),
     ("voice", "သီဟအသံထုတ်"),
     ("sync", "Timeline ချိန်ညှိ (ပြော/မပြော)"),
-    ("render", "FastRender"),
+    ("render", "Fast render နဲ့ လုပ်နေပါတယ်..."),
 ]
 
 
@@ -314,6 +324,11 @@ def clean_options(raw: dict) -> dict:
         "hue": int(num("hue", 0, -30, 30)),
         "border_on": str(raw.get("border_on", "0")).lower() in ("1","true","on","yes"),
         "border_color": _hex_color(raw.get("border_color"), "#000000"),
+        "source_language": pick("source_language", ("auto", "zh", "en"), "auto"),
+        "output_language": pick("output_language", ("my",), "my"),
+        "brand_apply": str(raw.get("brand_apply", "0")).lower() in ("1","true","on","yes"),
+        "render_mode": pick("render_mode", ("phone", "server"), "server"),
+        "logo_on": str(raw.get("logo_on", "0")).lower() in ("1","true","on","yes"),
         "trim_start": max(0.0, num("trim_start", 0, 0, 86400)),
         "trim_end": max(0.0, num("trim_end", 0, 0, 86400)),
     }
@@ -597,6 +612,106 @@ def transcribe(wav: Path, progress_cb=None) -> list[dict]:
     return out
 
 
+
+ASSEMBLYAI_BASE = "https://api.assemblyai.com"
+
+
+def _assembly_segments(data: dict) -> list[dict]:
+    """AssemblyAI utterances/words (milliseconds) -> [{start,end,text}]."""
+    out = []
+    for u in data.get("utterances") or []:
+        text = str(u.get("text") or "").strip()
+        if text:
+            out.append({"start": round(float(u.get("start", 0)) / 1000, 2),
+                        "end": round(float(u.get("end", 0)) / 1000, 2),
+                        "text": text})
+    if out:
+        return [x for x in out if x["end"] > x["start"]]
+    # Group words into speakable cues: pause >0.8s, sentence end, or ~8s.
+    cur = None
+    for w in data.get("words") or []:
+        text = str(w.get("text") or "").strip()
+        if not text:
+            continue
+        start, end = float(w.get("start", 0)) / 1000, float(w.get("end", 0)) / 1000
+        if cur is None:
+            cur = {"start": start, "end": end, "text": text}
+        elif start - cur["end"] > 0.8 or end - cur["start"] > 8:
+            out.append(cur)
+            cur = {"start": start, "end": end, "text": text}
+        else:
+            cur["end"] = end
+            cur["text"] += ("" if cur["text"].endswith((" ", "。", "，")) else " ") + text
+        if cur["text"].rstrip().endswith((".", "。", "!", "?", "！", "？")) and cur["end"] - cur["start"] >= 2:
+            out.append(cur)
+            cur = None
+    if cur:
+        out.append(cur)
+    return [{"start": round(x["start"], 2), "end": round(x["end"], 2),
+             "text": x["text"].strip()} for x in out if x["end"] > x["start"]]
+
+
+def transcribe_assemblyai(wav: Path, api_key: str, source_language: str = "auto",
+                          progress_cb=None) -> list[dict]:
+    """Upload audio -> submit -> poll. Key only in Authorization header,
+    never logged/stored. Raises RuntimeError with a Burmese message."""
+    headers = {"authorization": api_key.strip()}
+    if not headers["authorization"]:
+        raise RuntimeError("AssemblyAI Key မထည့်ရသေးပါ။")
+    try:
+        with wav.open("rb") as fh:
+            up = httpx.post(f"{ASSEMBLYAI_BASE}/v2/upload", headers=headers,
+                            content=fh, timeout=600)
+        if up.status_code in (401, 403):
+            raise RuntimeError("AssemblyAI Key မှားနေပါတယ် — Settings မှာ ပြန်စစ်ပါ။")
+        if up.status_code != 200:
+            raise RuntimeError(f"AssemblyAI upload error {up.status_code}")
+        audio_url = up.json().get("upload_url")
+        if not audio_url:
+            raise RuntimeError("AssemblyAI upload_url မရပါ။")
+        payload = {"audio_url": audio_url, "punctuate": True,
+                   "format_text": True, "speaker_labels": True}
+        if source_language in ("zh", "en"):
+            payload["language_code"] = source_language
+        else:
+            payload["language_detection"] = True
+        sub = httpx.post(f"{ASSEMBLYAI_BASE}/v2/transcript",
+                         headers={**headers, "content-type": "application/json"},
+                         json=payload, timeout=120)
+        if sub.status_code in (401, 403):
+            raise RuntimeError("AssemblyAI Key မှားနေပါတယ် — Settings မှာ ပြန်စစ်ပါ။")
+        if sub.status_code != 200:
+            raise RuntimeError(f"AssemblyAI submit error {sub.status_code}")
+        tid = sub.json().get("id")
+        if not tid:
+            raise RuntimeError("AssemblyAI transcript id မရပါ။")
+        deadline = time.time() + 1800
+        while time.time() < deadline:
+            r = httpx.get(f"{ASSEMBLYAI_BASE}/v2/transcript/{tid}",
+                          headers=headers, timeout=60)
+            if r.status_code != 200:
+                raise RuntimeError(f"AssemblyAI poll error {r.status_code}")
+            data = r.json()
+            status = data.get("status")
+            if status == "completed":
+                segs = _assembly_segments(data)
+                if not segs:
+                    raise RuntimeError("AssemblyAI စာသား မရပါ — စကားပြောသံ စစ်ပါ။")
+                if progress_cb:
+                    progress_cb(len(segs), segs[-1]["end"])
+                return segs
+            if status == "error":
+                raise RuntimeError("AssemblyAI error: " + str(data.get("error") or "unknown")[:200])
+            if progress_cb:
+                progress_cb(0, 0)
+            time.sleep(3)
+        raise RuntimeError("AssemblyAI စောင့်ချိန် ကျော်သွားပါတယ်။")
+    except RuntimeError:
+        raise
+    except Exception as e:
+        raise RuntimeError(f"AssemblyAI ဆက်သွယ်လို့ မရပါ: {type(e).__name__}")
+
+
 def speaking_ranges(transcript: list[dict], total: float) -> list[dict]:
     """Merge transcript cues into speaking ranges (gaps <0.8s merged)."""
     ranges: list[dict] = []
@@ -644,7 +759,7 @@ def merge_transcript_lines(transcript: list[dict]) -> list[dict]:
     return lines
 
 
-def build_translation_prompt(lines: list[dict], mode: str = "ai") -> str:
+def build_translation_prompt(lines: list[dict], mode: str = "ai", source_language: str = "auto") -> str:
     """The user's exact dubbing-translator prompt contract."""
     n = len(lines)
     inputs = "\n".join(
@@ -652,10 +767,10 @@ def build_translation_prompt(lines: list[dict], mode: str = "ai") -> str:
         for l in lines)
     mode_note = {
         "pro": " PRO MODE: use richer, more polished storytelling and stronger hooks, still natural spoken Burmese.",
-        "subtitle": " SUBTITLE MODE: keep lines extra short and clear for on-screen captions.",
+        "subtitle": " SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions.",
         "script": " SCRIPT MODE: retell as an engaging recap script in your own words, following the actions in order.",
     }.get(mode, "")
-    return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following Chinese subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+    return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following {"English" if source_language == "en" else "Chinese"} subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Inputs:
 {inputs}"""
@@ -1064,6 +1179,14 @@ def _overlay_chain(opts: dict, w: int, h: int, cur: str,
             f"[{cur}]drawtext=fontfile={font}:text='{wm}':fontsize={fs}:"
             f"fontcolor=white@{alpha:.2f}:x=(w-text_w)/2:y=(h-text_h)/2[wmout]")
         cur = "wmout"
+    if opts.get("logo_on") and opts.get("logo_file"):
+        logo_w = max(48, min(200, int(float(opts.get("watermark_size", 30)) * 3 * min(w, h) / 1080.0) or 72))
+        alpha = float(opts.get("watermark_opacity", 25)) / 100.0
+        parts.append(
+            f"[1:v]scale={logo_w}:-1,format=rgba,"
+            f"colorchannelmixer=aa={alpha:.2f}[logo]")
+        parts.append(f"[{cur}][logo]overlay=W-w-24:24[logoout]")
+        cur = "logoout"
     if opts.get("border_on"):
         bt = max(6, int(min(w, h) * 0.012))
         bc = str(opts.get("border_color") or "#000000").lstrip("#")
@@ -1138,10 +1261,15 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
                    f"fade=t=out:st={fade_out:.3f}:d=0.08[vbase];"
                  + _overlay_chain(opts, w, h, "vbase", ass, fonts))
         seg_out = work / f"piece_{i:03d}.mp4"
+        logo_path = work / str(opts.get("logo_file") or "")
+        logo_inputs = (["-loop", "1", "-t", f"{out_dur:.2f}",
+                        "-i", str(logo_path)]
+                       if opts.get("logo_on") and opts.get("logo_file")
+                       and logo_path.exists() else [])
         r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
                  "-threads", str(FFMPEG_THREADS),
                  "-ss", f"{p['start']:.2f}",
-                 "-t", f"{src_dur:.2f}", "-i", str(source), "-an",
+                 "-t", f"{src_dur:.2f}", "-i", str(source), *logo_inputs, "-an",
                  "-filter_complex", graph,
                  "-filter_complex_threads", str(FFMPEG_THREADS),
                  "-map", "[vout]", *enc,
@@ -1207,6 +1335,154 @@ def timeline_text(pieces: list[dict]) -> str:
 job_contexts: dict[str, dict] = {}
 
 
+def _srt_time(t: float) -> str:
+    ms = int(round(t * 1000)); h, ms = divmod(ms, 3600000)
+    m, ms = divmod(ms, 60000); sec, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{sec:02d},{ms:03d}"
+
+
+def _write_srt_mp3(work: Path, pieces: list[dict]) -> None:
+    """SRT (output timeline, speaking pieces) + narration.mp3 if mix exists."""
+    lines, t, n = [], 0.0, 0
+    for pc in pieces:
+        if pc["kind"] == "speak" and pc["text"]:
+            n += 1
+            lines.append(f"{n}\n{_srt_time(t)} --> "
+                         f"{_srt_time(t + pc['out_dur'])}\n{pc['text']}\n")
+        t += pc["out_dur"]
+    (work / "narration.srt").write_text("\n".join(lines), encoding="utf-8")
+    mix = work / "narration_mix.wav"
+    if mix.exists():
+        run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1",
+             "-i", str(mix), "-codec:a", "libmp3lame", "-b:a", "160k",
+             str(work / "narration.mp3")])
+
+
+def _build_audio_mix(pieces: list[dict], work: Path) -> Path:
+    """Narration mix only (no video encode) — phone-render plan audio.
+    Same per-piece pad/trim/fade + loudnorm as the server render."""
+    audios = []
+    for i, pc in enumerate(pieces):
+        out_dur = max(0.3, pc["out_dur"])
+        aud_out = work / f"piece_{i:03d}.wav"
+        if pc["kind"] == "speak":
+            af = (f"apad,atrim=duration={out_dur:.3f},"
+                  f"afade=t=in:st=0:d=0.05,"
+                  f"afade=t=out:st={max(0.0, out_dur - 0.05):.3f}:d=0.05")
+            r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                     "-threads", "1", "-i", str(pc["audio"]), "-af", af,
+                     "-ac", "1", "-ar", "48000", str(aud_out)])
+        else:
+            r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                     "-threads", "1", "-f", "lavfi", "-i",
+                     "anullsrc=r=48000:cl=mono", "-t", f"{out_dur:.3f}",
+                     str(aud_out)])
+        if r.returncode != 0:
+            raise RuntimeError(f"အသံအပိုင်း {i + 1} မအောင်မြင်ပါ။")
+        audios.append(aud_out)
+    alist = work / "audios.txt"
+    alist.write_text("".join(f"file '{a.name}'\n" for a in audios))
+    narration = work / "narration_mix.wav"
+    r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1",
+             "-f", "concat", "-safe", "0", "-i", str(alist),
+             "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000",
+             str(narration)])
+    if r.returncode != 0:
+        raise RuntimeError("Narration အသံ ဆက်လို့ မရပါ။")
+    return narration
+
+
+FONT_FILES = {"a13": "A13-WenYoe.ttf", "myanmar-black": "MyanmarBlack.ttf",
+              "sans-regular": "NotoSansMyanmar-Regular.ttf",
+              "sans-bold": "NotoSansMyanmar-Bold.ttf",
+              "serif-regular": "NotoSerifMyanmar-Regular.ttf",
+              "serif-bold": "NotoSerifMyanmar-Bold.ttf"}
+
+
+def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
+                narration: dict) -> dict:
+    """Segment plan for client-side (phone hardware) render. Speeds use the
+    exact same clamp as render_video so phone/server outputs match."""
+    quality = opts.get("output_quality") or "fast"
+    src_w, src_h = probe_size(video)
+    w, h = output_dims(opts["ratio"], src_w, src_h, quality)
+    crop_px = crop_pixels(opts, src_w, src_h)
+    if crop_px and opts["ratio"] == "original":
+        w, h = scaled_dims(crop_px[0], crop_px[1], quality)
+    plan_pieces, t = [], 0.0
+    for pc in pieces:
+        src_dur = max(0.3, pc["end"] - pc["start"])
+        out_dur = max(0.3, pc["out_dur"])
+        if pc["kind"] == "speak":
+            speed = min(1.25, max(0.85, src_dur / out_dur))
+        else:
+            speed = src_dur / out_dur
+        speed *= float(opts.get("video_speed_pct") or 100) / 100.0
+        plan_pieces.append({
+            "kind": pc["kind"], "start": pc["start"], "end": pc["end"],
+            "out_start": round(t, 3), "out_dur": out_dur,
+            "speed": round(speed, 4), "text": pc.get("text") or ""})
+        t += out_dur
+    safe_opts = {k: opts.get(k) for k in (
+        "ratio", "fit", "output_quality", "crop_x", "crop_y", "crop_w",
+        "crop_h", "zoom", "hflip", "video_speed_pct", "brightness",
+        "contrast", "saturation", "hue", "border_on", "border_color",
+        "blur_enabled", "blur_x", "blur_y", "blur_w", "blur_h",
+        "blur_width_pct", "blur_left_pct", "blur_height_pct",
+        "blur_bottom_pct", "watermark_on", "watermark_text",
+        "watermark_size", "watermark_opacity", "logo_on", "sub_font",
+        "sub_size", "sub_color", "sub_outline", "sub_outline_color",
+        "sub_bottom_pct", "sub_align", "sub_pos_x", "sub_pos_y",
+        "trim_start", "trim_end")}
+    return {
+        "job_id": job_id, "title": narration["title"],
+        "width": w, "height": h, "fps": 30, "quality": quality,
+        "bitrate": 8000000 if quality == "hd" else 5000000,
+        "total_out": round(t, 3), "source_width": src_w,
+        "source_height": src_h, "pieces": plan_pieces, "options": safe_opts,
+        "source_url": f"/api/jobs/{job_id}/source",
+        "audio_url": f"/api/jobs/{job_id}/download/narration.mp3",
+        "logo_url": (f"/api/jobs/{job_id}/asset/{opts['logo_file']}"
+                     if opts.get("logo_on") and opts.get("logo_file") else ""),
+        "font_url": (f"/api/jobs/{job_id}/asset/{opts['sub_font_file']}"
+                     if opts.get("sub_font_file")
+                     else f"/fonts/{FONT_FILES.get(opts.get('sub_font','a13'), 'A13-WenYoe.ttf')}"),
+        "font_family": opts.get("sub_font_family") or "",
+    }
+
+
+def _do_server_render(job_id: str) -> None:
+    """Server render from stored context (also the phone-mode fallback)."""
+    ctx = job_contexts[job_id]
+    video, opts, log = ctx["video"], ctx["opts"], ctx["log"]
+    narration, pieces = ctx["narration"], ctx["pieces"]
+    work = JOBS_DIR / job_id
+    set_job(job_id, status="running", step="render",
+            step_label="Fast render နဲ့ လုပ်နေပါတယ်...", percent=83, log=log)
+    out = work / "recap.mp4"
+    def _render_progress(i: int, n: int) -> None:
+        _check_cancel(job_id)
+        set_job(job_id, percent=int(83 + (i / max(1, n)) * 16),
+                step_label=f"Fast render နဲ့ လုပ်နေပါတယ်... အပိုင်း {min(i + 1, n)}/{n}",
+                log=log)
+    _release_whisper_model()
+    with heavy_slot(on_wait=lambda: set_job(
+            job_id, step_label="အခြားအလုပ် ပြီးအောင် စောင့်နေဆဲ…", log=log)):
+        info = render_video(video, narration["title"], pieces, work,
+                            out, opts, progress_cb=_render_progress)
+    log.append(f"Render: {info['width']}x{info['height']} "
+               f"({opts['ratio']}, {opts['fit']}), encoder "
+               f"{info['encoder']}, quality {opts.get('output_quality','fast')}")
+    _write_srt_mp3(work, pieces)
+    set_job(job_id, status="done", percent=100, step_label="ပြီးပါပြီ",
+            duration=round(probe_duration(out), 1), log=log,
+            encoder=info["encoder"], output_width=info["width"],
+            output_height=info["height"], output_fps=30,
+            output_quality=opts.get("output_quality", "fast"),
+            output_size=f"{info['width']}x{info['height']}")
+
+
+
 def _finish_job(job_id: str, narration: dict) -> None:
     ctx = job_contexts[job_id]
     video, opts, total, log = ctx["video"], ctx["opts"], ctx["total"], ctx["log"]
@@ -1218,8 +1494,10 @@ def _finish_job(job_id: str, narration: dict) -> None:
             set_job(job_id, heartbeat_at=time.time(),
                     elapsed_sec=int(time.time() - _t0))
     threading.Thread(target=_hb, daemon=True).start()
+    keep_ctx = False
     try:
         def step(idx: int) -> None:
+            _check_cancel(job_id)
             key, label = STEPS[idx]
             set_job(job_id, status="running", step=key, step_label=label,
                     percent=int(idx / len(STEPS) * 100), log=log)
@@ -1246,29 +1524,44 @@ def _finish_job(job_id: str, narration: dict) -> None:
         set_job(job_id, title=narration["title"], caption=caption_full,
                 hashtags=narration.get("hashtags"), timeline=timeline,
                 voice_used=voice_label, log=log)
+        ctx["narration"] = narration
+        ctx["pieces"] = pieces
+        ctx["segments"] = segments
         step(5)
-        out = work / "recap.mp4"
-        def _render_progress(i: int, n: int) -> None:
-            set_job(job_id, percent=int(83 + (i / max(1, n)) * 16),
-                    step_label=f"FastRender… အပိုင်း {min(i + 1, n)}/{n}",
-                    log=log)
-        _release_whisper_model()  # belt-and-braces: render gets full RAM
-        with heavy_slot(on_wait=lambda: set_job(
-                job_id, step_label="အခြားအလုပ် ပြီးအောင် စောင့်နေဆဲ…", log=log)):
-            info = render_video(video, narration["title"], pieces, work,
-                                out, opts, progress_cb=_render_progress)
-        log.append(f"Render: {info['width']}x{info['height']} "
-                   f"({opts['ratio']}, {opts['fit']}), encoder "
-                   f"{info['encoder']}, quality {opts.get('output_quality','fast')}")
-        set_job(job_id, status="done", percent=100, step_label="ပြီးပါပြီ",
-                duration=round(probe_duration(out), 1), log=log,
-                encoder=info["encoder"],
-                output_size=f"{info['width']}x{info['height']}")
+        if opts.get("render_mode") == "phone":
+            # Phone hardware render: server stops at plan + narration audio.
+            # Context is KEPT so /server-render fallback stays available.
+            set_job(job_id, step_label="📱 ဖုန်း Fast render အတွက် ပြင်နေဆဲ…",
+                    percent=80, log=log)
+            _build_audio_mix(pieces, work)
+            _write_srt_mp3(work, pieces)
+            plan = _phone_plan(job_id, video, opts, pieces, narration)
+            log.append("📱 Phone Hardware Render plan အဆင်သင့် — "
+                       "ဖုန်းမှာ Render ဆက်လုပ်မယ်။")
+            set_job(job_id, status="phone_ready", percent=83, step="render",
+                    step_label="📱 ဖုန်းမှာ Fast render လုပ်ဖို့ အဆင်သင့်",
+                    duration=plan["total_out"], log=log, plan=plan,
+                    encoder="phone-hardware",
+                    output_width=plan["width"], output_height=plan["height"],
+                    output_fps=30,
+                    output_quality=opts.get("output_quality", "fast"),
+                    output_size=f"{plan['width']}x{plan['height']}")
+            keep_ctx = True
+            return
+        _do_server_render(job_id)
+    except JobCancelled:
+        set_job(job_id, status="cancelled", percent=0,
+                step_label="ရပ်လိုက်ပါပြီ", error="အလုပ်ကို ရပ်လိုက်ပါပြီ။", log=log)
     except Exception as e:
-        set_job(job_id, status="error", error=str(e), log=log)
+        if job_id in cancelled_jobs:
+            set_job(job_id, status="cancelled", percent=0,
+                    step_label="ရပ်လိုက်ပါပြီ", error="အလုပ်ကို ရပ်လိုက်ပါပြီ။", log=log)
+        else:
+            set_job(job_id, status="error", error=str(e), log=log)
     finally:
         _stop_hb.set()
-        job_contexts.pop(job_id, None)
+        if not keep_ctx:
+            job_contexts.pop(job_id, None)
         gc.collect()
         _malloc_trim()
 
@@ -1307,12 +1600,14 @@ def apply_trim(video: Path, work: Path, opts: dict, log: list) -> tuple[Path, fl
 
 
 def run_job(job_id: str, video: Path, api_key: str, model: str,
-            provider: str, opts: dict) -> None:
+            provider: str, opts: dict, assembly_key: str = "",
+            gemini_key: str = "") -> None:
     work = JOBS_DIR / job_id
     log: list[str] = []
     _heavy_cm = None
     try:
         def step(idx: int) -> None:
+            _check_cancel(job_id)
             key, label = STEPS[idx]
             set_job(job_id, status="running", step=key, step_label=label,
                     percent=int(idx / len(STEPS) * 100), log=log)
@@ -1329,6 +1624,7 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
                 transcript_lines_done=0, log=log)
 
         def _tx_progress(count: int, last_end: float) -> None:
+            _check_cancel(job_id)
             # Map audio position onto 16% -> 32% of the whole job.
             frac = min(1.0, last_end / total) if total > 0 else 0.0
             set_job(job_id, percent=int(16 + frac * 16),
@@ -1350,7 +1646,18 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
         hb = threading.Thread(target=_heartbeat, daemon=True)
         hb.start()
         try:
-            transcript = transcribe(wav, progress_cb=_tx_progress)
+            if assembly_key.strip():
+                try:
+                    set_job(job_id, step_label="AssemblyAI နဲ့ စာသားပြောင်းနေဆဲ…", log=log)
+                    transcript = transcribe_assemblyai(
+                        wav, assembly_key, opts.get("source_language", "auto"),
+                        progress_cb=_tx_progress)
+                    log.append("Transcript: AssemblyAI သုံးပြီး (မြန်/တိကျ)။")
+                except Exception as e:
+                    log.append(f"⚠️ AssemblyAI မရလို့ Whisper နဲ့ ဆက်လုပ်မယ်: {e}")
+                    transcript = transcribe(wav, progress_cb=_tx_progress)
+            else:
+                transcript = transcribe(wav, progress_cb=_tx_progress)
         finally:
             stop_hb.set()
             # Transcript done (whisper already freed): release the heavy
@@ -1369,10 +1676,11 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
                         "non_speaking": gaps}, ensure_ascii=False, indent=1),
             encoding="utf-8")
         lines = merge_transcript_lines(transcript)
-        prompt = build_translation_prompt(lines, opts.get("mode", "ai"))
+        prompt = build_translation_prompt(lines, opts.get("mode", "ai"), opts.get("source_language", "auto"))
         job_contexts[job_id] = {"video": video, "opts": opts, "total": total,
                                 "log": log, "lines": lines,
-                                "transcript": transcript}
+                                "transcript": transcript,
+                                "gemini_key": gemini_key.strip()}
         if opts.get("translation_mode") == "manual":
             set_job(job_id, status="awaiting_translation", percent=33,
                     step="narration",
@@ -1385,8 +1693,15 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
                                    total=total, mode=opts.get("mode", "ai"))
         api_key = ""
         _finish_job(job_id, narration)
+    except JobCancelled:
+        set_job(job_id, status="cancelled", percent=0,
+                step_label="ရပ်လိုက်ပါပြီ", error="အလုပ်ကို ရပ်လိုက်ပါပြီ။", log=log)
     except Exception as e:
-        set_job(job_id, status="error", error=str(e), log=log)
+        if job_id in cancelled_jobs:
+            set_job(job_id, status="cancelled", percent=0,
+                    step_label="ရပ်လိုက်ပါပြီ", error="အလုပ်ကို ရပ်လိုက်ပါပြီ။", log=log)
+        else:
+            set_job(job_id, status="error", error=str(e), log=log)
     finally:
         if _heavy_cm is not None:
             _heavy_cm.__exit__(None, None, None)
@@ -1412,10 +1727,45 @@ def health():
             "heavy_busy": _heavy_lock.locked(),
             "whisper_loaded": _whisper_model is not None,
             "whisper_model": WHISPER_MODEL,
-            "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS,
+            "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS, "settings": True, "assemblyai": True, "brand_logo": True, "phone_render": True, "result_page": True,
             "voices": VOICE_LABELS, "ratios": list(RATIOS) + ["original"],
             "fits": FITS, "modes": MODES,
             "output_qualities": {k: {"label": v["label"], "preset": v["preset"], "crf": v["crf"], "ratios": v["ratios"]} for k, v in OUTPUT_QUALITIES.items()}, "sub_fonts": list(SUB_FONTS), "encoder": detect_encoder()}
+
+
+
+@app.post("/api/settings/test-assemblyai")
+def test_assemblyai(x_assemblyai_key: str = Header("")):
+    if not x_assemblyai_key.strip():
+        raise HTTPException(400, "AssemblyAI Key အရင် ထည့်ပါ။")
+    try:
+        r = httpx.get(f"{ASSEMBLYAI_BASE}/v2/transcript",
+                      headers={"authorization": x_assemblyai_key.strip()},
+                      params={"limit": 1}, timeout=30)
+    except Exception:
+        raise HTTPException(502, "AssemblyAI ဆက်သွယ်လို့ မရပါ — အင်တာနက် စစ်ပါ။")
+    if r.status_code == 200:
+        return {"ok": True, "message": "✅ AssemblyAI Key အလုပ်လုပ်ပါတယ်။"}
+    if r.status_code in (401, 403):
+        raise HTTPException(400, "❌ AssemblyAI Key မှားနေပါတယ် — ပြန်စစ်ပြီး ကူးထည့်ပါ။")
+    raise HTTPException(502, f"AssemblyAI error {r.status_code} — ခဏနေမှ ထပ်စမ်းပါ။")
+
+
+@app.post("/api/settings/test-gemini")
+def test_gemini(x_gemini_key: str = Header("")):
+    if not x_gemini_key.strip():
+        raise HTTPException(400, "Gemini Key အရင် ထည့်ပါ။")
+    try:
+        r = httpx.get("https://generativelanguage.googleapis.com/v1beta/models",
+                      headers={"x-goog-api-key": x_gemini_key.strip()},
+                      timeout=30)
+    except Exception:
+        raise HTTPException(502, "Gemini ဆက်သွယ်လို့ မရပါ — အင်တာနက် စစ်ပါ။")
+    if r.status_code == 200:
+        return {"ok": True, "message": "✅ Gemini Key အလုပ်လုပ်ပါတယ်။"}
+    if r.status_code in (400, 401, 403):
+        raise HTTPException(400, "❌ Gemini Key မှားနေပါတယ် — ပြန်စစ်ပြီး ကူးထည့်ပါ။")
+    raise HTTPException(502, f"Gemini error {r.status_code} — ခဏနေမှ ထပ်စမ်းပါ။")
 
 
 PREVIEW_NAMES = {"thiha": "သီဟ", "nilar": "နီလာ", "gtts": "Google"}
@@ -1484,7 +1834,7 @@ def _check_duration(path: Path, opts: dict | None = None) -> None:
             return
     raise HTTPException(
         400, f"Video က {int(dur // 60)} မိနစ် {int(dur % 60)} စက္ကန့် ရှိပါတယ် — "
-             "10 မိနစ်အထိပဲ ရပါတယ်။ Trim နဲ့ 10 မိနစ်အတွင်း ဖြတ်ပြီး စမ်းပါ။")
+             "11 မိနစ် (10:59) အထိပဲ ရပါတယ်။ Trim နဲ့ 11 မိနစ်အတွင်း ဖြတ်ပြီး စမ်းပါ။")
 
 
 # ------------------------------------------------------- preview proxy
@@ -1571,7 +1921,7 @@ async def preview_upload(video: UploadFile = File(...)):
                 size += len(chunk)
                 if size > MAX_UPLOAD_MB * 1024 * 1024:
                     raise HTTPException(
-                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — 10 မိနစ်အထိ၊ {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
+                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — 11 မိနစ် (10:59) အထိ၊ {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
                 f.write(chunk)
     except HTTPException:
         shutil.rmtree(work, ignore_errors=True)
@@ -1652,7 +2002,7 @@ async def preview_frame(video: UploadFile = File(...),
                 size += len(chunk)
                 if size > MAX_UPLOAD_MB * 1024 * 1024:
                     raise HTTPException(
-                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — 10 မိနစ်အထိ၊ {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
+                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — 11 မိနစ် (10:59) အထိ၊ {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
                 f.write(chunk)
         if size < 1000:
             raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
@@ -1774,7 +2124,15 @@ async def create_job(video: UploadFile | None = File(None),
                      border_color: str = Form("#000000"),
                      trim_start: str = Form("0"),
                      trim_end: str = Form("0"),
-                     subtitle_font: UploadFile | None = File(None)):
+                     source_language: str = Form("auto"),
+                     output_language: str = Form("my"),
+                     brand_apply: str = Form("0"),
+                     logo_on: str = Form("0"),
+                     render_mode: str = Form("server"),
+                     subtitle_font: UploadFile | None = File(None),
+                     brand_logo: UploadFile | None = File(None),
+                     x_assemblyai_key: str = Header(""),
+                     x_gemini_key: str = Header("")):
     opts = clean_options({"ratio": ratio, "fit": fit, "voice": voice,
                           "speed": speed, "voice_speed_60": voice_speed_60,
                           "clarity": clarity, "pitch": pitch,
@@ -1809,7 +2167,11 @@ async def create_job(video: UploadFile | None = File(None),
                           "saturation": saturation, "hue": hue,
                           "border_on": border_on,
                           "border_color": border_color,
-                          "trim_start": trim_start, "trim_end": trim_end})
+                          "trim_start": trim_start, "trim_end": trim_end,
+                          "source_language": source_language,
+                          "output_language": output_language,
+                          "brand_apply": brand_apply, "logo_on": logo_on,
+                          "render_mode": render_mode})
     job_id = uuid.uuid4().hex[:12]
     work = JOBS_DIR / job_id
     work.mkdir(parents=True, exist_ok=True)
@@ -1839,7 +2201,7 @@ async def create_job(video: UploadFile | None = File(None),
                 if size > MAX_UPLOAD_MB * 1024 * 1024:
                     shutil.rmtree(work, ignore_errors=True)
                     raise HTTPException(
-                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — 10 မိနစ်အထိ၊ {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
+                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — 11 မိနစ် (10:59) အထိ၊ {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
                 f.write(chunk)
     else:
         shutil.rmtree(work, ignore_errors=True)
@@ -1872,12 +2234,47 @@ async def create_job(video: UploadFile | None = File(None),
         opts["sub_font_file"] = font_dest.name
         opts["sub_font_family"] = parse_font_family(font_dest)
         opts["sub_font_bold"] = "bold" in subtitle_font.filename.lower()
+    if brand_logo is not None and brand_logo.filename:
+        ext = Path(brand_logo.filename).suffix.lower()
+        if ext not in (".png", ".jpg", ".jpeg"):
+            shutil.rmtree(work, ignore_errors=True)
+            raise HTTPException(400, "Logo က PNG / JPG ဖိုင်ပဲ တင်လို့ရပါတယ်။")
+        logo_dest = work / f"brand_logo{ext}"
+        lsize = 0
+        with logo_dest.open("wb") as f:
+            while chunk := await brand_logo.read(1024 * 1024):
+                lsize += len(chunk)
+                if lsize > 5 * 1024 * 1024:
+                    shutil.rmtree(work, ignore_errors=True)
+                    raise HTTPException(400, "Logo ဖိုင်က 5MB ထက် ကြီးနေပါတယ်။")
+                f.write(chunk)
+        if lsize < 100:
+            shutil.rmtree(work, ignore_errors=True)
+            raise HTTPException(400, "Logo ဖိုင် ဖတ်လို့ မရပါ။")
+        opts["logo_file"] = logo_dest.name
+        opts["logo_on"] = True
     set_job(job_id, status="queued", percent=0, step_label="စောင့်နေဆဲ",
             created=time.time(), options=opts)
     threading.Thread(target=run_job,
-                     args=(job_id, dest, api_key, model, provider, opts),
+                     args=(job_id, dest, api_key, model, provider, opts,
+                           x_assemblyai_key, x_gemini_key),
                      daemon=True).start()
     return {"job_id": job_id, "options": opts}
+
+
+@app.post("/api/jobs/{job_id}/cancel")
+def cancel_job(job_id: str):
+    with jobs_lock:
+        job = jobs.get(job_id)
+        if not job:
+            raise HTTPException(404, "Job မတွေ့ပါ။")
+        if job.get("status") in ("done", "error", "cancelled"):
+            return {"ok": True, "status": job.get("status")}
+        cancelled_jobs.add(job_id)
+        job.update(status="cancelled", percent=0, step_label="ရပ်လိုက်ပါပြီ",
+                   error="အလုပ်ကို ရပ်လိုက်ပါပြီ။", updated_at=time.time())
+    job_contexts.pop(job_id, None)
+    return {"ok": True, "status": "cancelled"}
 
 
 @app.post("/api/jobs/{job_id}/translation")
@@ -1894,6 +2291,33 @@ async def submit_translation(job_id: str, payload: dict):
         raise HTTPException(400, "ဘာသာပြန် JSON အရင် ထည့်ပါ။")
     try:
         narration = parse_translation(json_text, ctx["lines"])
+        # Optional Gemini: only fill title/caption/hashtags the manual
+        # JSON left out; manual values always win, failure keeps manual.
+        try:
+            raw = extract_json(json_text)
+        except Exception:
+            raw = {}
+        if ctx.get("gemini_key") and not (raw.get("title") and raw.get("caption")
+                                          and raw.get("hashtags")):
+            try:
+                texts = "\n".join(x["text"] for x in narration["segments"])[:6000]
+                prompt = ("Write Burmese post details for this recap narration. "
+                          "title: punchy, <=30 chars, no emoji/hashtags. caption: "
+                          "ONE curiosity line, never reveal ending, exactly 1 emoji "
+                          "at end. hashtags: exactly 5 Burmese tags, no #fyp. "
+                          "Return STRICTLY JSON {\"title\":\"...\",\"caption\":\"...\","
+                          "\"hashtags\":[\"#...\"]} only.\n\n" + texts)
+                data = extract_json(_narration_gemini(
+                    prompt, ctx["gemini_key"], PROVIDERS["gemini"]))
+                t, c, tags = _clean_post_details(data, [])
+                if not raw.get("title"): narration["title"] = t
+                if not raw.get("caption"): narration["caption"] = c
+                if not raw.get("hashtags"): narration["hashtags"] = tags
+                narration.setdefault("log", []).append(
+                    "Gemini နဲ့ Title/Caption/Hashtag အလိုအလျောက် ဖြည့်ထားပါတယ်။")
+            except Exception:
+                narration.setdefault("log", []).append(
+                    "Gemini Title/Caption မရလို့ Manual JSON အတိုင်း သုံးမယ်။")
     except _CountMismatch as m:
         raise HTTPException(
             400, f"ဘာသာပြန် အရေအတွက် မကိုက်ပါ ({m.got}/{m.want} ကြောင်း) — "
@@ -1920,9 +2344,162 @@ def job_status(job_id: str):
     return JSONResponse(job)
 
 
+THUMB_RATIOS = {"9x16": (720, 1280), "3x4": (720, 960), "16x9": (1280, 720)}
+
+
+@app.post("/api/jobs/{job_id}/thumbnails")
+def make_thumbnails(job_id: str, payload: dict | None = None):
+    """3 thumbnails (Facebook 9:16, TikTok 3:4, YouTube 16:9) from a frame
+    of the finished video + title overlay (ASS for Myanmar shaping)."""
+    work = JOBS_DIR / job_id
+    src = work / "recap.mp4"
+    if not src.exists():
+        raise HTTPException(404, "Video မပြီးသေးပါ — ပြီးမှ Thumbnail ထုတ်ပါ။")
+    payload = payload or {}
+    with jobs_lock:
+        job = dict(jobs.get(job_id) or {})
+    title = str(payload.get("title") or job.get("title") or "ဇာတ်လမ်း Recap")[:60]
+    try:
+        pct = min(95.0, max(0.0, float(payload.get("timestamp_pct", 15))))
+    except (TypeError, ValueError):
+        pct = 15.0
+    dur = probe_duration(src) or 1
+    at = dur * pct / 100.0
+    fonts_dir = work / "fonts"; fonts_dir.mkdir(exist_ok=True)
+    if FONTS_DIR.exists():
+        for fp in FONTS_DIR.glob("*.ttf"):
+            if not (fonts_dir / fp.name).exists():
+                shutil.copyfile(fp, fonts_dir / fp.name)
+    wm = str((job.get("options") or {}).get("watermark_text") or "Y&SRECAP")
+    outs = {}
+    with heavy_slot():
+        for key, (w, h) in THUMB_RATIOS.items():
+            ass = work / f"thumb_{key}.ass"
+            fs = max(36, int(min(w, h) * 0.085))
+            ass.write_text(
+                "[Script Info]\nScriptType: v4.00+\n"
+                f"PlayResX: {w}\nPlayResY: {h}\nWrapStyle: 2\n\n"
+                "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, "
+                "SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
+                "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
+                "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, "
+                "MarginV, Encoding\n"
+                f"Style: T,A13_WenYoe,{fs},&H0000FFFF,&H0000FFFF,&H00000000,"
+                f"&H96000000,-1,0,0,0,100,100,0,0,1,5,2,2,36,36,{int(h*0.08)},1\n"
+                f"Style: W,Noto Sans Myanmar,{max(22,int(min(w,h)*0.035))},"
+                "&H66FFFFFF,&H66FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,"
+                "0,0,1,2,0,8,20,20,24,1\n\n"
+                "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, "
+                "MarginR, MarginV, Effect, Text\n"
+                f"Dialogue: 0,0:00:00.00,0:00:10.00,T,,0,0,0,,{wrap_caption(title, 24, 3)}\n"
+                f"Dialogue: 0,0:00:00.00,0:00:10.00,W,,0,0,0,,{wm}\n",
+                encoding="utf-8")
+            out = work / f"thumb-{key}.jpg"
+            vf = (f"scale={w}:{h}:force_original_aspect_ratio=increase,"
+                  f"crop={w}:{h},subtitles={ass}:fontsdir={fonts_dir}")
+            r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                     "-threads", str(FFMPEG_THREADS),
+                     "-ss", f"{at:.2f}", "-i", str(src), "-frames:v", "1",
+                     "-vf", vf, "-q:v", "3", str(out)])
+            if r.returncode != 0 or not out.exists():
+                raise HTTPException(500, "Thumbnail ထုတ်လို့ မရပါ။")
+            outs[key] = f"/api/jobs/{job_id}/download/thumb-{key}.jpg"
+    return {"ok": True, "thumbnails": outs, "title": title,
+            "timestamp_pct": pct}
+
+
+@app.post("/api/jobs/{job_id}/caption-regen")
+def caption_regen(job_id: str, x_gemini_key: str = Header("")):
+    if not x_gemini_key.strip():
+        raise HTTPException(400, "Caption အသစ်ထုတ်ဖို့ Settings မှာ Gemini Key ထည့်ပါ။")
+    work = JOBS_DIR / job_id
+    txt = ""
+    if (work / "narration.txt").exists():
+        txt = (work / "narration.txt").read_text(encoding="utf-8")[:6000]
+    prompt = ("Write NEW Burmese post details for this recap narration. "
+              "title: punchy, <=30 chars, no emoji/hashtags. caption: ONE "
+              "curiosity line, never reveal ending, exactly 1 emoji at end. "
+              "hashtags: exactly 6 Burmese tags, no #fyp. Return STRICTLY "
+              "JSON {\"title\":\"...\",\"caption\":\"...\",\"hashtags\":[\"#...\"]} "
+              "only.\n\n" + txt)
+    try:
+        data = extract_json(_narration_gemini(prompt, x_gemini_key.strip(),
+                                              PROVIDERS["gemini"]))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    log: list[str] = []
+    title, caption, tags = _clean_post_details(
+        {**data, "hashtags": (data.get("hashtags") or [])[:6]}, log)
+    # _clean_post_details caps at 5; keep up to 6 raw tags for chips UI
+    raw_tags = []
+    for t in data.get("hashtags") or []:
+        tag = "#" + str(t).strip().lstrip("#").replace(" ", "")
+        if tag.lower() != "#fyp" and tag != "#" and tag not in raw_tags:
+            raw_tags.append(tag)
+    tags = raw_tags[:6] or tags
+    caption_full = caption + "\n" + " ".join(tags)
+    set_job(job_id, title=title, caption=caption_full, hashtags=tags)
+    return {"ok": True, "title": title, "caption": caption, "hashtags": tags}
+
+
+@app.get("/api/jobs/{job_id}/source")
+def job_source(job_id: str):
+    """Source video for phone render (trimmed version if trim was applied,
+    so plan timestamps line up)."""
+    work = JOBS_DIR / job_id
+    for name in ("trimmed.mp4", "source.mp4"):
+        path = work / name
+        if path.exists():
+            return FileResponse(path, media_type="video/mp4", filename=name)
+    raise HTTPException(404, "မူရင်း Video မတွေ့ပါ — Job အစက ပြန်စပါ။")
+
+
+@app.get("/api/jobs/{job_id}/asset/{name}")
+def job_asset(job_id: str, name: str):
+    """Brand logo / custom font for phone render canvas."""
+    if not re.fullmatch(r"(brand_logo\.(png|jpg|jpeg)|custom_font\.(ttf|otf))", name):
+        raise HTTPException(404, "ဖိုင် မတွေ့ပါ။")
+    path = JOBS_DIR / job_id / name
+    if not path.exists():
+        raise HTTPException(404, "ဖိုင် မတွေ့ပါ။")
+    return FileResponse(path, filename=name)
+
+
+@app.post("/api/jobs/{job_id}/server-render")
+def server_render_fallback(job_id: str):
+    """Phone render failed/unsupported -> render on server from kept plan."""
+    ctx = job_contexts.get(job_id)
+    with jobs_lock:
+        job = dict(jobs.get(job_id) or {})
+    if not job:
+        raise HTTPException(404, "Job မတွေ့ပါ — အစက ပြန်စပါ။")
+    if job.get("status") == "done":
+        return {"ok": True, "status": "done"}
+    if not ctx or not ctx.get("pieces"):
+        raise HTTPException(400, "Server Render ဆက်လုပ်လို့ မရပါ — Job အစက ပြန်စပါ။")
+    cancelled_jobs.discard(job_id)
+    def _run() -> None:
+        try:
+            _do_server_render(job_id)
+        except JobCancelled:
+            set_job(job_id, status="cancelled", percent=0,
+                    step_label="ရပ်လိုက်ပါပြီ", error="အလုပ်ကို ရပ်လိုက်ပါပြီ။")
+        except Exception as e:
+            set_job(job_id, status="error", error=str(e))
+        finally:
+            job_contexts.pop(job_id, None)
+            gc.collect(); _malloc_trim()
+    set_job(job_id, status="running", step="render",
+            step_label="☁️ Server မှာ Fast render လုပ်နေပါတယ်...", percent=83)
+    threading.Thread(target=_run, daemon=True).start()
+    return {"ok": True, "status": "running"}
+
+
 @app.get("/api/jobs/{job_id}/download/{name}")
 def download(job_id: str, name: str):
-    allowed = {"recap.mp4", "narration.txt", "caption.txt"}
+    allowed = {"recap.mp4", "narration.txt", "caption.txt", "narration.srt",
+               "narration.mp3", "thumb-9x16.jpg", "thumb-3x4.jpg",
+               "thumb-16x9.jpg"}
     if name not in allowed:
         raise HTTPException(404, "ဖိုင် မတွေ့ပါ။")
     path = JOBS_DIR / job_id / name
