@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 import uuid
 from pathlib import Path
@@ -46,6 +47,16 @@ VOICE_LABELS = {"thiha": "သီဟ (Thiha) အမျိုးသားအသံ
                 "nilar": "နီလာ (Nilar) အမျိုးသမီးအသံ",
                 "gtts": "Google အမျိုးသမီး AI အသံ (gTTS)"}
 RATIOS = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080), "4:5": (1080, 1350)}
+# Output quality: ⚡ fast (720-class, ultrafast, default — speed target:
+# 6-min video in ~10-15 min total) vs 🎬 hd (1080-class, veryfast).
+RATIOS_FAST = {"9:16": (720, 1280), "16:9": (1280, 720),
+               "1:1": (720, 720), "4:5": (720, 900)}
+OUTPUT_QUALITIES = {
+    "fast": {"label": "⚡ မြန် (720)", "preset": "ultrafast", "crf": 26,
+             "ratios": RATIOS_FAST, "max_long_side": 1280},
+    "hd": {"label": "🎬 HD (1080)", "preset": "veryfast", "crf": 23,
+           "ratios": RATIOS, "max_long_side": 1920},
+}
 MODES = ("ai", "pro", "subtitle", "script")
 TRANSLATION_MODES = ("manual", "auto")
 FITS = ("blur", "crop", "black")
@@ -57,8 +68,10 @@ SUB_FONTS = {"a13": ("A13_WenYoe", 0),
              "serif-regular": ("Noto Serif Myanmar", 0),
              "serif-bold": ("Noto Serif Myanmar", -1)}
 SUB_ALIGNS = {"left": 1, "center": 2, "right": 3}
-RENDER_PRESETS = {"fast": ("veryfast", 23), "balanced": ("faster", 21),
-                  "quality": ("medium", 19)}
+# Legacy render_preset names map onto output quality (old clients).
+RENDER_PRESETS = {"fast": ("ultrafast", 26), "balanced": ("veryfast", 23),
+                  "quality": ("veryfast", 23),
+                  "hd": ("veryfast", 23)}
 GAP_MAX_OUT = 4.0      # a fast-forwarded gap never exceeds this many seconds
 GAP_MIN = 1.2          # gaps shorter than this are jump-cut away
 
@@ -188,6 +201,11 @@ def clean_options(raw: dict) -> dict:
         "pitch": int(num("pitch", 4, -10, 10)),
         "gap_speed": gap if gap in ("2", "3", "4", "trim") else "3",
         "render_preset": pick("render_preset", tuple(RENDER_PRESETS), "fast"),
+        # ⚡ fast default (user wants speed); legacy balanced/quality -> hd
+        "output_quality": pick(
+            "output_quality", tuple(OUTPUT_QUALITIES),
+            "hd" if str(raw.get("render_preset") or "").lower()
+            in ("balanced", "quality", "hd") else "fast"),
         "mode": pick("mode", MODES, "ai"),
         "translation_mode": pick("translation_mode", TRANSLATION_MODES, "manual"),
         "blur_count": int(num("blur_count", 0, 0, 5)),
@@ -241,10 +259,25 @@ def clean_options(raw: dict) -> dict:
     }
 
 
-def output_dims(ratio: str, src_w: int, src_h: int) -> tuple[int, int]:
-    if ratio in RATIOS:
-        return RATIOS[ratio]
-    return (max(2, src_w // 2 * 2), max(2, src_h // 2 * 2))  # original, even
+def output_dims(ratio: str, src_w: int, src_h: int,
+                quality: str = "fast") -> tuple[int, int]:
+    """Output size for ratio + quality. Original ratio keeps source aspect
+    but caps the long side (fast 1280 / hd 1920) so a 4K source does not
+    make the free server crawl; never upscales."""
+    q = OUTPUT_QUALITIES.get(quality, OUTPUT_QUALITIES["fast"])
+    if ratio in q["ratios"]:
+        return q["ratios"][ratio]
+    w, h = max(2, src_w), max(2, src_h)
+    long_side = max(w, h)
+    if long_side > q["max_long_side"]:
+        s = q["max_long_side"] / long_side
+        w, h = round(w * s), round(h * s)
+    return (max(2, w // 2 * 2), max(2, h // 2 * 2))
+
+
+def scaled_dims(w: int, h: int, quality: str = "fast") -> tuple[int, int]:
+    """Cap an arbitrary frame (e.g. crop region) to the quality long side."""
+    return output_dims("original", w, h, quality)
 
 
 def fit_filter(w: int, h: int, fit: str) -> str:
@@ -252,9 +285,11 @@ def fit_filter(w: int, h: int, fit: str) -> str:
     via {pre}; this returns the fit part operating on stream [in] -> [out].
     Kept pure/string-only so it is unit-testable."""
     if fit == "blur":
+        # sigma scales with output size: 720-class needs less blur work
+        sigma = max(10, round(28 * min(w, h) / 1080))
         return (f"[in]split=2[bg][fg];"
                 f"[bg]scale={w}:{h}:force_original_aspect_ratio=increase,"
-                f"crop={w}:{h},gblur=sigma=28,eq=brightness=-0.08[bg2];"
+                f"crop={w}:{h},gblur=sigma={sigma},eq=brightness=-0.08[bg2];"
                 f"[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2];"
                 f"[bg2][fg2]overlay=(W-w)/2:(H-h)/2,setsar=1[out]")
     if fit == "black":
@@ -386,9 +421,18 @@ def detect_encoder() -> str:
 
 
 def encoder_args(encoder: str, preset_name: str) -> list[str]:
-    preset, crf = RENDER_PRESETS.get(preset_name, RENDER_PRESETS["fast"])
+    """preset_name is an output quality (fast/hd) or legacy preset name.
+    fast = ultrafast/crf26, hd = veryfast/crf23. No zerolatency tune:
+    it disables B-frames and hurts quality/size for little gain here.
+    -threads 0 lets x264 use every core the server actually has."""
+    if preset_name in OUTPUT_QUALITIES:
+        q = OUTPUT_QUALITIES[preset_name]
+        preset, crf = q["preset"], q["crf"]
+    else:
+        preset, crf = RENDER_PRESETS.get(preset_name, RENDER_PRESETS["fast"])
     if encoder == "h264_nvenc":
-        p = {"veryfast": "p1", "faster": "p4", "medium": "p6"}[preset]
+        p = {"ultrafast": "p1", "veryfast": "p1", "faster": "p4",
+             "medium": "p6"}.get(preset, "p1")
         return ["-c:v", encoder, "-preset", p, "-cq", str(crf),
                 "-pix_fmt", "yuv420p"]
     if encoder == "h264_qsv":
@@ -398,7 +442,7 @@ def encoder_args(encoder: str, preset_name: str) -> list[str]:
         return ["-c:v", encoder, "-q:v", str(max(1, 100 - crf * 3)),
                 "-pix_fmt", "yuv420p"]
     return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf),
-            "-pix_fmt", "yuv420p"]
+            "-threads", "0", "-pix_fmt", "yuv420p"]
 
 
 # ---------------------------------------------------------------- pipeline
@@ -754,24 +798,35 @@ def _synth_one(text: str, opts: dict, mp3: Path, force_gtts: bool) -> str:
 
 def synthesize_segments(segments: list[dict], work: Path,
                         opts: dict) -> tuple[list[dict], str, list[str]]:
-    """Per-segment voice with speed/clarity. Fallback to gTTS is reported
-    in the returned log + voice label, never silent."""
-    out, log = [], []
-    force_gtts = opts["voice"] == "gtts"
+    """Per-segment voice with speed/clarity, 4 lines in parallel (network
+    TTS is the bottleneck; sequential lines wasted most of the wait).
+    Fallback to gTTS is reported in the returned log + voice label,
+    never silent. Order is preserved."""
+    log: list[str] = []
     used: set[str] = set()
-    for i, seg in enumerate(segments):
+    edge_failed = threading.Event()
+    if opts["voice"] == "gtts":
+        edge_failed.set()
+    log_lock = threading.Lock()
+
+    def one(i: int, seg: dict) -> dict:
         mp3 = work / f"voice_{i:03d}.mp3"
         wav = work / f"voice_{i:03d}.wav"
         try:
-            used_voice = _synth_one(seg["text"], opts, mp3, force_gtts)
+            used_voice = _synth_one(seg["text"], opts, mp3,
+                                    edge_failed.is_set())
         except Exception as e:
-            if force_gtts:
+            if opts["voice"] == "gtts":
                 raise RuntimeError(f"အသံထုတ်လို့ မရပါ: {e}")
-            log.append(f"⚠️ {VOICE_LABELS[opts['voice']]} ဆက်သွယ်လို့ မရလို့ "
-                       f"Google အသံ (gTTS) ကို ပြောင်းသုံးထားပါတယ်။ ({e})")
-            force_gtts = True
+            if not edge_failed.is_set():
+                edge_failed.set()
+                with log_lock:
+                    log.append(
+                        f"⚠️ {VOICE_LABELS[opts['voice']]} ဆက်သွယ်လို့ မရလို့ "
+                        f"Google အသံ (gTTS) ကို ပြောင်းသုံးထားပါတယ်။ ({e})")
             used_voice = _synth_one(seg["text"], opts, mp3, True)
-        used.add(used_voice)
+        with log_lock:
+            used.add(used_voice)
         af = clarity_chain(opts["clarity"])
         if used_voice == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
             af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
@@ -779,8 +834,17 @@ def synthesize_segments(segments: list[dict], work: Path,
                  "-ac", "1", "-ar", "48000", str(wav)])
         if r.returncode != 0:
             raise RuntimeError("အသံဖိုင် ပြောင်းလို့ မရပါ။")
-        out.append({**seg, "audio": wav, "audio_dur": probe_duration(wav),
-                    "voice_used": used_voice})
+        return {**seg, "audio": wav, "audio_dur": probe_duration(wav),
+                "voice_used": used_voice}
+
+    out: list[dict | None] = [None] * len(segments)
+    workers = max(1, min(4, len(segments)))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futs = {pool.submit(one, i, seg): i
+                for i, seg in enumerate(segments)}
+        for fut in as_completed(futs):
+            out[futs[fut]] = fut.result()  # raises on hard failure
+    out = [o for o in out if o is not None]
     if used == {opts["voice"]}:
         label = VOICE_LABELS[opts["voice"]]
     elif used == {"gtts"}:
@@ -896,18 +960,73 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return head + "\n".join(events) + "\n"
 
 
+def _overlay_chain(opts: dict, w: int, h: int, cur: str,
+                   ass: Path, fonts: str) -> str:
+    """Blur-cover box + watermark + border + subtitles fragment starting
+    at label `cur`, ending at [vout]. Burned in during the SAME encode
+    as each segment — no second full-video re-encode at the end."""
+    parts = []
+    blur_frag, cur2 = blur_box_filter(opts, w, h, cur)
+    if blur_frag:
+        parts.append(blur_frag)
+        cur = cur2
+    if opts.get("watermark_on") and opts.get("watermark_text"):
+        scale = min(w, h) / 1080.0
+        fs = max(14, int(opts.get("watermark_size", 30) * scale * 1.6))
+        alpha = float(opts.get("watermark_opacity", 25)) / 100.0
+        wm = str(opts["watermark_text"]).replace(":", "").replace("'", "")
+        font = next((f for f in (
+            Path("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"),
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+            Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+            FONTS_DIR / "NotoSansMyanmar-Bold.ttf") if f.exists()),
+            FONTS_DIR / "NotoSansMyanmar-Bold.ttf")
+        parts.append(
+            f"[{cur}]drawtext=fontfile={font}:text='{wm}':fontsize={fs}:"
+            f"fontcolor=white@{alpha:.2f}:x=(w-text_w)/2:y=(h-text_h)/2[wmout]")
+        cur = "wmout"
+    if opts.get("border_on"):
+        bt = max(6, int(min(w, h) * 0.012))
+        bc = str(opts.get("border_color") or "#000000").lstrip("#")
+        parts.append(
+            f"[{cur}]drawbox=x=0:y=0:w=iw:h=ih:color=0x{bc}@1:t={bt}[bord]")
+        cur = "bord"
+    parts.append(f"[{cur}]subtitles={ass}:fontsdir={fonts}[vout]")
+    return ";".join(parts)
+
+
 def render_video(source: Path, title: str, pieces: list[dict], work: Path,
                  out_path: Path, opts: dict, progress_cb=None) -> dict:
     """Sync render: speaking exact, gaps fast-forwarded, original audio 0%.
-    Returns {encoder, width, height}."""
+    Single video encode per segment (fit + copyright + blur box +
+    watermark + border + captions all in one pass, scale early at output
+    size), then concat stream-copy + audio mux copy. Returns
+    {encoder, width, height}."""
+    quality = opts.get("output_quality") or "fast"
     src_w, src_h = probe_size(source)
-    w, h = output_dims(opts["ratio"], src_w, src_h)
+    w, h = output_dims(opts["ratio"], src_w, src_h, quality)
     crop_px = crop_pixels(opts, src_w, src_h)
     if crop_px and opts["ratio"] == "original":
-        w, h = crop_px[0], crop_px[1]  # output = cropped region itself
+        w, h = scaled_dims(crop_px[0], crop_px[1], quality)
     crop_f = crop_filter(opts, src_w, src_h)
+    # Speed: if source aspect already matches output, blur/black fit is
+    # pointless split+gblur work — scale-fill directly instead.
+    eff_fit = opts["fit"]
+    if eff_fit in ("blur", "black") and src_h and h:
+        if abs(src_w / src_h - w / h) < 0.02:
+            eff_fit = "crop"
     encoder = detect_encoder()
-    enc = encoder_args(encoder, opts["render_preset"])
+    enc = encoder_args(encoder, quality)
+    # fonts for libass (bundled + optional custom upload)
+    fonts_dir = work / "fonts"
+    fonts_dir.mkdir(exist_ok=True)
+    if FONTS_DIR.exists():
+        for fp in FONTS_DIR.glob("*.ttf"):
+            shutil.copyfile(fp, fonts_dir / fp.name)
+    custom = work / str(opts.get("sub_font_file") or "")
+    if opts.get("sub_font_file") and custom.exists():
+        shutil.copyfile(custom, fonts_dir / custom.name)
+    fonts = str(fonts_dir)
     piece_videos, piece_audios = [], []
     for i, p in enumerate(pieces):
         if progress_cb:
@@ -922,12 +1041,23 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
         # unchanged so narration sync is preserved exactly.
         speed *= float(opts.get("video_speed_pct") or 100) / 100.0
         fade_out = max(0.0, out_dur - 0.08)
-        graph = (f"[0:v]{crop_f}{copyright_filter(opts)}setpts=PTS/{speed:.4f},fps=30[in];"
-                 + fit_filter(w, h, opts["fit"]).replace("[out]", "[fit]")
-                 + f";[fit]tpad=stop_mode=clone:stop_duration={out_dur:.2f},"
+        # per-piece ASS: title for the whole piece + this piece's caption
+        ass = work / f"subs_{i:03d}.ass"
+        piece = {**p, "out_dur": out_dur}
+        ass.write_text(build_ass(title, [piece], w, h, opts),
+                       encoding="utf-8")
+        # Scale early: crop box first, fit-scale to output size, THEN
+        # copyright zoom/eq/hue at output resolution (not source 4K).
+        graph = (f"[0:v]{crop_f}setpts=PTS/{speed:.4f}[in];"
+                 + fit_filter(w, h, eff_fit).replace("[out]", "[fit]")
+                 + f";[fit]fps=30,{copyright_filter(opts)}"
+                   # zoom crop can drift a few px; restore exact output size
+                   f"scale={w}:{h},"
+                   f"tpad=stop_mode=clone:stop_duration={out_dur:.2f},"
                    f"trim=duration={out_dur:.3f},setpts=PTS-STARTPTS,"
                    f"fade=t=in:st=0:d=0.08,"
-                   f"fade=t=out:st={fade_out:.3f}:d=0.08[vout]")
+                   f"fade=t=out:st={fade_out:.3f}:d=0.08[vbase];"
+                 + _overlay_chain(opts, w, h, "vbase", ass, fonts))
         seg_out = work / f"piece_{i:03d}.mp4"
         r = run(["ffmpeg", "-y", "-ss", f"{p['start']:.2f}",
                  "-t", f"{src_dur:.2f}", "-i", str(source), "-an",
@@ -952,6 +1082,10 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
             raise RuntimeError(f"အသံအပိုင်း {i + 1} မအောင်မြင်ပါ။")
         piece_audios.append(aud_out)
 
+    if progress_cb:
+        progress_cb(len(pieces), len(pieces))
+    # Concat video stream-copy (already fully rendered) + narration mix,
+    # mux with video copy — no second video encode.
     vlist = work / "videos.txt"
     vlist.write_text("".join(f"file '{p.name}'\n" for p in piece_videos))
     silent = work / "silent.mp4"
@@ -959,7 +1093,6 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
              "-c", "copy", str(silent)])
     if r.returncode != 0:
         raise RuntimeError("Video အပိုင်းတွေ ဆက်လို့ မရပါ။")
-
     alist = work / "audios.txt"
     alist.write_text("".join(f"file '{p.name}'\n" for p in piece_audios))
     narration = work / "narration_mix.wav"
@@ -968,57 +1101,14 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
              str(narration)])
     if r.returncode != 0:
         raise RuntimeError("Narration အသံ ဆက်လို့ မရပါ။")
-
-    ass = work / "subs.ass"
-    ass.write_text(build_ass(title, pieces, w, h, opts), encoding="utf-8")
-    fonts_dir = work / "fonts"
-    fonts_dir.mkdir(exist_ok=True)
-    if FONTS_DIR.exists():
-        for fp in FONTS_DIR.glob("*.ttf"):
-            shutil.copyfile(fp, fonts_dir / fp.name)
-    custom = work / str(opts.get("sub_font_file") or "")
-    if opts.get("sub_font_file") and custom.exists():
-        shutil.copyfile(custom, fonts_dir / custom.name)
-    fonts = str(fonts_dir)
-    # Blur box over original subtitles + watermark + captions, one pass.
-    chain = "[0:v]"
-    graph_parts = []
-    cur = "0:v"
-    blur_frag, cur = blur_box_filter(opts, w, h, cur)
-    if blur_frag:
-        graph_parts.append(blur_frag)
-    if opts.get("watermark_on") and opts.get("watermark_text"):
-        scale = min(w, h) / 1080.0
-        fs = max(14, int(opts.get("watermark_size", 30) * scale * 1.6))
-        alpha = float(opts.get("watermark_opacity", 25)) / 100.0
-        wm = str(opts["watermark_text"]).replace(":", "").replace("'", "")
-        font = next((f for f in (
-            Path("/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf"),
-            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
-            Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
-            FONTS_DIR / "NotoSansMyanmar-Bold.ttf") if f.exists()),
-            FONTS_DIR / "NotoSansMyanmar-Bold.ttf")
-        graph_parts.append(
-            f"[{cur}]drawtext=fontfile={font}:text='{wm}':fontsize={fs}:"
-            f"fontcolor=white@{alpha:.2f}:x=(w-text_w)/2:y=(h-text_h)/2[wmout]")
-        cur = "wmout"
-    if opts.get("border_on"):
-        bt = max(6, int(min(w, h) * 0.012))
-        bc = str(opts.get("border_color") or "#000000").lstrip("#")
-        graph_parts.append(
-            f"[{cur}]drawbox=x=0:y=0:w=iw:h=ih:color=0x{bc}@1:t={bt}[bord]")
-        cur = "bord"
-    graph_parts.append(f"[{cur}]subtitles={ass}:fontsdir={fonts}[vfinal]")
-    graph = ";".join(graph_parts)
-    if progress_cb:
-        progress_cb(len(pieces), len(pieces))
     r = run(["ffmpeg", "-y", "-i", str(silent), "-i", str(narration),
-             "-filter_complex", graph, "-map", "[vfinal]", "-map", "1:a",
-             *enc, "-r", "30",
-             "-c:a", "aac", "-b:a", "160k", "-shortest", str(out_path)])
+             "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+             "-c:a", "aac", "-b:a", "160k", "-shortest",
+             "-movflags", "+faststart", str(out_path)])
     if r.returncode != 0:
         raise RuntimeError("နောက်ဆုံး Render မအောင်မြင်ပါ။")
-    return {"encoder": encoder, "width": w, "height": h}
+    return {"encoder": encoder, "width": w, "height": h,
+            "quality": quality}
 
 
 def timeline_text(pieces: list[dict]) -> str:
@@ -1083,7 +1173,7 @@ def _finish_job(job_id: str, narration: dict) -> None:
                             opts, progress_cb=_render_progress)
         log.append(f"Render: {info['width']}x{info['height']} "
                    f"({opts['ratio']}, {opts['fit']}), encoder "
-                   f"{info['encoder']}, preset {opts['render_preset']}")
+                   f"{info['encoder']}, quality {opts.get('output_quality','fast')}")
         set_job(job_id, status="done", percent=100, step_label="ပြီးပါပြီ",
                 duration=round(probe_duration(out), 1), log=log,
                 encoder=info["encoder"],
@@ -1113,7 +1203,7 @@ def apply_trim(video: Path, work: Path, opts: dict, log: list) -> tuple[Path, fl
     dur = end - start
     r = run(["ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", str(video),
              "-t", f"{dur:.3f}", "-map", "0:v:0", "-map", "0:a?",
-             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24", "-threads", "0",
              "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
              "-movflags", "+faststart", str(out)])
     if r.returncode != 0 or not out.exists() or probe_duration(out) <= 0:
@@ -1214,7 +1304,8 @@ def health():
     return {"ok": True, "whisper_model": WHISPER_MODEL,
             "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS,
             "voices": VOICE_LABELS, "ratios": list(RATIOS) + ["original"],
-            "fits": FITS, "modes": MODES, "sub_fonts": list(SUB_FONTS), "encoder": detect_encoder()}
+            "fits": FITS, "modes": MODES,
+            "output_qualities": {k: {"label": v["label"], "preset": v["preset"], "crf": v["crf"], "ratios": v["ratios"]} for k, v in OUTPUT_QUALITIES.items()}, "sub_fonts": list(SUB_FONTS), "encoder": detect_encoder()}
 
 
 PREVIEW_NAMES = {"thiha": "သီဟ", "nilar": "နီလာ", "gtts": "Google"}
@@ -1306,14 +1397,14 @@ def _transcode_preview(up_id: str, src: Path, work: Path) -> None:
                      duration=round(dur, 1), width=w, height=h)
         # poster frame first, so positioning is visible while transcoding
         run(["ffmpeg", "-y", "-ss", "1", "-i", str(src), "-frames:v", "1",
-             "-vf", "scale='min(720,iw)':-2", "-q:v", "3",
+             "-vf", "scale='min(480,iw)':-2", "-q:v", "4",
              str(work / "poster.jpg")], timeout=120)
         out = work / "preview.mp4"
         cmd = ["ffmpeg", "-y", "-i", str(src),
                "-map", "0:v:0", "-map", "0:a:0?",
-               "-vf", "scale='min(480,iw)':-2", "-r", "24",
-               "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",
-               "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "64k",
+               "-vf", "scale='min(360,iw)':-2", "-r", "24",
+               "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-threads", "0",
+               "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "48k",
                "-movflags", "+faststart", "-progress", "pipe:1",
                "-nostats", str(out)]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
@@ -1509,6 +1600,7 @@ async def create_job(video: UploadFile | None = File(None),
                      clarity: str = Form("clear"), pitch: str = Form("4"),
                      gap_speed: str = Form("3"),
                      render_preset: str = Form("fast"),
+                     output_quality: str = Form("fast"),
                      mode: str = Form("ai"),
                      translation_mode: str = Form("manual"),
                      blur_count: str = Form("0"), blur_full: str = Form("1"),
@@ -1547,7 +1639,8 @@ async def create_job(video: UploadFile | None = File(None),
                           "speed": speed, "voice_speed_60": voice_speed_60,
                           "clarity": clarity, "pitch": pitch,
                           "gap_speed": gap_speed,
-                          "render_preset": render_preset, "mode": mode,
+                          "render_preset": render_preset,
+                          "output_quality": output_quality, "mode": mode,
                           "translation_mode": translation_mode,
                           "blur_count": blur_count, "blur_full": blur_full,
                           "blur_enabled": blur_enabled,
