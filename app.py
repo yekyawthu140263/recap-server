@@ -95,6 +95,17 @@ def probe_size(path: Path) -> tuple[int, int]:
         return 1080, 1920
 
 
+def voice_speed_multiplier(value60) -> float:
+    """Voice speed 1-60 scale -> multiplier. 1 = normal (1.00), faster upward.
+    multiplier = 1.0 + (value - 1) * (0.6 / 59)  (1 -> 1.00, 60 -> 1.60)"""
+    try:
+        v = int(round(float(value60)))
+    except (TypeError, ValueError):
+        v = 1
+    v = min(60, max(1, v))
+    return round(1.0 + (v - 1) * (0.6 / 59), 4)
+
+
 def clean_options(raw: dict) -> dict:
     """Validate/clamp every user option; safe defaults for anything odd."""
     def pick(key, allowed, default):
@@ -108,11 +119,24 @@ def clean_options(raw: dict) -> dict:
             return default
 
     gap = str(raw.get("gap_speed") or "3").strip().lower()
+    # Voice speed: new 1-60 scale (1 = normal, faster upward); legacy multiplier field
+    # ("speed", e.g. 1.0) still accepted for backward compatibility.
+    if raw.get("voice_speed_60") not in (None, ""):
+        try:
+            v60 = int(round(float(raw["voice_speed_60"])))
+        except (TypeError, ValueError):
+            v60 = 1
+        v60 = min(60, max(1, v60))
+        speed_mult = voice_speed_multiplier(v60)
+    else:
+        speed_mult = num("speed", 1.0, 1.0, 1.6)
+        v60 = min(60, max(1, round(1 + (speed_mult - 1.0) * 59 / 0.6)))
     return {
         "ratio": pick("ratio", (*RATIOS, "original"), "9:16"),
         "fit": pick("fit", FITS, "blur"),
         "voice": pick("voice", tuple(VOICES), "thiha"),
-        "speed": num("speed", 1.0, 0.8, 1.3),
+        "speed": speed_mult,
+        "voice_speed_60": v60,
         "clarity": pick("clarity", CLARITIES, "clear"),
         "pitch": int(num("pitch", 0, -10, 10)),
         "gap_speed": gap if gap in ("2", "3", "4", "trim") else "3",
@@ -736,7 +760,7 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
         segments, voice_label, voice_log = synthesize_segments(
             narration["segments"], work, opts)
         log.extend(voice_log)
-        log.append(f"အသံ: {voice_label} (အမြန်နှုန်း {opts['speed']}x၊ "
+        log.append(f"အသံ: {voice_label} (အမြန်နှုန်း {opts['voice_speed_60']}၊ "
                    f"ပီသမှု {opts['clarity']})")
         step(4)
         pieces = build_timeline(segments, total, opts["gap_speed"])
@@ -783,14 +807,16 @@ async def create_job(video: UploadFile = File(...),
                      api_key: str = Form(""), model: str = Form(""),
                      provider: str = Form("gemini"),
                      ratio: str = Form("9:16"), fit: str = Form("blur"),
-                     voice: str = Form("thiha"), speed: str = Form("1.0"),
+                     voice: str = Form("thiha"), speed: str = Form(""),
+                     voice_speed_60: str = Form(""),
                      clarity: str = Form("clear"), pitch: str = Form("0"),
                      gap_speed: str = Form("3"),
                      render_preset: str = Form("fast")):
     if not (video.filename or "").lower().endswith((".mp4", ".mov", ".mkv")):
         raise HTTPException(400, "MP4 Video ဖိုင်ပဲ တင်လို့ရပါတယ်။")
     opts = clean_options({"ratio": ratio, "fit": fit, "voice": voice,
-                          "speed": speed, "clarity": clarity, "pitch": pitch,
+                          "speed": speed, "voice_speed_60": voice_speed_60,
+                          "clarity": clarity, "pitch": pitch,
                           "gap_speed": gap_speed,
                           "render_preset": render_preset})
     job_id = uuid.uuid4().hex[:12]
