@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-21-2025"
+VERSION = "v2026-12-21-2050"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -101,6 +101,13 @@ GAP_MIN = 1.2          # gaps shorter than this are jump-cut away
 
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="Y&S Recap Server")
+
+
+@app.exception_handler(Exception)
+async def _unhandled(request, exc):
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=500, content={
+        "detail": f"Server အမှား ({type(exc).__name__}) — ခဏနေမှ ထပ်စမ်းပါ။"})
 jobs: dict[str, dict] = {}
 cancelled_jobs: set[str] = set()
 
@@ -2176,14 +2183,13 @@ async def create_job(video: UploadFile | None = File(None),
     work = JOBS_DIR / job_id
     work.mkdir(parents=True, exist_ok=True)
     dest = work / "source.mp4"
+    _up_cands = []
     if upload_id:
+        _up_dir = _preview_dir(upload_id)
+        _up_cands = sorted(_up_dir.glob("source.*")) if _up_dir.exists() else []
+    if _up_cands:
         # reuse the original already uploaded for the preview proxy
-        up_dir = _preview_dir(upload_id)
-        cands = sorted(up_dir.glob("source.*")) if up_dir.exists() else []
-        if not cands:
-            shutil.rmtree(work, ignore_errors=True)
-            raise HTTPException(400, "Preview Upload မတွေ့ပါ — Video ပြန်ရွေးပါ။")
-        shutil.copyfile(cands[0], dest)
+        shutil.copyfile(_up_cands[0], dest)
     elif download_id:
         src = JOBS_DIR / "_links" / re.sub(r"[^a-f0-9]", "", download_id) / "source.mp4"
         if not src.exists():
@@ -2191,7 +2197,7 @@ async def create_job(video: UploadFile | None = File(None),
             raise HTTPException(400, "Link Video မတွေ့ပါ — Link ကနေ ပြန်ဒေါင်းပါ။")
         shutil.copyfile(src, dest)
     elif video is not None and video.filename:
-        if not video.filename.lower().endswith((".mp4", ".mov", ".mkv")):
+        if not video.filename.lower().endswith((".mp4", ".mov", ".mkv", ".m4v", ".webm")):
             shutil.rmtree(work, ignore_errors=True)
             raise HTTPException(400, "MP4 / MOV / MKV Video ဖိုင်ပဲ တင်လို့ရပါတယ်။")
         size = 0
@@ -2205,7 +2211,7 @@ async def create_job(video: UploadFile | None = File(None),
                 f.write(chunk)
     else:
         shutil.rmtree(work, ignore_errors=True)
-        raise HTTPException(400, "Video ဖိုင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ။")
+        raise HTTPException(400, "Preview Upload မတွေ့ပါ (Server Restart ဖြစ်သွားနိုင်ပါတယ်) — Video ဖိုင် ပြန်ရွေးပြီး စတင်ပါ။" if upload_id else "Video ဖိုင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ။")
     if probe_duration(dest) <= 0:
         shutil.rmtree(work, ignore_errors=True)
         raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
