@@ -189,6 +189,18 @@ def clean_options(raw: dict) -> dict:
         "translation_mode": pick("translation_mode", TRANSLATION_MODES, "manual"),
         "blur_count": int(num("blur_count", 0, 0, 5)),
         "blur_full": str(raw.get("blur_full", "1")).lower() in ("1","true","on","yes"),
+        # Blur-cover box: explicit toggle + fractions of output frame.
+        # blur_enabled absent (old clients) -> legacy blur_full/blur_count rule.
+        "blur_enabled": (str(raw.get("blur_enabled")).lower() in ("1","true","on","yes")
+                         if raw.get("blur_enabled") not in (None, "")
+                         else str(raw.get("blur_full", "1")).lower() in ("1","true","on","yes")
+                         or int(num("blur_count", 0, 0, 5)) > 0),
+        "blur_x": num("blur_x", -1, -1, 1),
+        "blur_y": num("blur_y", -1, -1, 1),
+        "blur_w": num("blur_w", -1, -1, 1),
+        "blur_h": num("blur_h", -1, -1, 1),
+        "blur_width_pct": num("blur_width_pct", 100, 10, 100),
+        "blur_left_pct": num("blur_left_pct", 0, 0, 90),
         "blur_height_pct": num("blur_height_pct", 10, 3, 40),
         "blur_bottom_pct": num("blur_bottom_pct", 31, 0, 80),
         "watermark_on": str(raw.get("watermark_on", "1")).lower() in ("1","true","on","yes"),
@@ -200,8 +212,27 @@ def clean_options(raw: dict) -> dict:
         "sub_color": _hex_color(raw.get("sub_color"), "#ffffff"),
         "sub_outline": num("sub_outline", 3, 0, 6),
         "sub_outline_color": _hex_color(raw.get("sub_outline_color"), "#000000"),
-        "sub_bottom_pct": num("sub_bottom_pct", 31, 5, 60),
+        "sub_bottom_pct": num("sub_bottom_pct", 31, 2, 92),
         "sub_align": pick("sub_align", tuple(SUB_ALIGNS), "center"),
+        # Dragged subtitle anchor as fractions of output frame (-1 = unset,
+        # fall back to sub_bottom_pct + sub_align margins).
+        "sub_pos_x": num("sub_pos_x", -1, -1, 1),
+        "sub_pos_y": num("sub_pos_y", -1, -1, 1),
+        # Crop box as fractions of source frame (w/h 0 = no crop box).
+        "crop_x": num("crop_x", 0, 0, 1),
+        "crop_y": num("crop_y", 0, 0, 1),
+        "crop_w": num("crop_w", 0, 0, 1),
+        "crop_h": num("crop_h", 0, 0, 1),
+        # Copyright-safer editing (mild defaults; risk reduction only)
+        "zoom": num("zoom", 1.03, 1.0, 1.30),
+        "hflip": str(raw.get("hflip", "0")).lower() in ("1","true","on","yes"),
+        "video_speed_pct": num("video_speed_pct", 100, 95, 110),
+        "brightness": num("brightness", 0, -0.3, 0.3),
+        "contrast": num("contrast", 1, 0.7, 1.3),
+        "saturation": num("saturation", 1, 0.5, 1.5),
+        "hue": int(num("hue", 0, -30, 30)),
+        "border_on": str(raw.get("border_on", "0")).lower() in ("1","true","on","yes"),
+        "border_color": _hex_color(raw.get("border_color"), "#000000"),
         "trim_start": max(0.0, num("trim_start", 0, 0, 86400)),
         "trim_end": max(0.0, num("trim_end", 0, 0, 86400)),
     }
@@ -230,6 +261,100 @@ def fit_filter(w: int, h: int, fit: str) -> str:
     zw, zh = int(w * 1.03) // 2 * 2, int(h * 1.03) // 2 * 2
     return (f"[in]scale={zw}:{zh}:force_original_aspect_ratio=increase,"
             f"crop={w}:{h},setsar=1[out]")
+
+
+def crop_pixels(opts: dict, src_w: int, src_h: int) -> tuple[int, int, int, int] | None:
+    """User crop box (fractions of source frame) -> even pixel (w,h,x,y),
+    or None when no valid crop box / full frame. Only used in crop fit."""
+    if opts.get("fit") != "crop":
+        return None
+    try:
+        fx, fy = float(opts.get("crop_x") or 0), float(opts.get("crop_y") or 0)
+        fw, fh = float(opts.get("crop_w") or 0), float(opts.get("crop_h") or 0)
+    except (TypeError, ValueError):
+        return None
+    if fw <= 0.02 or fh <= 0.02 or (fw >= 0.999 and fh >= 0.999):
+        return None
+    cw = max(2, int(src_w * min(1.0, fw)) // 2 * 2)
+    ch = max(2, int(src_h * min(1.0, fh)) // 2 * 2)
+    cx = min(max(0, int(src_w * max(0.0, fx))), max(0, src_w - cw))
+    cy = min(max(0, int(src_h * max(0.0, fy))), max(0, src_h - ch))
+    cx, cy = cx // 2 * 2, cy // 2 * 2
+    return cw, ch, cx, cy
+
+
+def crop_filter(opts: dict, src_w: int, src_h: int) -> str:
+    """ffmpeg crop= fragment for the user crop box, '' when none.
+    Pure/string-only so it is unit-testable."""
+    px = crop_pixels(opts, src_w, src_h)
+    if not px:
+        return ""
+    cw, ch, cx, cy = px
+    return f"crop={cw}:{ch}:{cx}:{cy},"
+
+
+def blur_box_pixels(opts: dict, w: int, h: int) -> tuple[int, int, int, int] | None:
+    """Blur-cover box -> even pixel (bw,bh,bx,by) in output frame, or None
+    when disabled. Explicit blur_x/y/w/h fractions win; otherwise legacy
+    full-width (or width/left/height/bottom %) default over the subtitles:
+    height 10%, bottom 31%."""
+    if not opts.get("blur_enabled", opts.get("blur_full") or opts.get("blur_count")):
+        return None
+    fx, fy = float(opts.get("blur_x", -1)), float(opts.get("blur_y", -1))
+    fw, fh = float(opts.get("blur_w", -1)), float(opts.get("blur_h", -1))
+    if fw > 0.02 and fh > 0.01 and fx >= 0 and fy >= 0:
+        bw = max(20, int(w * min(1.0, fw)) // 2 * 2)
+        bh = max(20, int(h * min(1.0, fh)) // 2 * 2)
+        bx = min(max(0, int(w * fx)), max(0, w - bw))
+        by = min(max(0, int(h * fy)), max(0, h - bh))
+    else:
+        bw = w if opts.get("blur_full", True) else max(
+            20, int(w * float(opts.get("blur_width_pct", 100)) / 100) // 2 * 2)
+        bh = max(20, int(h * float(opts.get("blur_height_pct", 10)) / 100) // 2 * 2)
+        bx = min(max(0, int(w * float(opts.get("blur_left_pct", 0)) / 100)),
+                 max(0, w - bw))
+        by = max(0, h - int(h * float(opts.get("blur_bottom_pct", 31)) / 100) - bh)
+    return bw, bh, bx // 2 * 2, by // 2 * 2
+
+
+def blur_box_filter(opts: dict, w: int, h: int, cur: str = "0:v") -> tuple[str, str]:
+    """Filter-graph fragment: crop the box region, strong boxblur + darken,
+    overlay back at the same position (before captions). Returns
+    (fragment, output_label); ('', cur) when disabled. Pure/string-only."""
+    px = blur_box_pixels(opts, w, h)
+    if not px:
+        return "", cur
+    bw, bh, bx, by = px
+    radius = max(2, min(24, bw // 2 - 1, bh // 2 - 1))
+    frag = (f"[{cur}]split=2[base][cropin];"
+            f"[cropin]crop={bw}:{bh}:{bx}:{by},"
+            f"boxblur=lr={radius}:lp=3:cr={max(1, radius // 2)}:cp=3,"
+            f"eq=brightness=-0.12:saturation=0.7[blurred];"
+            f"[base][blurred]overlay={bx}:{by}[boxed]")
+    return frag, "boxed"
+
+
+def copyright_filter(opts: dict) -> str:
+    """ffmpeg fragment applied per segment before fit: zoom center-crop,
+    hflip, eq (brightness/contrast/saturation), hue. '' parts skipped.
+    Zoom scales then center-crops back to input size. Pure/string-only."""
+    parts = []
+    zoom = float(opts.get("zoom") or 1.0)
+    if zoom > 1.001:
+        parts.append(
+            f"scale=trunc(iw*{zoom:.3f}/2)*2:trunc(ih*{zoom:.3f}/2)*2,"
+            f"crop=trunc(iw/{zoom:.3f}/2)*2:trunc(ih/{zoom:.3f}/2)*2")
+    if opts.get("hflip"):
+        parts.append("hflip")
+    b = float(opts.get("brightness") or 0)
+    c = float(opts.get("contrast") or 1)
+    sat = float(opts.get("saturation") or 1)
+    if abs(b) > 0.001 or abs(c - 1) > 0.001 or abs(sat - 1) > 0.001:
+        parts.append(f"eq=brightness={b:.3f}:contrast={c:.3f}:saturation={sat:.3f}")
+    hue = int(opts.get("hue") or 0)
+    if hue:
+        parts.append(f"hue=h={hue}")
+    return (",".join(parts) + ",") if parts else ""
 
 
 # ------------------------------------------------------------- encoders
@@ -712,11 +837,19 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     events = [f"Dialogue: 0,{ass_time(0)},{ass_time(total)},Title,,0,0,0,,"
               f"{wrap_caption(title, 30, 2)}"]
     t = 0.0
+    # Dragged subtitle position: \pos anchor (x per alignment, y = bottom)
+    pos_tag = ""
+    try:
+        px, py = float(opts.get("sub_pos_x", -1)), float(opts.get("sub_pos_y", -1))
+    except (TypeError, ValueError):
+        px = py = -1.0
+    if 0 <= px <= 1 and 0 <= py <= 1:
+        pos_tag = "{\\pos(%d,%d)}" % (round(px * w), round(py * h))
     for p in pieces:
         if p["kind"] == "speak" and p["text"]:
             events.append(
                 f"Dialogue: 0,{ass_time(t)},{ass_time(t + p['out_dur'])},"
-                f"Caption,,0,0,0,,{wrap_caption(p['text'])}")
+                f"Caption,,0,0,0,,{pos_tag}{wrap_caption(p['text'])}")
         t += p["out_dur"]
     return head + "\n".join(events) + "\n"
 
@@ -727,6 +860,10 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     Returns {encoder, width, height}."""
     src_w, src_h = probe_size(source)
     w, h = output_dims(opts["ratio"], src_w, src_h)
+    crop_px = crop_pixels(opts, src_w, src_h)
+    if crop_px and opts["ratio"] == "original":
+        w, h = crop_px[0], crop_px[1]  # output = cropped region itself
+    crop_f = crop_filter(opts, src_w, src_h)
     encoder = detect_encoder()
     enc = encoder_args(encoder, opts["render_preset"])
     piece_videos, piece_audios = [], []
@@ -737,8 +874,11 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
             speed = min(1.25, max(0.85, src_dur / out_dur))
         else:
             speed = src_dur / out_dur  # fast-forward factor
+        # Copyright video-speed: motion faster/slower, segment out_dur
+        # unchanged so narration sync is preserved exactly.
+        speed *= float(opts.get("video_speed_pct") or 100) / 100.0
         fade_out = max(0.0, out_dur - 0.08)
-        graph = (f"[0:v]setpts=PTS/{speed:.4f},fps=30[in];"
+        graph = (f"[0:v]{crop_f}{copyright_filter(opts)}setpts=PTS/{speed:.4f},fps=30[in];"
                  + fit_filter(w, h, opts["fit"]).replace("[out]", "[fit]")
                  + f";[fit]tpad=stop_mode=clone:stop_duration={out_dur:.2f},"
                    f"trim=duration={out_dur:.3f},setpts=PTS-STARTPTS,"
@@ -800,16 +940,9 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     chain = "[0:v]"
     graph_parts = []
     cur = "0:v"
-    if opts.get("blur_full") or opts.get("blur_count"):
-        bh = max(20, int(h * float(opts.get("blur_height_pct", 10)) / 100))
-        by = max(0, h - int(h * float(opts.get("blur_bottom_pct", 31)) / 100) - bh)
-        bw = w if opts.get("blur_full") else int(w * 0.92)
-        bx = (w - bw) // 2
-        graph_parts.append(
-            f"[{cur}]split=2[base][cropin];"
-            f"[cropin]crop={bw}:{bh}:{bx}:{by},boxblur=18:2,eq=brightness=-0.12[blurred];"
-            f"[base][blurred]overlay={bx}:{by}[boxed]")
-        cur = "boxed"
+    blur_frag, cur = blur_box_filter(opts, w, h, cur)
+    if blur_frag:
+        graph_parts.append(blur_frag)
     if opts.get("watermark_on") and opts.get("watermark_text"):
         scale = min(w, h) / 1080.0
         fs = max(14, int(opts.get("watermark_size", 30) * scale * 1.6))
@@ -825,6 +958,12 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
             f"[{cur}]drawtext=fontfile={font}:text='{wm}':fontsize={fs}:"
             f"fontcolor=white@{alpha:.2f}:x=(w-text_w)/2:y=(h-text_h)/2[wmout]")
         cur = "wmout"
+    if opts.get("border_on"):
+        bt = max(6, int(min(w, h) * 0.012))
+        bc = str(opts.get("border_color") or "#000000").lstrip("#")
+        graph_parts.append(
+            f"[{cur}]drawbox=x=0:y=0:w=iw:h=ih:color=0x{bc}@1:t={bt}[bord]")
+        cur = "bord"
     graph_parts.append(f"[{cur}]subtitles={ass}:fontsdir={fonts}[vfinal]")
     graph = ";".join(graph_parts)
     r = run(["ffmpeg", "-y", "-i", str(silent), "-i", str(narration),
@@ -1089,6 +1228,11 @@ async def create_job(video: UploadFile | None = File(None),
                      mode: str = Form("ai"),
                      translation_mode: str = Form("manual"),
                      blur_count: str = Form("0"), blur_full: str = Form("1"),
+                     blur_enabled: str = Form(""),
+                     blur_x: str = Form("-1"), blur_y: str = Form("-1"),
+                     blur_w: str = Form("-1"), blur_h: str = Form("-1"),
+                     blur_width_pct: str = Form("100"),
+                     blur_left_pct: str = Form("0"),
                      blur_height_pct: str = Form("10"),
                      blur_bottom_pct: str = Form("31"),
                      watermark_on: str = Form("1"),
@@ -1102,6 +1246,16 @@ async def create_job(video: UploadFile | None = File(None),
                      sub_outline_color: str = Form("#000000"),
                      sub_bottom_pct: str = Form("31"),
                      sub_align: str = Form("center"),
+                     sub_pos_x: str = Form("-1"),
+                     sub_pos_y: str = Form("-1"),
+                     crop_x: str = Form("0"), crop_y: str = Form("0"),
+                     crop_w: str = Form("0"), crop_h: str = Form("0"),
+                     zoom: str = Form("1.03"), hflip: str = Form("0"),
+                     video_speed_pct: str = Form("100"),
+                     brightness: str = Form("0"), contrast: str = Form("1"),
+                     saturation: str = Form("1"), hue: str = Form("0"),
+                     border_on: str = Form("0"),
+                     border_color: str = Form("#000000"),
                      trim_start: str = Form("0"),
                      trim_end: str = Form("0"),
                      subtitle_font: UploadFile | None = File(None)):
@@ -1112,6 +1266,11 @@ async def create_job(video: UploadFile | None = File(None),
                           "render_preset": render_preset, "mode": mode,
                           "translation_mode": translation_mode,
                           "blur_count": blur_count, "blur_full": blur_full,
+                          "blur_enabled": blur_enabled,
+                          "blur_x": blur_x, "blur_y": blur_y,
+                          "blur_w": blur_w, "blur_h": blur_h,
+                          "blur_width_pct": blur_width_pct,
+                          "blur_left_pct": blur_left_pct,
                           "blur_height_pct": blur_height_pct,
                           "blur_bottom_pct": blur_bottom_pct,
                           "watermark_on": watermark_on,
@@ -1124,6 +1283,15 @@ async def create_job(video: UploadFile | None = File(None),
                           "sub_outline_color": sub_outline_color,
                           "sub_bottom_pct": sub_bottom_pct,
                           "sub_align": sub_align,
+                          "sub_pos_x": sub_pos_x, "sub_pos_y": sub_pos_y,
+                          "crop_x": crop_x, "crop_y": crop_y,
+                          "crop_w": crop_w, "crop_h": crop_h,
+                          "zoom": zoom, "hflip": hflip,
+                          "video_speed_pct": video_speed_pct,
+                          "brightness": brightness, "contrast": contrast,
+                          "saturation": saturation, "hue": hue,
+                          "border_on": border_on,
+                          "border_color": border_color,
                           "trim_start": trim_start, "trim_end": trim_end})
     job_id = uuid.uuid4().hex[:12]
     work = JOBS_DIR / job_id
