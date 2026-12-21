@@ -1,0 +1,846 @@
+#!/usr/bin/env python3
+"""Y&S Recap Server — own-server recap video maker.
+
+Pipeline: upload -> aspect/fit settings -> extract audio -> transcript
+(faster-whisper, speaking vs non-speaking ranges) -> Gemini/OpenRouter
+Burmese storytelling narration -> Thiha voice (edge-tts my-MM-ThihaNeural,
+gTTS fallback reported, never silent) -> sync render (speaking parts exact,
+non-speaking parts fast-forwarded, original audio 0%) -> MP4 download.
+
+The user's API key is sent per-request from the browser, used once, and
+never logged or saved on the server.
+"""
+import asyncio
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import uuid
+from pathlib import Path
+
+import httpx
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+BASE = Path(__file__).resolve().parent
+JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
+FONTS_DIR = BASE / "fonts"
+MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "200"))
+WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
+WHISPER_DEVICE = os.environ.get("WHISPER_DEVICE", "cpu")
+WHISPER_COMPUTE = os.environ.get("WHISPER_COMPUTE", "int8")
+MOCK_TRANSCRIPT = os.environ.get("RECAP_MOCK_TRANSCRIPT", "") == "1"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+GEMINI_URL = ("https://generativelanguage.googleapis.com/v1beta/models/"
+              "{model}:generateContent")
+PROVIDERS = {"gemini": "gemini-2.5-flash", "openrouter": "openrouter/free"}
+VOICES = {"thiha": "my-MM-ThihaNeural", "nilar": "my-MM-NilarNeural",
+          "gtts": None}
+VOICE_LABELS = {"thiha": "သီဟ (Thiha) အမျိုးသားအသံ",
+                "nilar": "နီလာ (Nilar) အမျိုးသမီးအသံ",
+                "gtts": "Google အမျိုးသမီး AI အသံ (gTTS)"}
+RATIOS = {"9:16": (1080, 1920), "16:9": (1920, 1080), "1:1": (1080, 1080)}
+FITS = ("blur", "crop", "black")
+CLARITIES = ("normal", "clear", "clearest")
+RENDER_PRESETS = {"fast": ("veryfast", 23), "balanced": ("faster", 21),
+                  "quality": ("medium", 19)}
+GAP_MAX_OUT = 4.0      # a fast-forwarded gap never exceeds this many seconds
+GAP_MIN = 1.2          # gaps shorter than this are jump-cut away
+
+JOBS_DIR.mkdir(parents=True, exist_ok=True)
+app = FastAPI(title="Y&S Recap Server")
+jobs: dict[str, dict] = {}
+jobs_lock = threading.Lock()
+
+STEPS = [
+    ("extract", "အသံထုတ်ယူခြင်း"),
+    ("transcribe", "စာသားပြောင်း (Transcript)"),
+    ("narration", "Gemini ဘာသာပြန် / Narration ရေး"),
+    ("voice", "သီဟအသံထုတ်"),
+    ("sync", "Timeline ချိန်ညှိ (ပြော/မပြော)"),
+    ("render", "FastRender"),
+]
+
+
+def set_job(job_id: str, **kw) -> None:
+    with jobs_lock:
+        jobs.setdefault(job_id, {}).update(kw)
+
+
+def run(cmd: list[str], timeout: int = 1800) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+
+def probe_duration(path: Path) -> float:
+    r = run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "csv=p=0", str(path)])
+    try:
+        return float(r.stdout.strip())
+    except ValueError:
+        return 0.0
+
+
+def probe_size(path: Path) -> tuple[int, int]:
+    r = run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height", "-of", "csv=p=0",
+             str(path)])
+    try:
+        w, h = r.stdout.strip().split(",")[:2]
+        return int(w), int(h)
+    except (ValueError, IndexError):
+        return 1080, 1920
+
+
+def clean_options(raw: dict) -> dict:
+    """Validate/clamp every user option; safe defaults for anything odd."""
+    def pick(key, allowed, default):
+        v = str(raw.get(key) or default).strip().lower()
+        return v if v in allowed else default
+
+    def num(key, default, lo, hi):
+        try:
+            return min(hi, max(lo, float(raw.get(key, default))))
+        except (TypeError, ValueError):
+            return default
+
+    gap = str(raw.get("gap_speed") or "3").strip().lower()
+    return {
+        "ratio": pick("ratio", (*RATIOS, "original"), "9:16"),
+        "fit": pick("fit", FITS, "blur"),
+        "voice": pick("voice", tuple(VOICES), "thiha"),
+        "speed": num("speed", 1.0, 0.8, 1.3),
+        "clarity": pick("clarity", CLARITIES, "clear"),
+        "pitch": int(num("pitch", 0, -10, 10)),
+        "gap_speed": gap if gap in ("2", "3", "4", "trim") else "3",
+        "render_preset": pick("render_preset", tuple(RENDER_PRESETS), "fast"),
+    }
+
+
+def output_dims(ratio: str, src_w: int, src_h: int) -> tuple[int, int]:
+    if ratio in RATIOS:
+        return RATIOS[ratio]
+    return (max(2, src_w // 2 * 2), max(2, src_h // 2 * 2))  # original, even
+
+
+def fit_filter(w: int, h: int, fit: str) -> str:
+    """Filter graph fragment: input label [0:v] is pre-processed by caller
+    via {pre}; this returns the fit part operating on stream [in] -> [out].
+    Kept pure/string-only so it is unit-testable."""
+    if fit == "blur":
+        return (f"[in]split=2[bg][fg];"
+                f"[bg]scale={w}:{h}:force_original_aspect_ratio=increase,"
+                f"crop={w}:{h},gblur=sigma=28,eq=brightness=-0.08[bg2];"
+                f"[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2];"
+                f"[bg2][fg2]overlay=(W-w)/2:(H-h)/2,setsar=1[out]")
+    if fit == "black":
+        return (f"[in]scale={w}:{h}:force_original_aspect_ratio=decrease,"
+                f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1[out]")
+    # crop fill, with the 1.03 copyright-safer zoom
+    zw, zh = int(w * 1.03) // 2 * 2, int(h * 1.03) // 2 * 2
+    return (f"[in]scale={zw}:{zh}:force_original_aspect_ratio=increase,"
+            f"crop={w}:{h},setsar=1[out]")
+
+
+# ------------------------------------------------------------- encoders
+
+_encoder_cache: str | None = None
+
+
+def detect_encoder() -> str:
+    """Hardware encoder only if a real test encode succeeds, else libx264."""
+    global _encoder_cache
+    if _encoder_cache:
+        return _encoder_cache
+    listed = run(["ffmpeg", "-hide_banner", "-encoders"]).stdout
+    chosen = "libx264"
+    for cand in ("h264_nvenc", "h264_qsv", "h264_videotoolbox"):
+        if cand not in listed:
+            continue
+        r = run(["ffmpeg", "-y", "-f", "lavfi", "-i",
+                 "color=c=black:s=320x240:d=0.2:r=30", "-c:v", cand,
+                 "-f", "null", "-"], timeout=60)
+        if r.returncode == 0:
+            chosen = cand
+            break
+    _encoder_cache = chosen
+    return chosen
+
+
+def encoder_args(encoder: str, preset_name: str) -> list[str]:
+    preset, crf = RENDER_PRESETS.get(preset_name, RENDER_PRESETS["fast"])
+    if encoder == "h264_nvenc":
+        p = {"veryfast": "p1", "faster": "p4", "medium": "p6"}[preset]
+        return ["-c:v", encoder, "-preset", p, "-cq", str(crf),
+                "-pix_fmt", "yuv420p"]
+    if encoder == "h264_qsv":
+        return ["-c:v", encoder, "-preset", preset, "-global_quality",
+                str(crf), "-pix_fmt", "yuv420p"]
+    if encoder == "h264_videotoolbox":
+        return ["-c:v", encoder, "-q:v", str(max(1, 100 - crf * 3)),
+                "-pix_fmt", "yuv420p"]
+    return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf),
+            "-pix_fmt", "yuv420p"]
+
+
+# ---------------------------------------------------------------- pipeline
+
+def extract_audio(video: Path, wav: Path) -> None:
+    r = run(["ffmpeg", "-y", "-i", str(video), "-vn", "-ac", "1",
+             "-ar", "16000", str(wav)])
+    if r.returncode != 0:
+        raise RuntimeError("အသံ ထုတ်ယူလို့ မရပါ — Video ဖိုင် ပျက်နေနိုင်ပါတယ်။")
+
+
+def transcribe(wav: Path) -> list[dict]:
+    """Return [{start, end, text}] with timestamps (VAD-filtered)."""
+    if MOCK_TRANSCRIPT:
+        return [
+            {"start": 0.0, "end": 12.0,
+             "text": "她出生时丑到吓坏了接生医生，三个哥哥来看她都吓跑了。"},
+            {"start": 18.0, "end": 30.0,
+             "text": "父母把她送到乡下奶奶家，又从孤儿院领养了一个漂亮女孩。"},
+            {"start": 30.0, "end": 42.0,
+             "text": "十八年没人管她，直到她考上明州大学，家里才接她回来。"},
+        ]
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError:
+        raise RuntimeError(
+            "faster-whisper မသွင်းရသေးပါ။ Server မှာ ဒီ command run ပါ: "
+            "pip install faster-whisper (Docker သုံးရင် အလိုအလျောက် ပါပြီးသားပါ)")
+    model = WhisperModel(WHISPER_MODEL, device=WHISPER_DEVICE,
+                         compute_type=WHISPER_COMPUTE)
+    segments, _info = model.transcribe(str(wav), vad_filter=True)
+    out = [{"start": round(s.start, 2), "end": round(s.end, 2),
+            "text": s.text.strip()} for s in segments if s.text.strip()]
+    if not out:
+        raise RuntimeError("စာသား ပြောင်းလို့ မရပါ — Video ထဲ စကားပြောသံ မကြားရပါ။")
+    return out
+
+
+def speaking_ranges(transcript: list[dict], total: float) -> list[dict]:
+    """Merge transcript cues into speaking ranges (gaps <0.8s merged)."""
+    ranges: list[dict] = []
+    for s in sorted(transcript, key=lambda x: x["start"]):
+        start, end = max(0.0, s["start"]), min(total, s["end"])
+        if end <= start:
+            continue
+        if ranges and start - ranges[-1]["end"] < 0.8:
+            ranges[-1]["end"] = max(ranges[-1]["end"], end)
+        else:
+            ranges.append({"start": round(start, 2), "end": round(end, 2)})
+    return ranges
+
+
+def non_speaking_ranges(speaking: list[dict], total: float) -> list[dict]:
+    gaps, cursor = [], 0.0
+    for r in speaking:
+        if r["start"] - cursor >= GAP_MIN:
+            gaps.append({"start": round(cursor, 2), "end": r["start"]})
+        cursor = max(cursor, r["end"])
+    if total - cursor >= GAP_MIN:
+        gaps.append({"start": round(cursor, 2), "end": round(total, 2)})
+    return gaps
+
+
+def merge_transcript_lines(transcript: list[dict]) -> list[dict]:
+    """Merge very short whisper cues into speakable lines, IDs sequential.
+    A line is extended while it is under 2s and the next cue starts within
+    1s; merged lines are capped at about 8s so sync stays precise."""
+    lines: list[dict] = []
+    for s in sorted(transcript, key=lambda x: x["start"]):
+        start, end, text = float(s["start"]), float(s["end"]), s["text"].strip()
+        if not text or end <= start:
+            continue
+        if (lines and lines[-1]["end"] - lines[-1]["start"] < 2.0
+                and start - lines[-1]["end"] < 1.0
+                and end - lines[-1]["start"] <= 8.0):
+            lines[-1]["end"] = end
+            lines[-1]["text"] += text
+        else:
+            lines.append({"start": start, "end": end, "text": text})
+    for i, line in enumerate(lines, 1):
+        line["id"] = i
+        line["duration"] = round(line["end"] - line["start"], 1)
+    return lines
+
+
+def build_translation_prompt(lines: list[dict]) -> str:
+    """The user's exact dubbing-translator prompt contract."""
+    n = len(lines)
+    inputs = "\n".join(
+        f'ID: {l["id"]} | Duration: {l["duration"]}s | Text: "{l["text"]}"'
+        for l in lines)
+    return f"""You are a professional video dubbing translator. You MUST translate the following Chinese subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+
+Inputs:
+{inputs}"""
+
+
+_EMOJI_RE = re.compile(
+    "[\U0001F000-\U0001FAFF\u2600-\u27BF]\uFE0F?")
+_DEFAULT_TAGS = ["#ဇာတ်လမ်း", "#မြန်မာဇာတ်လမ်း", "#ဒရာမာ",
+                 "#အချစ်ဇာတ်လမ်း", "#စိတ်ဝင်စားစရာ"]
+
+
+def _clean_post_details(data: dict, log: list[str]) -> tuple[str, str, list]:
+    title = _EMOJI_RE.sub("", str(data.get("title") or "")).replace("#", "")
+    title = " ".join(title.split()).strip()
+    if len(title) > 30:
+        title = title[:30].rstrip()
+        log.append("Title ကို စာလုံး ၃၀ အထိ ဖြတ်ထားပါတယ်။")
+    if not title:
+        title = "ဇာတ်လမ်း Recap"
+    caption_raw = " ".join(str(data.get("caption") or "").split())
+    emojis = _EMOJI_RE.findall(caption_raw)
+    caption = _EMOJI_RE.sub("", caption_raw).strip(" .။")
+    caption = f"{caption} {emojis[0] if emojis else '😱'}"
+    if len(emojis) != 1:
+        log.append("Caption emoji ကို ၁ ခုထဲ ဖြစ်အောင် ပြင်ထားပါတယ်။")
+    tags: list[str] = []
+    for t in data.get("hashtags") or []:
+        tag = "#" + str(t).strip().lstrip("#").replace(" ", "")
+        if tag.lower() == "#fyp" or tag == "#" or tag in tags:
+            continue
+        tags.append(tag)
+    if len(tags) != 5:
+        log.append(f"Hashtag {len(tags)} ခုပဲ ရလို့ ၅ ခု ပြည့်အောင် ပြင်ထားပါတယ်။")
+    for t in _DEFAULT_TAGS:
+        if len(tags) >= 5:
+            break
+        if t not in tags:
+            tags.append(t)
+    return title, caption, tags[:5]
+
+
+class _CountMismatch(Exception):
+    def __init__(self, got: int, want: int):
+        self.got, self.want = got, want
+
+
+def parse_translation(content: str, lines: list[dict]) -> dict:
+    data = extract_json(content)
+    translations = data.get("translations")
+    if not isinstance(translations, list):
+        raise _CountMismatch(0, len(lines))
+    if len(translations) != len(lines):
+        raise _CountMismatch(len(translations), len(lines))
+    log: list[str] = []
+    title, caption, hashtags = _clean_post_details(data, log)
+    segments = []
+    for line, text in zip(lines, translations):
+        text = str(text).strip()
+        if not text:
+            log.append(f"ID {line['id']} ဘာသာပြန် အလွတ်ဖြစ်လို့ "
+                       "အဲ့အပိုင်းကို မြန်ကျော်အဖြစ် ထားပါတယ်။")
+            continue
+        segments.append({"start": line["start"], "end": line["end"],
+                         "text": text, "id": line["id"]})
+    if not segments:
+        raise RuntimeError("ဘာသာပြန် စာသား မရပါ — ထပ်ကြိုးစားကြည့်ပါ။")
+    return {"title": title, "caption": caption, "hashtags": hashtags,
+            "segments": segments, "log": log}
+
+
+def extract_json(content: str) -> dict:
+    content = content.strip()
+    content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.M).strip()
+    try:
+        return json.loads(content)
+    except json.JSONDecodeError:
+        m = re.search(r"\{.*\}", content, flags=re.S)
+        if m:
+            return json.loads(m.group(0))
+        raise RuntimeError("Narration အဖြေ ဖတ်လို့ မရပါ — ထပ်ကြိုးစားကြည့်ပါ။")
+
+
+def _narration_openrouter(prompt: str, api_key: str, model: str) -> str:
+    try:
+        resp = httpx.post(OPENROUTER_URL,
+                          headers={"Authorization": f"Bearer {api_key}"},
+                          json={"model": model, "messages": [
+                              {"role": "user", "content": prompt}]},
+                          timeout=300)
+    except (httpx.HTTPError, httpx.InvalidURL) as e:
+        raise RuntimeError(f"OpenRouter ဆက်သွယ်လို့ မရပါ: {e}")
+    if resp.status_code == 429:
+        raise RuntimeError(
+            "OpenRouter တစ်နေ့စာ free limit (အကြိမ် ၅၀) ကုန်သွားပါပြီ — "
+            "မြန်မာအချိန် မနက် ၆:၃၀ နောက်ပိုင်း ထပ်ကြိုးစားပါ၊ "
+            "ဒါမှမဟုတ် Gemini Key ပြောင်းသုံးပါ။")
+    if resp.status_code in (401, 403):
+        raise RuntimeError("OpenRouter Key မှားနေပါတယ် — Key ကို ပြန်စစ်ပြီး ကူးထည့်ပါ။")
+    if resp.status_code != 200:
+        raise RuntimeError(f"OpenRouter error {resp.status_code} — Key မှန်မမှန် / "
+                           "တစ်နေ့စာ free limit ကုန်မကုန် စစ်ပါ။")
+    try:
+        return resp.json()["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise RuntimeError("OpenRouter အဖြေ ဖတ်လို့ မရပါ — ထပ်ကြိုးစားကြည့်ပါ။")
+
+
+def _narration_gemini(prompt: str, api_key: str, model: str) -> str:
+    # Key in x-goog-api-key header only, never in the URL query string.
+    try:
+        resp = httpx.post(
+            GEMINI_URL.format(model=model),
+            headers={"x-goog-api-key": api_key,
+                     "Content-Type": "application/json"},
+            json={"contents": [{"parts": [{"text": prompt}]}],
+                  "generationConfig": {"temperature": 0.7,
+                                       "responseMimeType":
+                                           "application/json"}},
+            timeout=300)
+    except (httpx.HTTPError, httpx.InvalidURL) as e:
+        raise RuntimeError(f"Gemini ဆက်သွယ်လို့ မရပါ: {e}")
+    if resp.status_code == 429:
+        raise RuntimeError(
+            "Gemini free limit ကုန်သွားပါပြီ (တစ်မိနစ်/တစ်နေ့စာ ကန့်သတ်ချက်) — "
+            "ခဏစောင့်ပြီး ထပ်ကြိုးစားပါ၊ ဒါမှမဟုတ် OpenRouter Key ပြောင်းသုံးပါ။")
+    if resp.status_code in (400, 401, 403):
+        raise RuntimeError("Gemini Key မှားနေပါတယ် — aistudio.google.com မှာ "
+                           "Key ကို ပြန်စစ်ပြီး ကူးထည့်ပါ။")
+    if resp.status_code != 200:
+        raise RuntimeError(f"Gemini error {resp.status_code} — Key မှန်မမှန် / "
+                           "free limit ကုန်မကုန် စစ်ပါ။")
+    try:
+        parts = resp.json()["candidates"][0]["content"]["parts"]
+        return "".join(str(p.get("text", "")) for p in parts)
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise RuntimeError("Gemini အဖြေ ဖတ်လို့ မရပါ — ထပ်ကြိုးစားကြည့်ပါ။")
+
+
+def make_narration(transcript: list[dict], api_key: str, model: str,
+                   provider: str = "gemini", total: float = 0.0) -> dict:
+    provider = (provider or "gemini").strip().lower()
+    if provider not in PROVIDERS:
+        raise RuntimeError("Provider မှားနေပါတယ် — Gemini ဒါမှမဟုတ် OpenRouter ရွေးပါ။")
+    name = "Gemini" if provider == "gemini" else "OpenRouter"
+    if not api_key.strip():
+        raise RuntimeError(
+            f"{name} API Key မထည့်ရသေးပါ။ အပေါ်က Key နေရာမှာ ကိုယ့် Key ကို "
+            "ကူးထည့်ပြီး ထပ်ကြိုးစားပါ။ (Key က ဒီ Browser ထဲမှာပဲ သိမ်းတယ်၊ "
+            "Server ပေါ် မသိမ်းဘူး)")
+    lines = merge_transcript_lines(transcript)
+    if not lines:
+        raise RuntimeError("Transcript စာကြောင်း မရှိပါ။")
+    prompt = build_translation_prompt(lines)
+    model = (model or "").strip() or PROVIDERS[provider]
+
+    def call(p: str) -> str:
+        return (_narration_gemini(p, api_key.strip(), model)
+                if provider == "gemini"
+                else _narration_openrouter(p, api_key.strip(), model))
+
+    try:
+        return parse_translation(call(prompt), lines)
+    except _CountMismatch as first:
+        correction = (prompt + f"\n\nCORRECTION: your previous reply had "
+                      f"{first.got} translations but there are exactly "
+                      f"{first.want} input IDs. Return STRICTLY the JSON "
+                      f"with exactly {first.want} translation strings, "
+                      f"one per ID in order. No other text.")
+        try:
+            result = parse_translation(call(correction), lines)
+            result["log"].append(
+                f"ဘာသာပြန် အရေအတွက် {first.got}/{first.want} လွဲလို့ "
+                "တစ်ခါ ပြန်တောင်းပြီး မှန်သွားပါတယ်။")
+            return result
+        except _CountMismatch as second:
+            raise RuntimeError(
+                f"{name} ဘာသာပြန် အရေအတွက် မကိုက်ပါ "
+                f"({second.got}/{second.want} ကြောင်း) — "
+                "ထပ်ကြိုးစားကြည့်ပါ၊ ဒါမှမဟုတ် Video ကို အပိုင်းတို ခွဲတင်ပါ。")
+
+
+# ------------------------------------------------------------------- voice
+
+def clarity_chain(clarity: str) -> str:
+    """EQ/enhancement chain; final loudnorm -14 LUFS applied at concat."""
+    if clarity == "clearest":
+        return ("highpass=f=90,equalizer=f=2500:t=q:w=1:g=4,"
+                "equalizer=f=6000:t=q:w=1:g=2,equalizer=f=7500:t=q:w=2:g=-3")
+    if clarity == "clear":
+        return "highpass=f=80,equalizer=f=3000:t=q:w=1:g=3"
+    return "highpass=f=60"
+
+
+async def _edge_tts_save(text: str, voice: str, rate_pct: int, pitch: int,
+                         mp3: Path) -> None:
+    import edge_tts
+    comm = edge_tts.Communicate(text, voice, rate=f"{rate_pct:+d}%",
+                                pitch=f"{pitch:+d}Hz")
+    await asyncio.wait_for(comm.save(str(mp3)), timeout=90)
+
+
+def _synth_one(text: str, opts: dict, mp3: Path, force_gtts: bool) -> str:
+    """Synthesize one segment; returns voice key actually used."""
+    voice = opts["voice"]
+    if voice in ("thiha", "nilar") and not force_gtts:
+        rate_pct = round((opts["speed"] - 1.0) * 100)
+        asyncio.run(_edge_tts_save(text, VOICES[voice], rate_pct,
+                                   opts["pitch"], mp3))
+        if not mp3.exists() or mp3.stat().st_size < 500:
+            raise RuntimeError("edge-tts empty output")
+        return voice
+    from gtts import gTTS
+    gTTS(text=text, lang="my").save(str(mp3))
+    return "gtts"
+
+
+def synthesize_segments(segments: list[dict], work: Path,
+                        opts: dict) -> tuple[list[dict], str, list[str]]:
+    """Per-segment voice with speed/clarity. Fallback to gTTS is reported
+    in the returned log + voice label, never silent."""
+    out, log = [], []
+    force_gtts = opts["voice"] == "gtts"
+    used: set[str] = set()
+    for i, seg in enumerate(segments):
+        mp3 = work / f"voice_{i:03d}.mp3"
+        wav = work / f"voice_{i:03d}.wav"
+        try:
+            used_voice = _synth_one(seg["text"], opts, mp3, force_gtts)
+        except Exception as e:
+            if force_gtts:
+                raise RuntimeError(f"အသံထုတ်လို့ မရပါ: {e}")
+            log.append(f"⚠️ {VOICE_LABELS[opts['voice']]} ဆက်သွယ်လို့ မရလို့ "
+                       f"Google အသံ (gTTS) ကို ပြောင်းသုံးထားပါတယ်။ ({e})")
+            force_gtts = True
+            used_voice = _synth_one(seg["text"], opts, mp3, True)
+        used.add(used_voice)
+        af = clarity_chain(opts["clarity"])
+        if used_voice == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
+            af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
+        r = run(["ffmpeg", "-y", "-i", str(mp3), "-af", af,
+                 "-ac", "1", "-ar", "48000", str(wav)])
+        if r.returncode != 0:
+            raise RuntimeError("အသံဖိုင် ပြောင်းလို့ မရပါ။")
+        out.append({**seg, "audio": wav, "audio_dur": probe_duration(wav),
+                    "voice_used": used_voice})
+    if used == {opts["voice"]}:
+        label = VOICE_LABELS[opts["voice"]]
+    elif used == {"gtts"}:
+        label = VOICE_LABELS["gtts"] + " (အစားထိုး သုံးထားသည်)"
+    else:
+        label = " + ".join(VOICE_LABELS[v] for v in sorted(used))
+    return out, label, log
+
+
+# ------------------------------------------------------------ sync/render
+
+def build_timeline(segments: list[dict], total: float,
+                   gap_speed: str) -> list[dict]:
+    """Speaking pieces (exact, narration-timed) + non-speaking gaps
+    fast-forwarded (or trimmed). Each piece knows its output duration."""
+    pieces: list[dict] = []
+    cursor = 0.0
+    segs = sorted(segments, key=lambda s: s["start"])
+
+    def add_gap(start: float, end: float) -> None:
+        length = end - start
+        if length < GAP_MIN or gap_speed == "trim":
+            return
+        speed = float(gap_speed)
+        out_dur = min(GAP_MAX_OUT, length / speed)
+        pieces.append({"kind": "gap", "start": round(start, 2),
+                       "end": round(end, 2), "out_dur": round(out_dur, 3),
+                       "speed": round(length / out_dur, 2), "text": ""})
+
+    for seg in segs:
+        start = max(cursor, min(seg["start"], total))
+        end = max(start + 0.3, min(seg["end"], total))
+        if start > cursor:
+            add_gap(cursor, start)
+        pieces.append({"kind": "speak", "start": round(start, 2),
+                       "end": round(end, 2),
+                       "out_dur": round(max(0.5, seg["audio_dur"]), 3),
+                       "text": seg["text"], "audio": seg["audio"]})
+        cursor = end
+    if total > cursor:
+        add_gap(cursor, total)
+    return pieces
+
+
+def ass_time(sec: float) -> str:
+    sec = max(0.0, sec)
+    h, rem = divmod(sec, 3600)
+    m, s = divmod(rem, 60)
+    return f"{int(h)}:{int(m):02d}:{s:05.2f}"
+
+
+def wrap_caption(text: str, width: int = 34, max_lines: int = 3) -> str:
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        if len(cur) + len(w) + 1 > width and cur:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = f"{cur} {w}".strip()
+    if cur:
+        lines.append(cur)
+    return "\\N".join(lines[:max_lines])
+
+
+def build_ass(title: str, pieces: list[dict], w: int, h: int) -> str:
+    scale = min(w, h) / 1080.0
+    title_fs, cap_fs = int(64 * scale), int(48 * scale)
+    margin_v = int(120 * scale) if h >= w else int(60 * scale)
+    head = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {w}
+PlayResY: {h}
+WrapStyle: 2
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Title,Noto Sans Myanmar,{title_fs},&H0000FFFF,&H0000FFFF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,4,2,8,40,40,{int(60 * scale)},1
+Style: Caption,Noto Sans Myanmar,{cap_fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,3,1,2,40,40,{margin_v},1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    total = sum(p["out_dur"] for p in pieces)
+    events = [f"Dialogue: 0,{ass_time(0)},{ass_time(total)},Title,,0,0,0,,"
+              f"{wrap_caption(title, 30, 2)}"]
+    t = 0.0
+    for p in pieces:
+        if p["kind"] == "speak" and p["text"]:
+            events.append(
+                f"Dialogue: 0,{ass_time(t)},{ass_time(t + p['out_dur'])},"
+                f"Caption,,0,0,0,,{wrap_caption(p['text'])}")
+        t += p["out_dur"]
+    return head + "\n".join(events) + "\n"
+
+
+def render_video(source: Path, title: str, pieces: list[dict], work: Path,
+                 out_path: Path, opts: dict) -> dict:
+    """Sync render: speaking exact, gaps fast-forwarded, original audio 0%.
+    Returns {encoder, width, height}."""
+    src_w, src_h = probe_size(source)
+    w, h = output_dims(opts["ratio"], src_w, src_h)
+    encoder = detect_encoder()
+    enc = encoder_args(encoder, opts["render_preset"])
+    piece_videos, piece_audios = [], []
+    for i, p in enumerate(pieces):
+        src_dur = max(0.3, p["end"] - p["start"])
+        out_dur = max(0.3, p["out_dur"])
+        if p["kind"] == "speak":
+            speed = min(1.25, max(0.85, src_dur / out_dur))
+        else:
+            speed = src_dur / out_dur  # fast-forward factor
+        fade_out = max(0.0, out_dur - 0.08)
+        graph = (f"[0:v]setpts=PTS/{speed:.4f},fps=30[in];"
+                 + fit_filter(w, h, opts["fit"]).replace("[out]", "[fit]")
+                 + f";[fit]tpad=stop_mode=clone:stop_duration={out_dur:.2f},"
+                   f"trim=duration={out_dur:.3f},setpts=PTS-STARTPTS,"
+                   f"fade=t=in:st=0:d=0.08,"
+                   f"fade=t=out:st={fade_out:.3f}:d=0.08[vout]")
+        seg_out = work / f"piece_{i:03d}.mp4"
+        r = run(["ffmpeg", "-y", "-ss", f"{p['start']:.2f}",
+                 "-t", f"{src_dur:.2f}", "-i", str(source), "-an",
+                 "-filter_complex", graph, "-map", "[vout]", *enc,
+                 "-r", "30", str(seg_out)])
+        if r.returncode != 0:
+            raise RuntimeError(f"Render အပိုင်း {i + 1} မအောင်မြင်ပါ။")
+        piece_videos.append(seg_out)
+        # matching audio piece: narration, or silence over fast-forward
+        aud_out = work / f"piece_{i:03d}.wav"
+        if p["kind"] == "speak":
+            af = (f"apad,atrim=duration={out_dur:.3f},"
+                  f"afade=t=in:st=0:d=0.05,"
+                  f"afade=t=out:st={max(0.0, out_dur - 0.05):.3f}:d=0.05")
+            r = run(["ffmpeg", "-y", "-i", str(p["audio"]), "-af", af,
+                     "-ac", "1", "-ar", "48000", str(aud_out)])
+        else:
+            r = run(["ffmpeg", "-y", "-f", "lavfi", "-i",
+                     "anullsrc=r=48000:cl=mono", "-t", f"{out_dur:.3f}",
+                     str(aud_out)])
+        if r.returncode != 0:
+            raise RuntimeError(f"အသံအပိုင်း {i + 1} မအောင်မြင်ပါ။")
+        piece_audios.append(aud_out)
+
+    vlist = work / "videos.txt"
+    vlist.write_text("".join(f"file '{p.name}'\n" for p in piece_videos))
+    silent = work / "silent.mp4"
+    r = run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(vlist),
+             "-c", "copy", str(silent)])
+    if r.returncode != 0:
+        raise RuntimeError("Video အပိုင်းတွေ ဆက်လို့ မရပါ။")
+
+    alist = work / "audios.txt"
+    alist.write_text("".join(f"file '{p.name}'\n" for p in piece_audios))
+    narration = work / "narration_mix.wav"
+    r = run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(alist),
+             "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000",
+             str(narration)])
+    if r.returncode != 0:
+        raise RuntimeError("Narration အသံ ဆက်လို့ မရပါ။")
+
+    ass = work / "subs.ass"
+    ass.write_text(build_ass(title, pieces, w, h), encoding="utf-8")
+    fonts = str(FONTS_DIR) if FONTS_DIR.exists() else "/usr/share/fonts"
+    vf = f"subtitles={ass}:fontsdir={fonts}"
+    r = run(["ffmpeg", "-y", "-i", str(silent), "-i", str(narration),
+             "-vf", vf, "-map", "0:v", "-map", "1:a", *enc, "-r", "30",
+             "-c:a", "aac", "-b:a", "160k", "-shortest", str(out_path)])
+    if r.returncode != 0:
+        raise RuntimeError("နောက်ဆုံး Render မအောင်မြင်ပါ။")
+    return {"encoder": encoder, "width": w, "height": h}
+
+
+def timeline_text(pieces: list[dict]) -> str:
+    lines = []
+    for p in pieces:
+        kind = "🎙 ပြော" if p["kind"] == "speak" else f"⏩ မြန်ကျော် {p.get('speed', '')}x"
+        lines.append(f"[{p['start']:.1f}-{p['end']:.1f}s] {kind} "
+                     f"→ {p['out_dur']:.1f}s {p['text'][:80]}")
+    return "\n".join(lines)
+
+
+def run_job(job_id: str, video: Path, api_key: str, model: str,
+            provider: str, opts: dict) -> None:
+    work = JOBS_DIR / job_id
+    log: list[str] = []
+    try:
+        def step(idx: int) -> None:
+            key, label = STEPS[idx]
+            set_job(job_id, status="running", step=key, step_label=label,
+                    percent=int(idx / len(STEPS) * 100), log=log)
+
+        total = probe_duration(video)
+        step(0)
+        wav = work / "audio.wav"
+        extract_audio(video, wav)
+        step(1)
+        transcript = transcribe(wav)
+        speaking = speaking_ranges(transcript, total)
+        gaps = non_speaking_ranges(speaking, total)
+        log.append(f"Transcript {len(transcript)} ကြောင်း၊ စကားပြောအပိုင်း "
+                   f"{len(speaking)} ပိုင်း၊ မပြောတဲ့အပိုင်း {len(gaps)} ပိုင်း")
+        (work / "transcript.json").write_text(
+            json.dumps({"transcript": transcript, "speaking": speaking,
+                        "non_speaking": gaps}, ensure_ascii=False, indent=1),
+            encoding="utf-8")
+        step(2)
+        narration = make_narration(transcript, api_key, model, provider,
+                                   total=total)
+        api_key = ""  # drop from memory as soon as used
+        log.extend(narration.get("log") or [])
+        caption_full = (narration["caption"] + "\n"
+                        + " ".join(narration.get("hashtags") or []))
+        step(3)
+        segments, voice_label, voice_log = synthesize_segments(
+            narration["segments"], work, opts)
+        log.extend(voice_log)
+        log.append(f"အသံ: {voice_label} (အမြန်နှုန်း {opts['speed']}x၊ "
+                   f"ပီသမှု {opts['clarity']})")
+        step(4)
+        pieces = build_timeline(segments, total, opts["gap_speed"])
+        timeline = [{"kind": p["kind"], "start": p["start"], "end": p["end"],
+                     "out_dur": p["out_dur"], "text": p["text"],
+                     "speed": p.get("speed")} for p in pieces]
+        (work / "narration.txt").write_text(
+            "\n\n".join(s["text"] for s in segments)
+            + "\n\n--- Timeline ---\n" + timeline_text(pieces),
+            encoding="utf-8")
+        (work / "caption.txt").write_text(
+            f"{narration['title']}\n\n{caption_full}", encoding="utf-8")
+        set_job(job_id, title=narration["title"],
+                caption=caption_full, hashtags=narration.get("hashtags"),
+                timeline=timeline,
+                voice_used=voice_label, log=log)
+        step(5)
+        out = work / "recap.mp4"
+        info = render_video(video, narration["title"], pieces, work, out,
+                            opts)
+        log.append(f"Render: {info['width']}x{info['height']} "
+                   f"({opts['ratio']}, {opts['fit']}), encoder "
+                   f"{info['encoder']}, preset {opts['render_preset']}")
+        set_job(job_id, status="done", percent=100, step_label="ပြီးပါပြီ",
+                duration=round(probe_duration(out), 1), log=log,
+                encoder=info["encoder"],
+                output_size=f"{info['width']}x{info['height']}")
+    except Exception as e:  # surface Burmese message to UI
+        set_job(job_id, status="error", error=str(e), log=log)
+
+
+# ------------------------------------------------------------------- API
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "whisper_model": WHISPER_MODEL,
+            "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS,
+            "voices": VOICE_LABELS, "ratios": list(RATIOS) + ["original"],
+            "fits": FITS, "encoder": detect_encoder()}
+
+
+@app.post("/api/jobs")
+async def create_job(video: UploadFile = File(...),
+                     api_key: str = Form(""), model: str = Form(""),
+                     provider: str = Form("gemini"),
+                     ratio: str = Form("9:16"), fit: str = Form("blur"),
+                     voice: str = Form("thiha"), speed: str = Form("1.0"),
+                     clarity: str = Form("clear"), pitch: str = Form("0"),
+                     gap_speed: str = Form("3"),
+                     render_preset: str = Form("fast")):
+    if not (video.filename or "").lower().endswith((".mp4", ".mov", ".mkv")):
+        raise HTTPException(400, "MP4 Video ဖိုင်ပဲ တင်လို့ရပါတယ်။")
+    opts = clean_options({"ratio": ratio, "fit": fit, "voice": voice,
+                          "speed": speed, "clarity": clarity, "pitch": pitch,
+                          "gap_speed": gap_speed,
+                          "render_preset": render_preset})
+    job_id = uuid.uuid4().hex[:12]
+    work = JOBS_DIR / job_id
+    work.mkdir(parents=True, exist_ok=True)
+    dest = work / "source.mp4"
+    size = 0
+    with dest.open("wb") as f:
+        while chunk := await video.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_UPLOAD_MB * 1024 * 1024:
+                shutil.rmtree(work, ignore_errors=True)
+                raise HTTPException(
+                    413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ်။")
+            f.write(chunk)
+    if probe_duration(dest) <= 0:
+        shutil.rmtree(work, ignore_errors=True)
+        raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
+    set_job(job_id, status="queued", percent=0, step_label="စောင့်နေဆဲ",
+            created=time.time(), options=opts)
+    threading.Thread(target=run_job,
+                     args=(job_id, dest, api_key, model, provider, opts),
+                     daemon=True).start()
+    return {"job_id": job_id, "options": opts}
+
+
+@app.get("/api/jobs/{job_id}")
+def job_status(job_id: str):
+    with jobs_lock:
+        job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(404, "Job မတွေ့ပါ။")
+    return JSONResponse(job)
+
+
+@app.get("/api/jobs/{job_id}/download/{name}")
+def download(job_id: str, name: str):
+    allowed = {"recap.mp4", "narration.txt", "caption.txt"}
+    if name not in allowed:
+        raise HTTPException(404, "ဖိုင် မတွေ့ပါ။")
+    path = JOBS_DIR / job_id / name
+    if not path.exists():
+        raise HTTPException(404, "ဖိုင် မတွေ့ပါ — Job မပြီးသေးနိုင်ပါတယ်။")
+    return FileResponse(path, filename=name)
+
+
+app.mount("/", StaticFiles(directory=BASE / "static", html=True),
+          name="static")
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0",
+                port=int(os.environ.get("PORT", "7860")))

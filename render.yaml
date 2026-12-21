@@ -1,0 +1,26 @@
+# Render Blueprint — free solo-use deploy for Y&S Recap Server.
+# Usage: push this repo to GitHub, then Render Dashboard -> New -> Blueprint
+# (or New -> Web Service -> connect repo, runtime Docker, plan Free).
+# Render injects PORT (default 10000); the Dockerfile binds 0.0.0.0:$PORT
+# with a 7860 fallback for HF Spaces / local. Do NOT set PORT here.
+services:
+  - type: web
+    name: recap-server-ykt
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Free tier is 512 MB RAM / <1 CPU: "small" Whisper may OOM or be
+      # very slow. "tiny" fits and is the safe default on Render free;
+      # switch to "small" only on a bigger instance / local / Colab GPU.
+      - key: WHISPER_MODEL
+        value: tiny
+      - key: WHISPER_DEVICE
+        value: cpu
+      - key: WHISPER_COMPUTE
+        value: int8
+      - key: MAX_UPLOAD_MB
+        value: "200"

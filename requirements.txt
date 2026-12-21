@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+python-multipart
+httpx
+gTTS
+faster-whisper==1.2.1
+av==17.0.0
+edge-tts
