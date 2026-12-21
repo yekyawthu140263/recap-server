@@ -321,7 +321,8 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 <div class="card" id="prog" style="display:none">
   <div style="display:flex;justify-content:space-between"><span id="step">စောင့်နေဆဲ</span><b id="pct">0%</b></div>
   <div class="bar" style="margin-top:8px"><div class="fill" id="fill"></div></div>
-  <div class="note">ဒီစာမျက်နှာကို မပိတ်ပါနဲ့။</div>
+  <div class="note" id="progNote">ဒီစာမျက်နှာကို မပိတ်ပါနဲ့။</div>
+  <div class="err" id="progWarn" style="display:none"></div>
   <div class="err" id="err"></div>
 </div>
 
@@ -350,7 +351,7 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 </div>
 
 <div id="toast" role="alert"></div>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-21-1407</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-21-1424</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -746,9 +747,23 @@ if(xhr.status>=200&&xhr.status<300)res(j);else rej(new Error(j.detail||'Upload �
 xhr.onerror=()=>rej(new Error('Upload မအောင်မြင်ပါ — အင်တာနက် စစ်ပါ'));xhr.send(fd);});
 currentJob=d.job_id;poll();
 }catch(e){showErr(e.message);}};
-async function poll(){const r=await fetch('/api/jobs/'+currentJob);const job=await r.json();
+function fmtDur(s){s=Math.max(0,Math.round(s||0));const m=Math.floor(s/60);
+return m>0?m+' မိနစ် '+(s%60)+' စက္ကန့်':s+' စက္ကန့်';}
+async function poll(){let job;
+try{const r=await fetch('/api/jobs/'+currentJob);job=await r.json();}
+catch(e){$('progWarn').style.display='block';
+$('progWarn').textContent='⚠️ Server နဲ့ ဆက်သွယ်မှု ပြတ်နေတယ် — အင်တာနက် စစ်ပါ၊ ပြန်ဆက်ဖို့ ကြိုးစားနေဆဲ…';
+setTimeout(poll,3000);return;}
 $('step').textContent=job.step_label||'';$('pct').textContent=(job.percent||0)+'%';
 $('fill').style.width=(job.percent||0)+'%';
+const age=job.age_sec||0,since=job.since_update_sec||0;
+$('progNote').textContent='⏱ ကြာချိန် '+fmtDur(age)+
+(job.transcript_lines_done?' · စာကြောင်း '+job.transcript_lines_done+' ကြောင်း ရပြီ':'')+
+' · ဒီစာမျက်နှာကို မပိတ်ပါနဲ့။ Free server မို့ Transcript ကြာနိုင်ပါတယ်။';
+if(job.status==='running'&&since>180){$('progWarn').style.display='block';
+$('progWarn').textContent='⚠️ '+fmtDur(since)+' ကြာ အသစ်မတက်ဘူး — Server ရပ်နေနိုင်ပါတယ်။ '+
+'နောက်ထပ် ၂ မိနစ် စောင့်ကြည့်ပြီး မတက်ရင် Video တိုတိုနဲ့ ပြန်စမ်းပါ။';}
+else $('progWarn').style.display='none';
 if(job.status==='awaiting_translation'){
 $('promptText').textContent=job.prompt_text||'';
 $('manualCard').style.display='block';$('manualCard').scrollIntoView({behavior:'smooth'});return;}
