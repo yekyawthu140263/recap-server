@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Y&amp;S Recap — ကိုယ့် Recap Website</title>
+<style>
+  body{font-family:"Noto Sans Myanmar",system-ui,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:16px}
+  .card{max-width:640px;margin:0 auto;background:#1e293b;border-radius:16px;padding:20px}
+  h1{font-size:22px;margin:0 0 4px} .sub{color:#94a3b8;font-size:14px;margin-bottom:16px}
+  label{display:block;margin:14px 0 6px;font-weight:600}
+  .row{display:flex;gap:10px}.row>div{flex:1}
+  input[type=range]{width:100%}
+  .save{background:#16a34a;color:#fff;font-size:19px;padding:16px}
+  .tl{font-size:13px;line-height:1.7;background:#0f172a;border-radius:10px;padding:12px;margin-top:10px;white-space:pre-wrap}
+  input[type=text],input[type=password],input[type=file],select{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#e2e8f0}
+  button{width:100%;margin-top:18px;padding:14px;border:0;border-radius:12px;background:#facc15;color:#111827;font-size:17px;font-weight:700;cursor:pointer}
+  button:disabled{opacity:.5}
+  .bar{height:14px;background:#334155;border-radius:8px;overflow:hidden;margin-top:8px}
+  .fill{height:100%;width:0;background:#38bdf8;transition:width .5s}
+  .note{font-size:13px;color:#94a3b8;margin-top:8px;line-height:1.6}
+  .err{background:#7f1d1d;color:#fecaca;padding:12px;border-radius:10px;margin-top:14px;display:none}
+  .done{display:none;margin-top:16px} .done a{display:block;background:#14532d;color:#bbf7d0;padding:12px;border-radius:10px;margin:8px 0;text-decoration:none;font-weight:600}
+  pre{white-space:pre-wrap;background:#0f172a;padding:12px;border-radius:10px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🎬 Y&amp;S Recap</h1>
+  <div class="sub">Video တင်ပါ — မြန်မာ Narration + အသံ + စာတန်းထိုး အပြီးအစီး ပြန်ရမယ်</div>
+
+  <label>၁။ Video ရွေးပါ (MP4)</label>
+  <input type="file" id="video" accept="video/mp4,video/quicktime,video/x-matroska">
+
+  <label>၂။ Narration ရေးမယ့် AI ရွေးပါ</label>
+  <select id="provider">
+    <option value="gemini">Gemini (Google AI Studio Key)</option>
+    <option value="openrouter">OpenRouter (OpenRouter Key)</option>
+  </select>
+  <div class="note" id="providerNote"></div>
+
+  <label>၃။ API Key (ကိုယ့် Key)</label>
+  <input type="password" id="key" placeholder="Key ကူးထည့်ပါ" autocomplete="off">
+  <div class="note">Key က ဒီ Browser ထဲမှာပဲ သိမ်းတယ် (localStorage)။ Server ပေါ် မသိမ်းဘူး၊
+  Narration ရေးဖို့ တစ်ခါပဲ သုံးတယ်။ ဘယ်သူ့ကိုမှ မပို့ပါနဲ့။</div>
+
+  <label>၄။ Model</label>
+  <input type="text" id="model" value="gemini-2.5-flash">
+  <div class="note" id="modelNote"></div>
+
+
+  <label>၅။ Video အချိုးအစား (Aspect Ratio)</label>
+  <div class="row">
+    <div><select id="ratio">
+      <option value="9:16">9:16 (TikTok အရှည် 1080x1920)</option>
+      <option value="16:9">16:9 (အလျား 1920x1080)</option>
+      <option value="1:1">1:1 (စတုရန်း 1080x1080)</option>
+      <option value="original">မူရင်းအတိုင်း</option>
+    </select></div>
+    <div><select id="fit">
+      <option value="blur">Blur နောက်ခံ</option>
+      <option value="crop">Crop ဖြည့်မယ်</option>
+      <option value="black">အမည်းဘောင်</option>
+    </select></div>
+  </div>
+  <div class="note">အချိုးမကိုက်ရင် Blur နောက်ခံက ပုံကို မဖြတ်ဘဲ နောက်ခံဝါးဝါးလေးနဲ့ ဖြည့်ပေးတယ်။</div>
+
+  <label>၆။ အသံ (သီဟအသံ)</label>
+  <select id="voice">
+    <option value="thiha">သီဟ — အမျိုးသားအသံ (အကြံပြုသည်)</option>
+    <option value="nilar">နီလာ — အမျိုးသမီးအသံ</option>
+    <option value="gtts">Google အမျိုးသမီး AI အသံ</option>
+  </select>
+  <div class="row">
+    <div><label>အမြန်နှုန်း <span id="speedVal">1.00x</span></label>
+      <input type="range" id="speed" min="0.8" max="1.3" step="0.05" value="1"></div>
+    <div><label>အသံအနိမ့်အမြင့် (Pitch) <span id="pitchVal">0</span></label>
+      <input type="range" id="pitch" min="-10" max="10" step="1" value="0"></div>
+  </div>
+  <label>ပီသမှု (Clarity)</label>
+  <select id="clarity">
+    <option value="normal">ပုံမှန်</option>
+    <option value="clear" selected>ကြည်လင်</option>
+    <option value="clearest">အကြည်ဆုံး</option>
+  </select>
+  <div class="note">သီဟအသံ ဆက်သွယ်လို့ မရရင် Google အသံကို အစားထိုးသုံးပြီး
+  အောက်မှာ အသိပေးမယ် — တိတ်တိတ်လေး မပြောင်းဘူး။</div>
+
+  <label>၇။ စကားမပြောတဲ့အပိုင်း</label>
+  <select id="gap_speed">
+    <option value="2">2x မြန်ကျော်မယ်</option>
+    <option value="3" selected>3x မြန်ကျော်မယ် (အကြံပြုသည်)</option>
+    <option value="4">4x မြန်ကျော်မယ်</option>
+    <option value="trim">ဖြတ်ထုတ်မယ်</option>
+  </select>
+  <div class="note">စကားပြောတဲ့အပိုင်းကို တိတိကျကျ ပြမယ်၊ မပြောတဲ့အပိုင်းကို
+  မြန်မြန်ကျော်ပေးလို့ ကြည့်ရတာ မပျင်းဘူး။</div>
+
+  <label>၈။ FastRender</label>
+  <select id="render_preset">
+    <option value="fast" selected>Fast — အမြန်ဆုံး</option>
+    <option value="balanced">Balanced — အလယ်အလတ်</option>
+    <option value="quality">Quality — အကြည်ဆုံး (နှေးမယ်)</option>
+  </select>
+  <div class="note">Render က ဒီ Website Run နေတဲ့ Server/ကွန်ပျူတာမှာ လုပ်တာပါ။
+  GPU ရှိတဲ့ ကိုယ့်ကွန်ပျူတာမှာ Run ရင် Hardware FastRender အလိုအလျောက် သုံးမယ်။
+  အခမဲ့ Server (CPU) မှာတော့ နှေးနိုင်တယ်။ ပြီးရင် Video ကို ဖုန်းထဲ သိမ်းရုံပဲ။</div>
+
+  <button id="go">Recap လုပ်မယ် ▶</button>
+
+  <div id="prog" style="display:none">
+    <div style="display:flex;justify-content:space-between;margin-top:16px">
+      <span id="step">စောင့်နေဆဲ</span><b id="pct">0%</b>
+    </div>
+    <div class="bar"><div class="fill" id="fill"></div></div>
+    <div class="note">ဒီစာမျက်နှာကို မပိတ်ပါနဲ့ — ပြီးရင် Video သိမ်းဖို့ ခလုတ် ပေါ်လာမယ်။</div>
+  </div>
+
+  <div class="err" id="err"></div>
+
+  <div class="done" id="done">
+    <h3>✅ ပြီးပါပြီ</h3>
+    <a id="dlVideo" class="save" download style="text-align:center;font-size:18px">💾 Video သိမ်းမယ် (MP4)</a>
+    <div class="note" id="meta"></div>
+    <div class="tl" id="timeline" style="display:none"></div>
+    <div class="tl" id="log" style="display:none"></div>
+    <a id="dlNarration" download>⬇ Narration စာသား</a>
+    <a id="dlCaption" download>⬇ Title + Caption</a>
+    <label>Caption (Copy ကူးရန်)</label>
+    <pre id="caption"></pre>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const PROVIDERS = {
+  gemini: {keyName: 'gemini_key', modelName: 'gemini_model',
+           model: 'gemini-2.5-flash', placeholder: 'AIza...',
+           note: 'အခမဲ့ Key ကို aistudio.google.com မှာ ရယူနိုင်တယ်။',
+           modelNote: 'Gemini အခမဲ့ Model — တစ်မိနစ်/တစ်နေ့စာ limit ရှိတယ်၊ ကုန်ရင် ခဏစောင့်ရတယ်။'},
+  openrouter: {keyName: 'openrouter_key', modelName: 'openrouter_model',
+           model: 'openrouter/free', placeholder: 'sk-or-...',
+           note: 'အခမဲ့ Key ကို openrouter.ai မှာ ရယူနိုင်တယ်။',
+           modelNote: 'အခမဲ့ Model — တစ်နေ့ အကြိမ် ၅၀ အထိ ရတယ်။'}
+};
+function saveProviderFields() {
+  const c = PROVIDERS[$('provider').value];
+  localStorage.setItem(c.keyName, $('key').value.trim());
+  localStorage.setItem(c.modelName, $('model').value.trim());
+}
+function loadProviderFields() {
+  const c = PROVIDERS[$('provider').value];
+  $('key').value = localStorage.getItem(c.keyName) || '';
+  $('key').placeholder = c.placeholder;
+  $('model').value = localStorage.getItem(c.modelName) || c.model;
+  $('providerNote').textContent = c.note;
+  $('modelNote').textContent = c.modelNote;
+}
+$('provider').value = localStorage.getItem('recap_provider') || 'gemini';
+if (!PROVIDERS[$('provider').value]) $('provider').value = 'gemini';
+loadProviderFields();
+let lastProvider = $('provider').value;
+$('provider').onchange = () => {
+  // save the previous provider's fields before switching
+  const prev = PROVIDERS[lastProvider];
+  localStorage.setItem(prev.keyName, $('key').value.trim());
+  localStorage.setItem(prev.modelName, $('model').value.trim());
+  lastProvider = $('provider').value;
+  localStorage.setItem('recap_provider', lastProvider);
+  loadProviderFields();
+};
+
+
+const OPT_IDS = ['ratio','fit','voice','speed','clarity','pitch','gap_speed','render_preset'];
+OPT_IDS.forEach(id => {
+  const saved = localStorage.getItem('recap_' + id);
+  if (saved !== null) $(id).value = saved;
+  $(id).onchange = () => localStorage.setItem('recap_' + id, $(id).value);
+});
+function syncSliders() {
+  $('speedVal').textContent = Number($('speed').value).toFixed(2) + 'x';
+  $('pitchVal').textContent = $('pitch').value;
+}
+$('speed').oninput = syncSliders; $('pitch').oninput = syncSliders; syncSliders();
+
+$('go').onclick = async () => {
+  const file = $('video').files[0];
+  if (!file) { alert('Video အရင် ရွေးပါ'); return; }
+  saveProviderFields();
+  localStorage.setItem('recap_provider', $('provider').value);
+  const fd = new FormData();
+  fd.append('video', file);
+  fd.append('api_key', $('key').value.trim());
+  fd.append('provider', $('provider').value);
+  fd.append('model', $('model').value.trim() || PROVIDERS[$('provider').value].model);
+  OPT_IDS.forEach(id => fd.append(id, $(id).value));
+  $('go').disabled = true; $('err').style.display = 'none';
+  $('done').style.display = 'none'; $('prog').style.display = 'block';
+  try {
+    const r = await fetch('/api/jobs', {method: 'POST', body: fd});
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || 'Upload မအောင်မြင်ပါ');
+    poll(data.job_id);
+  } catch (e) { showErr(e.message); }
+};
+
+async function poll(jobId) {
+  const r = await fetch('/api/jobs/' + jobId);
+  const job = await r.json();
+  $('step').textContent = job.step_label || '';
+  $('pct').textContent = (job.percent || 0) + '%';
+  $('fill').style.width = (job.percent || 0) + '%';
+  if (job.status === 'done') {
+    $('dlVideo').href = `/api/jobs/${jobId}/download/recap.mp4`;
+    $('dlNarration').href = `/api/jobs/${jobId}/download/narration.txt`;
+    $('dlCaption').href = `/api/jobs/${jobId}/download/caption.txt`;
+    $('caption').textContent = (job.title || '') + '\n\n' + (job.caption || '');
+    $('meta').textContent = 'အသံ: ' + (job.voice_used || '-') +
+      ' · အရွယ်: ' + (job.output_size || '-') +
+      ' · Render: ' + (job.encoder || '-') +
+      ' · ကြာချိန်: ' + (job.duration || '-') + 's';
+    if (job.timeline && job.timeline.length) {
+      $('timeline').style.display = 'block';
+      $('timeline').textContent = 'Timeline:\n' + job.timeline.map(p =>
+        '[' + p.start.toFixed(1) + '-' + p.end.toFixed(1) + 's] ' +
+        (p.kind === 'speak' ? '🎙 ပြော' : '⏩ မြန်ကျော် ' + (p.speed || '') + 'x') +
+        ' → ' + p.out_dur.toFixed(1) + 's ' + (p.text || '').slice(0, 60)).join('\n');
+    }
+    if (job.log && job.log.length) {
+      $('log').style.display = 'block';
+      $('log').textContent = job.log.join('\n');
+    }
+    $('done').style.display = 'block';
+    $('go').disabled = false;
+  } else if (job.status === 'error') {
+    showErr(job.error || 'အမှား ဖြစ်သွားပါတယ်');
+  } else {
+    setTimeout(() => poll(jobId), 2000);
+  }
+}
+function showErr(msg) {
+  $('err').textContent = '⚠️ ' + msg;
+  $('err').style.display = 'block';
+  $('go').disabled = false;
+}
+</script>
+</body>
+</html>
