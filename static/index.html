@@ -1,273 +1,362 @@
 <!DOCTYPE html>
-<html lang="my">
-<head>
-<meta charset="utf-8">
+<html lang="my"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Y&amp;S Recap — ကိုယ့် Recap Website</title>
+<title>Y&amp;S Recap</title>
 <style>
-  body{font-family:"Noto Sans Myanmar",system-ui,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:16px}
-  .card{max-width:640px;margin:0 auto;background:#1e293b;border-radius:16px;padding:20px}
-  h1{font-size:22px;margin:0 0 4px} .sub{color:#94a3b8;font-size:14px;margin-bottom:16px}
-  label{display:block;margin:14px 0 6px;font-weight:600}
-  .row{display:flex;gap:10px}.row>div{flex:1}
-  input[type=range]{width:100%}
-  .save{background:#16a34a;color:#fff;font-size:19px;padding:16px}
-  .tl{font-size:13px;line-height:1.7;background:#0f172a;border-radius:10px;padding:12px;margin-top:10px;white-space:pre-wrap}
-  input[type=text],input[type=password],input[type=file],select{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#e2e8f0}
-  button{width:100%;margin-top:18px;padding:14px;border:0;border-radius:12px;background:#facc15;color:#111827;font-size:17px;font-weight:700;cursor:pointer}
-  button:disabled{opacity:.5}
-  .bar{height:14px;background:#334155;border-radius:8px;overflow:hidden;margin-top:8px}
-  .fill{height:100%;width:0;background:#38bdf8;transition:width .5s}
-  .note{font-size:13px;color:#94a3b8;margin-top:8px;line-height:1.6}
-  .err{background:#7f1d1d;color:#fecaca;padding:12px;border-radius:10px;margin-top:14px;display:none}
-  .done{display:none;margin-top:16px} .done a{display:block;background:#14532d;color:#bbf7d0;padding:12px;border-radius:10px;margin:8px 0;text-decoration:none;font-weight:600}
-  pre{white-space:pre-wrap;background:#0f172a;padding:12px;border-radius:10px;font-size:14px}
-  .keyrow{display:flex;gap:10px;align-items:stretch}
-  .keyrow input{flex:1;min-width:0}
-  .getkey{display:flex;align-items:center;justify-content:center;white-space:nowrap;
-    background:#38bdf8;color:#082f49;font-weight:700;font-size:16px;
-    padding:12px 16px;border-radius:10px;text-decoration:none;cursor:pointer}
-  .getkey:active{opacity:.8}
-</style>
-</head>
-<body>
-<div class="card">
-  <h1>🎬 Y&amp;S Recap</h1>
-  <div class="sub">Video တင်ပါ — မြန်မာ Narration + အသံ + စာတန်းထိုး အပြီးအစီး ပြန်ရမယ်</div>
+*{box-sizing:border-box}body{font-family:"Noto Sans Myanmar",system-ui,sans-serif;background:#eaf2fb;color:#0f2a4a;margin:0;padding-bottom:110px}
+.top{position:sticky;top:0;background:#fff;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;box-shadow:0 1px 8px #0001;z-index:5}
+.logo{font-size:22px;font-weight:800}.logo span{background:#0f2a4a;color:#fff;border-radius:8px;padding:2px 8px}
+.ownkey{border:2px solid #dbeafe;background:#fff;color:#1668c7;font-weight:700;border-radius:999px;padding:8px 16px}
+.wrap{max-width:640px;margin:0 auto;padding:14px}
+.card{background:#fff;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 2px 10px #0f2a4a14}
+.drop{border:2px dashed #7db8f0;background:#eef6ff;border-radius:16px;padding:34px 12px;text-align:center;cursor:pointer}
+.drop b{font-size:22px}.drop div{color:#5b7a9d;margin-top:6px}.up{font-size:34px;color:#1668c7}
+.divider{display:flex;align-items:center;gap:10px;color:#5b7a9d;margin:16px 0}.divider:before,.divider:after{content:"";flex:1;border-top:1px solid #dbeafe}
+input[type=text],input[type=password],select,textarea{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-radius:12px;font-size:16px;background:#fff;color:#0f2a4a}
+textarea{min-height:150px;font-size:14px}
+.linkrow{display:flex;gap:8px}.linkrow input{flex:1;min-width:0}
+.btn{border:0;border-radius:12px;padding:13px 16px;font-weight:700;font-size:16px;cursor:pointer;background:#e8f1fc;color:#1668c7}
+.btn.primary{background:#1668c7;color:#fff;width:100%}.btn:disabled{opacity:.45}
+.note{font-size:13px;color:#5b7a9d;line-height:1.7;margin-top:8px}
+.preview{display:none;gap:12px}.phone{position:relative;flex:1;background:#000;border-radius:24px;overflow:hidden;min-height:340px}
+.phone video{width:100%;height:100%;object-fit:contain;display:block;max-height:520px}
+.wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ffffff66;font-weight:800;letter-spacing:2px;pointer-events:none}
+.subbox{position:absolute;left:4%;right:4%;border:2px dashed #facc15;color:#facc15;text-align:center;font-weight:700;padding:6px 2px;background:#0006;pointer-events:none}
+.side{display:flex;flex-direction:column;gap:14px;align-items:center}
+.round{width:58px;height:58px;border-radius:50%;border:0;background:#334155;color:#fff;font-size:22px;cursor:pointer}
+.round.on{background:#1668c7}.side label{font-size:13px;margin-top:-8px}
+.playbar{display:none;background:#1e293b;color:#fff;border-radius:14px;padding:10px 14px;align-items:center;gap:12px;margin-top:10px}
+.playbar input{flex:1}.badge{background:#0f172a;border-radius:999px;padding:5px 12px;font-weight:700}
+.tabs{display:flex;background:#e8f1fc;border-radius:14px;padding:4px;margin-bottom:14px}
+.tabs button{flex:1;border:0;background:transparent;padding:11px 2px;border-radius:11px;font-size:16px;font-weight:700;color:#5b7a9d;cursor:pointer}
+.tabs button.on{background:#fff;color:#0f2a4a;box-shadow:0 1px 5px #0002}
+.panel{display:none}.panel.on{display:block}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mode{border:2px solid #dbeafe;border-radius:14px;padding:14px;cursor:pointer}.mode.on{border-color:#1668c7;background:#eef6ff}
+.mode b{display:block}.mode small{color:#5b7a9d}
+.seg{display:flex;background:#e8f1fc;border-radius:12px;padding:4px;margin:8px 0}
+.seg button{flex:1;border:0;background:transparent;padding:10px 2px;border-radius:9px;font-weight:700;color:#5b7a9d;cursor:pointer}
+.seg button.on{background:#fff;color:#0f2a4a;box-shadow:0 1px 5px #0002}
+label.lab{display:block;font-weight:700;margin:16px 0 6px}
+.sl{display:flex;align-items:center;gap:10px}.sl input{flex:1}.sl .val{color:#1668c7;font-weight:800;min-width:52px;text-align:right}
+.sl button{width:44px;height:44px;border-radius:12px;border:1.5px solid #cfe3f7;background:#fff;font-size:20px}
+.rowline{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0}
+.switch{width:56px;height:32px;border-radius:999px;background:#cbd5e1;border:0;position:relative;cursor:pointer;flex:none}
+.switch:after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.2s}
+.switch.on{background:#1668c7}.switch.on:after{left:27px}
+.keyrow{display:flex;gap:8px}.keyrow input{flex:1;min-width:0}
+.getkey{display:flex;align-items:center;background:#1668c7;color:#fff;font-weight:700;padding:0 14px;border-radius:12px;text-decoration:none;white-space:nowrap}
+.bottom{position:fixed;left:0;right:0;bottom:0;background:#fff;box-shadow:0 -2px 12px #0002;padding:12px 16px;display:flex;gap:12px;align-items:center;z-index:5}
+.bottom .sum{flex:1;font-size:14px;line-height:1.5}.bottom .sum b{display:block;font-size:16px}
+#go{background:#1668c7;color:#fff;border:0;border-radius:14px;padding:16px 20px;font-size:17px;font-weight:800;cursor:pointer}
+#go:disabled{opacity:.45}
+.bar{height:14px;background:#dbeafe;border-radius:8px;overflow:hidden}.fill{height:100%;width:0;background:#1668c7;transition:width .5s}
+.err{background:#fee2e2;color:#991b1b;padding:12px;border-radius:12px;display:none;margin-top:12px;line-height:1.6}
+.done a{display:block;background:#dcfce7;color:#166534;padding:14px;border-radius:12px;margin:8px 0;text-decoration:none;font-weight:700;text-align:center}
+pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font-size:13px;max-height:300px;overflow:auto}
+.tl{font-size:13px;line-height:1.7;background:#f1f7fe;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
+</style></head><body>
+<div class="top"><div class="logo"><span>Y&amp;S</span> Recap</div>
+<button class="ownkey" id="ownKeyBtn">Own key</button></div>
+<div class="wrap">
 
-  <label>၁။ Video ရွေးပါ (MP4)</label>
-  <input type="file" id="video" accept="video/mp4,video/quicktime,video/x-matroska">
-
-  <label>၂။ Narration ရေးမယ့် AI ရွေးပါ</label>
-  <select id="provider">
-    <option value="gemini">Gemini (Google AI Studio Key)</option>
-    <option value="openrouter">OpenRouter (OpenRouter Key)</option>
-  </select>
-  <div class="note" id="providerNote"></div>
-
-  <label>၃။ API Key (ကိုယ့် Key)</label>
-  <div class="keyrow">
-    <input type="password" id="key" placeholder="Key ကူးထည့်ပါ" autocomplete="off">
-    <a id="getKey" class="getkey" href="https://aistudio.google.com/apikey"
-       target="_blank" rel="noopener noreferrer">🔑 Key ယူရန်</a>
+<div class="card" id="keyCard" style="display:none">
+  <b>🔑 Own Key</b>
+  <label class="lab">ဘာသာပြန်နည်း</label>
+  <div class="seg" id="transSeg">
+    <button data-v="manual" class="on">📋 Manual Copy/Paste</button>
+    <button data-v="auto">🤖 Auto (Own Key)</button>
   </div>
-  <div class="note">Key ယူပြီး ဒီနေရာမှာ Paste လုပ်ပါ (Key ကို ဘယ်သူ့ကိုမှ မပို့ပါနဲ့)။
-  Key က ဒီ Browser ထဲမှာပဲ သိမ်းတယ် (localStorage)။ Server ပေါ် မသိမ်းဘူး၊
-  Narration ရေးဖို့ တစ်ခါပဲ သုံးတယ်။</div>
-
-  <label>၄။ Model</label>
-  <input type="text" id="model" value="gemini-2.5-flash">
-  <div class="note" id="modelNote"></div>
-
-
-  <label>၅။ Video အချိုးအစား (Aspect Ratio)</label>
-  <div class="row">
-    <div><select id="ratio">
-      <option value="9:16">9:16 (TikTok အရှည် 1080x1920)</option>
-      <option value="16:9">16:9 (အလျား 1920x1080)</option>
-      <option value="1:1">1:1 (စတုရန်း 1080x1080)</option>
-      <option value="original">မူရင်းအတိုင်း</option>
-    </select></div>
-    <div><select id="fit">
-      <option value="blur">Blur နောက်ခံ</option>
-      <option value="crop">Crop ဖြည့်မယ်</option>
-      <option value="black">အမည်းဘောင်</option>
-    </select></div>
-  </div>
-  <div class="note">အချိုးမကိုက်ရင် Blur နောက်ခံက ပုံကို မဖြတ်ဘဲ နောက်ခံဝါးဝါးလေးနဲ့ ဖြည့်ပေးတယ်။</div>
-
-  <label>၆။ အသံ (သီဟအသံ)</label>
-  <select id="voice">
-    <option value="thiha">သီဟ — အမျိုးသားအသံ (အကြံပြုသည်)</option>
-    <option value="nilar">နီလာ — အမျိုးသမီးအသံ</option>
-    <option value="gtts">Google အမျိုးသမီး AI အသံ</option>
-  </select>
-  <div class="row">
-    <div><label>အမြန်နှုန်း: <span id="speedVal">1</span></label>
-      <input type="range" id="voice_speed_60" min="1" max="60" step="1" value="1">
-      <div class="note">1 = ပုံမှန်၊ ကိန်းကြီးလေ မြန်လေ</div></div>
-    <div><label>အသံအနိမ့်အမြင့် (Pitch) <span id="pitchVal">0</span></label>
-      <input type="range" id="pitch" min="-10" max="10" step="1" value="0"></div>
-  </div>
-  <label>ပီသမှု (Clarity)</label>
-  <select id="clarity">
-    <option value="normal">ပုံမှန်</option>
-    <option value="clear" selected>ကြည်လင်</option>
-    <option value="clearest">အကြည်ဆုံး</option>
-  </select>
-  <div class="note">သီဟအသံ ဆက်သွယ်လို့ မရရင် Google အသံကို အစားထိုးသုံးပြီး
-  အောက်မှာ အသိပေးမယ် — တိတ်တိတ်လေး မပြောင်းဘူး။</div>
-
-  <label>၇။ စကားမပြောတဲ့အပိုင်း</label>
-  <select id="gap_speed">
-    <option value="2">2x မြန်ကျော်မယ်</option>
-    <option value="3" selected>3x မြန်ကျော်မယ် (အကြံပြုသည်)</option>
-    <option value="4">4x မြန်ကျော်မယ်</option>
-    <option value="trim">ဖြတ်ထုတ်မယ်</option>
-  </select>
-  <div class="note">စကားပြောတဲ့အပိုင်းကို တိတိကျကျ ပြမယ်၊ မပြောတဲ့အပိုင်းကို
-  မြန်မြန်ကျော်ပေးလို့ ကြည့်ရတာ မပျင်းဘူး။</div>
-
-  <label>၈။ FastRender</label>
-  <select id="render_preset">
-    <option value="fast" selected>Fast — အမြန်ဆုံး</option>
-    <option value="balanced">Balanced — အလယ်အလတ်</option>
-    <option value="quality">Quality — အကြည်ဆုံး (နှေးမယ်)</option>
-  </select>
-  <div class="note">Render က ဒီ Website Run နေတဲ့ Server/ကွန်ပျူတာမှာ လုပ်တာပါ။
-  GPU ရှိတဲ့ ကိုယ့်ကွန်ပျူတာမှာ Run ရင် Hardware FastRender အလိုအလျောက် သုံးမယ်။
-  အခမဲ့ Server (CPU) မှာတော့ နှေးနိုင်တယ်။ ပြီးရင် Video ကို ဖုန်းထဲ သိမ်းရုံပဲ။</div>
-
-  <button id="go">Recap လုပ်မယ် ▶</button>
-
-  <div id="prog" style="display:none">
-    <div style="display:flex;justify-content:space-between;margin-top:16px">
-      <span id="step">စောင့်နေဆဲ</span><b id="pct">0%</b>
-    </div>
-    <div class="bar"><div class="fill" id="fill"></div></div>
-    <div class="note">ဒီစာမျက်နှာကို မပိတ်ပါနဲ့ — ပြီးရင် Video သိမ်းဖို့ ခလုတ် ပေါ်လာမယ်။</div>
-  </div>
-
-  <div class="err" id="err"></div>
-
-  <div class="done" id="done">
-    <h3>✅ ပြီးပါပြီ</h3>
-    <a id="dlVideo" class="save" download style="text-align:center;font-size:18px">💾 Video သိမ်းမယ် (MP4)</a>
-    <div class="note" id="meta"></div>
-    <div class="tl" id="timeline" style="display:none"></div>
-    <div class="tl" id="log" style="display:none"></div>
-    <a id="dlNarration" download>⬇ Narration စာသား</a>
-    <a id="dlCaption" download>⬇ Title + Caption</a>
-    <label>Caption (Copy ကူးရန်)</label>
-    <pre id="caption"></pre>
+  <div class="note">Manual: Transcript ရရင် Prompt ကို Copy ကူးပြီး Gemini/ChatGPT မှာ ဘာသာပြန်ခိုင်း၊ ရလာတဲ့ JSON ကို ပြန်ထည့်ရုံပဲ — Key မလိုဘူး။<br>
+  Auto: ကိုယ့် Key နဲ့ အလိုအလျောက် ဘာသာပြန်မယ်။</div>
+  <div id="autoKeyBox" style="display:none">
+    <label class="lab">AI ရွေးပါ</label>
+    <select id="provider"><option value="gemini">Gemini</option><option value="openrouter">OpenRouter</option></select>
+    <label class="lab">API Key</label>
+    <div class="keyrow"><input type="password" id="key" placeholder="Key ကူးထည့်ပါ" autocomplete="off">
+    <a id="getKey" class="getkey" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">🔑 Key ယူရန်</a></div>
+    <div class="note">Key ယူပြီး ဒီနေရာမှာ Paste လုပ်ပါ (Key ကို ဘယ်သူ့ကိုမှ မပို့ပါနဲ့)။ Key က ဒီ Browser ထဲမှာပဲ သိမ်းတယ်။</div>
+    <label class="lab">Model</label><input type="text" id="model" value="gemini-2.5-flash">
   </div>
 </div>
+
+<div class="card">
+  <div class="drop" id="drop"><div class="up">⬆</div><b>Video ဖိုင် ရွေးပါ</b>
+  <div>ဒီနေရာကို ဆွဲထည့်လည်းရပါတယ် · MP4, MOV, MKV</div></div>
+  <input type="file" id="video" accept="video/mp4,video/quicktime,video/x-matroska" style="display:none">
+  <div class="note" id="fileName"></div>
+  <div class="divider">သို့မဟုတ် Link ထည့်ပါ</div>
+  <div class="linkrow"><input type="text" id="link" placeholder="🔗 TikTok / YouTube link">
+  <button class="btn" id="pasteBtn">Paste</button></div>
+  <button class="btn primary" id="dlLink" style="margin-top:10px;background:#dbeafe;color:#7c9cc4">⬇ Link ကနေ ဒေါင်းမယ်</button>
+  <div class="note">ℹ️ AI Recap = မြန်မာ အသံ/စာတန်း သာ။ English / ไทย လိုရင် Pro AI Recap ကို ရွေးပါ။</div>
+</div>
+
+<div class="card" id="previewCard" style="display:none">
+  <div class="preview" id="preview">
+    <div class="phone"><video id="pv" playsinline></video>
+      <div class="wm" id="wmPrev">Y&amp;SRECAP</div>
+      <div class="subbox" id="subPrev">ဒီနေရာမှာ စာတန်းထိုး ပေါ်မယ်</div></div>
+    <div class="side">
+      <button class="round" id="blurBtn">＋</button><label>Blur</label>
+      <button class="round on" id="editBtn">✎</button><label>ပြင်မယ်</label>
+      <button class="round" id="cropBtn">⛶</button><label>Crop</label>
+      <button class="round on" id="doneBtn">✓</button><label>ပြီးပြီ</label>
+    </div>
+  </div>
+  <div class="playbar" id="playbar"><button class="btn" id="playBtn">▶</button>
+  <input type="range" id="seek" min="0" max="100" value="0"><span id="time">0:00 / 0:00</span>
+  <span class="badge" id="ratioBadge">9:16</span></div>
+</div>
+
+<div class="card">
+  <div class="tabs" id="tabs">
+    <button data-p="pVideo" class="on">ဗီဒီယို</button><button data-p="pVoice">အသံ</button>
+    <button data-p="pSub">စာတန်း</button><button data-p="pExtra">အပို</button>
+  </div>
+
+  <div class="panel on" id="pVideo">
+    <label class="lab">ပုံစံ</label>
+    <div class="modes" id="modes">
+      <div class="mode on" data-v="ai"><b>◉ AI Recap</b><small>မြန်မာ အသံ</small></div>
+      <div class="mode" data-v="pro"><b>○ Pro AI Recap</b><small>ဘာသာစုံ · ပိုကောင်း</small></div>
+      <div class="mode" data-v="subtitle"><b>○ Subtitle</b><small>မြန်မာ အသံ + စာတန်းတို</small></div>
+      <div class="mode" data-v="script"><b>○ AI Script Recap</b><small>AI က ဇာတ်လမ်း script ရေး</small></div>
+    </div>
+    <label class="lab">အချိုး</label>
+    <div class="seg" id="ratioSeg">
+      <button data-v="original">မူရင်း</button><button data-v="9:16" class="on">9:16</button>
+      <button data-v="1:1">1:1</button><button data-v="4:5">4:5</button><button data-v="16:9">16:9</button>
+    </div>
+    <label class="lab">နောက်ခံ (Fit)</label>
+    <select id="fit"><option value="blur">Blur နောက်ခံ</option><option value="crop">Crop ဖြည့်မယ်</option><option value="black">အမည်းဘောင်</option></select>
+    <label class="lab">Output ဘာသာ</label>
+    <select id="outLang"><option>မြန်မာ</option></select>
+    <label class="lab">စကားမပြောတဲ့အပိုင်း</label>
+    <select id="gap_speed"><option value="2">2x မြန်ကျော်မယ်</option><option value="3" selected>3x မြန်ကျော်မယ်</option><option value="4">4x မြန်ကျော်မယ်</option><option value="trim">ဖြတ်ထုတ်မယ်</option></select>
+    <label class="lab">FastRender</label>
+    <select id="render_preset"><option value="fast" selected>Fast — အမြန်ဆုံး</option><option value="balanced">Balanced</option><option value="quality">Quality — အကြည်ဆုံး</option></select>
+    <div class="note">Render က Server မှာ လုပ်တာပါ — GPU ရှိတဲ့ ကွန်ပျူတာမှာ Run ရင် Hardware encoder အလိုအလျောက် သုံးမယ်၊ အခမဲ့ Server မှာတော့ နှေးနိုင်တယ်။ မူရင်းအသံ 0%၊ Narration အသံပဲ ပါမယ်။</div>
+  </div>
+
+  <div class="panel" id="pVoice">
+    <label class="lab">အသံ <span class="note">မြန်မာ အသံ</span></label>
+    <select id="voice"><option value="thiha">T · Thiha — ကျား · မြန်မာ</option>
+    <option value="nilar">N · Nilar — မ · မြန်မာ</option>
+    <option value="gtts">G · Google အမျိုးသမီး AI</option></select>
+    <label class="lab">အမြန်နှုန်း <span class="val" id="speedVal" style="float:right;color:#1668c7">1 (ပုံမှန်)</span></label>
+    <div class="sl"><button data-t="voice_speed_60" data-d="-1">−</button>
+    <input type="range" id="voice_speed_60" min="1" max="60" step="1" value="1">
+    <button data-t="voice_speed_60" data-d="1">＋</button></div>
+    <div class="note">1 = ပုံမှန်၊ ကိန်းကြီးလေ မြန်လေ (1–60)</div>
+    <label class="lab">အသံနိမ့်မြင့် <span id="pitchVal" style="float:right;color:#1668c7">+4Hz</span></label>
+    <div class="sl"><button data-t="pitch" data-d="-1">−</button>
+    <input type="range" id="pitch" min="-10" max="10" step="1" value="4">
+    <button data-t="pitch" data-d="1">＋</button></div>
+    <label class="lab">ပီသမှု (Clarity)</label>
+    <select id="clarity"><option value="normal">ပုံမှန်</option><option value="clear" selected>ကြည်လင်</option><option value="clearest">အကြည်ဆုံး</option></select>
+    <div class="note">သီဟအသံ ဆက်သွယ်လို့ မရရင် Google အသံ အစားထိုးသုံးပြီး အသိပေးမယ် — တိတ်တိတ်လေး မပြောင်းဘူး။</div>
+  </div>
+
+  <div class="panel" id="pSub">
+    <div class="rowline"><div><b id="blurCountLab">Blur အကွက် 0 ခု</b><div class="note">Video ပေါ်မှာ ဆွဲပြီး နေရာရွှေ့ပါ</div></div>
+    <button class="btn" id="addBlur">＋ ထည့်</button></div>
+    <div class="rowline"><b>အကွက်အပြည့် (မူရင်းစာတန်း ဖုံး)</b><button class="switch on" id="blurFull"></button></div>
+    <label class="lab">အကွက် အမြင့် <span id="bhVal" style="float:right;color:#1668c7">10%</span></label>
+    <div class="sl"><button data-t="blur_height_pct" data-d="-1">−</button>
+    <input type="range" id="blur_height_pct" min="3" max="40" step="1" value="10">
+    <button data-t="blur_height_pct" data-d="1">＋</button></div>
+    <label class="lab">အောက်ခြေမှ အကွာ <span id="bbVal" style="float:right;color:#1668c7">31%</span></label>
+    <div class="sl"><button data-t="blur_bottom_pct" data-d="-1">−</button>
+    <input type="range" id="blur_bottom_pct" min="0" max="80" step="1" value="31">
+    <button data-t="blur_bottom_pct" data-d="1">＋</button></div>
+  </div>
+
+  <div class="panel" id="pExtra">
+    <div class="rowline"><b>Watermark စာ</b><button class="switch on" id="wmOn"></button></div>
+    <input type="text" id="watermark_text" value="Y&SRECAP">
+    <div class="note">English သာ (A–Z၊ ဂဏန်း၊ သင်္ကေတ)</div>
+    <label class="lab">စာလုံးအရွယ် <span id="wmSizeVal" style="float:right;color:#1668c7">30px</span></label>
+    <div class="sl"><button data-t="watermark_size" data-d="-1">−</button>
+    <input type="range" id="watermark_size" min="12" max="80" step="1" value="30">
+    <button data-t="watermark_size" data-d="1">＋</button></div>
+    <label class="lab">အလင်းပိတ် (Opacity) <span id="wmOpVal" style="float:right;color:#1668c7">25%</span></label>
+    <div class="sl"><button data-t="watermark_opacity" data-d="-1">−</button>
+    <input type="range" id="watermark_opacity" min="0" max="100" step="1" value="25">
+    <button data-t="watermark_opacity" data-d="1">＋</button></div>
+  </div>
+</div>
+
+<div class="card" id="prog" style="display:none">
+  <div style="display:flex;justify-content:space-between"><span id="step">စောင့်နေဆဲ</span><b id="pct">0%</b></div>
+  <div class="bar" style="margin-top:8px"><div class="fill" id="fill"></div></div>
+  <div class="note">ဒီစာမျက်နှာကို မပိတ်ပါနဲ့။</div>
+  <div class="err" id="err"></div>
+</div>
+
+<div class="card" id="manualCard" style="display:none">
+  <b>📋 Transcript ရပြီ — ဘာသာပြန်ပါ</b>
+  <div class="note">၁။ အောက်က <b>Copy ကူးမယ်</b> နှိပ်ပါ။<br>
+  ၂။ Gemini / ChatGPT မှာ Paste လုပ်ပြီး ပို့ပါ။<br>
+  ၃။ ရလာတဲ့ JSON ကို အောက်အကွက်မှာ ပြန်ထည့်ပြီး <b>ဘာသာပြန် ထည့်ပြီး ဆက်လုပ်မယ်</b> နှိပ်ပါ။
+  ကျန်တာ (အသံ၊ Sync၊ Render) အကုန် အလိုအလျောက် လုပ်ပေးမယ်။</div>
+  <pre id="promptText"></pre>
+  <button class="btn primary" id="copyPrompt">📋 Copy ကူးမယ်</button>
+  <label class="lab">ဘာသာပြန် JSON ပြန်ထည့်ပါ</label>
+  <textarea id="jsonInput" placeholder='{"translations": ["..."], "title": "...", "caption": "... 😱", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}'></textarea>
+  <button class="btn primary" id="submitTrans" style="margin-top:10px;background:#16a34a">ဘာသာပြန် ထည့်ပြီး ဆက်လုပ်မယ် ▶</button>
+  <div class="err" id="manualErr"></div>
+</div>
+
+<div class="card done" id="done" style="display:none">
+  <b>✅ ပြီးပါပြီ</b>
+  <a id="dlVideo" download style="background:#16a34a;color:#fff;font-size:18px">💾 Video သိမ်းမယ် (MP4)</a>
+  <div class="note" id="meta"></div>
+  <a id="dlNarration" download>⬇ Narration စာသား</a>
+  <a id="dlCaption" download>⬇ Title + Caption</a>
+  <label class="lab">Caption (Copy ကူးရန်)</label><pre id="caption"></pre>
+  <div class="tl" id="log" style="display:none"></div>
+</div>
+</div>
+
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span></div>
+<button id="go">▶ စတင်ထုတ်မယ်</button></div>
+
 <script>
-const $ = id => document.getElementById(id);
-const PROVIDERS = {
-  gemini: {keyName: 'gemini_key', modelName: 'gemini_model',
-           model: 'gemini-2.5-flash', placeholder: 'AIza...',
-           keyUrl: 'https://aistudio.google.com/apikey',
-           keyLabel: '🔑 Gemini Key ယူရန်',
-           note: 'အခမဲ့ Key ကို aistudio.google.com မှာ ရယူနိုင်တယ်။',
-           modelNote: 'Gemini အခမဲ့ Model — တစ်မိနစ်/တစ်နေ့စာ limit ရှိတယ်၊ ကုန်ရင် ခဏစောင့်ရတယ်။'},
-  openrouter: {keyName: 'openrouter_key', modelName: 'openrouter_model',
-           model: 'openrouter/free', placeholder: 'sk-or-...',
-           keyUrl: 'https://openrouter.ai/settings/keys',
-           keyLabel: '🔑 OpenRouter Key ယူရန်',
-           note: 'အခမဲ့ Key ကို openrouter.ai မှာ ရယူနိုင်တယ်။',
-           modelNote: 'အခမဲ့ Model — တစ်နေ့ အကြိမ် ၅၀ အထိ ရတယ်။'}
-};
-function saveProviderFields() {
-  const c = PROVIDERS[$('provider').value];
-  localStorage.setItem(c.keyName, $('key').value.trim());
-  localStorage.setItem(c.modelName, $('model').value.trim());
-}
-function loadProviderFields() {
-  const c = PROVIDERS[$('provider').value];
-  $('key').value = localStorage.getItem(c.keyName) || '';
-  $('key').placeholder = c.placeholder;
-  $('model').value = localStorage.getItem(c.modelName) || c.model;
-  $('providerNote').textContent = c.note;
-  $('modelNote').textContent = c.modelNote;
-  $('getKey').href = c.keyUrl;
-  $('getKey').textContent = c.keyLabel;
-}
-$('provider').value = localStorage.getItem('recap_provider') || 'gemini';
-if (!PROVIDERS[$('provider').value]) $('provider').value = 'gemini';
-loadProviderFields();
-let lastProvider = $('provider').value;
-$('provider').onchange = () => {
-  // save the previous provider's fields before switching
-  const prev = PROVIDERS[lastProvider];
-  localStorage.setItem(prev.keyName, $('key').value.trim());
-  localStorage.setItem(prev.modelName, $('model').value.trim());
-  lastProvider = $('provider').value;
-  localStorage.setItem('recap_provider', lastProvider);
-  loadProviderFields();
-};
-
-
-const OPT_IDS = ['ratio','fit','voice','voice_speed_60','clarity','pitch','gap_speed','render_preset'];
-if (localStorage.getItem('recap_voice_speed_60') === null &&
-    localStorage.getItem('recap_speed') !== null) {
-  const old = Number(localStorage.getItem('recap_speed'));
-  if (old > 0) localStorage.setItem('recap_voice_speed_60',
-    String(Math.min(60, Math.max(1, Math.round(1 + (old - 1) * 59 / 0.6)))));
-}
-OPT_IDS.forEach(id => {
-  const saved = localStorage.getItem('recap_' + id);
-  if (saved !== null) $(id).value = saved;
-  $(id).onchange = () => localStorage.setItem('recap_' + id, $(id).value);
-});
-function syncSliders() {
-  const v = Number($('voice_speed_60').value);
-  $('speedVal').textContent = v === 1 ? '1 (ပုံမှန်)' : String(v);
-  $('pitchVal').textContent = $('pitch').value;
-}
-$('voice_speed_60').oninput = () => { syncSliders(); localStorage.setItem('recap_voice_speed_60', $('voice_speed_60').value); };
-$('pitch').oninput = syncSliders; syncSliders();
-
-$('go').onclick = async () => {
-  const file = $('video').files[0];
-  if (!file) { alert('Video အရင် ရွေးပါ'); return; }
-  saveProviderFields();
-  localStorage.setItem('recap_provider', $('provider').value);
-  const fd = new FormData();
-  fd.append('video', file);
-  fd.append('api_key', $('key').value.trim());
-  fd.append('provider', $('provider').value);
-  fd.append('model', $('model').value.trim() || PROVIDERS[$('provider').value].model);
-  OPT_IDS.forEach(id => fd.append(id, $(id).value));
-  $('go').disabled = true; $('err').style.display = 'none';
-  $('done').style.display = 'none'; $('prog').style.display = 'block';
-  try {
-    const r = await fetch('/api/jobs', {method: 'POST', body: fd});
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.detail || 'Upload မအောင်မြင်ပါ');
-    poll(data.job_id);
-  } catch (e) { showErr(e.message); }
-};
-
-async function poll(jobId) {
-  const r = await fetch('/api/jobs/' + jobId);
-  const job = await r.json();
-  $('step').textContent = job.step_label || '';
-  $('pct').textContent = (job.percent || 0) + '%';
-  $('fill').style.width = (job.percent || 0) + '%';
-  if (job.status === 'done') {
-    $('dlVideo').href = `/api/jobs/${jobId}/download/recap.mp4`;
-    $('dlNarration').href = `/api/jobs/${jobId}/download/narration.txt`;
-    $('dlCaption').href = `/api/jobs/${jobId}/download/caption.txt`;
-    $('caption').textContent = (job.title || '') + '\n\n' + (job.caption || '');
-    $('meta').textContent = 'အသံ: ' + (job.voice_used || '-') +
-      ' · အရွယ်: ' + (job.output_size || '-') +
-      ' · Render: ' + (job.encoder || '-') +
-      ' · ကြာချိန်: ' + (job.duration || '-') + 's';
-    if (job.timeline && job.timeline.length) {
-      $('timeline').style.display = 'block';
-      $('timeline').textContent = 'Timeline:\n' + job.timeline.map(p =>
-        '[' + p.start.toFixed(1) + '-' + p.end.toFixed(1) + 's] ' +
-        (p.kind === 'speak' ? '🎙 ပြော' : '⏩ မြန်ကျော် ' + (p.speed || '') + 'x') +
-        ' → ' + p.out_dur.toFixed(1) + 's ' + (p.text || '').slice(0, 60)).join('\n');
-    }
-    if (job.log && job.log.length) {
-      $('log').style.display = 'block';
-      $('log').textContent = job.log.join('\n');
-    }
-    $('done').style.display = 'block';
-    $('go').disabled = false;
-  } else if (job.status === 'error') {
-    showErr(job.error || 'အမှား ဖြစ်သွားပါတယ်');
-  } else {
-    setTimeout(() => poll(jobId), 2000);
-  }
-}
-function showErr(msg) {
-  $('err').textContent = '⚠️ ' + msg;
-  $('err').style.display = 'block';
-  $('go').disabled = false;
-}
-</script>
-</body>
-</html>
+const $=id=>document.getElementById(id);
+let downloadId='', blurCount=0, currentJob='';
+const state={mode:'ai',ratio:'9:16',translation_mode:'manual'};
+const PROVIDERS={gemini:{keyName:'gemini_key',modelName:'gemini_model',model:'gemini-2.5-flash',ph:'AIza...',keyUrl:'https://aistudio.google.com/apikey',keyLabel:'🔑 Gemini Key ယူရန်'},
+openrouter:{keyName:'openrouter_key',modelName:'openrouter_model',model:'openrouter/free',ph:'sk-or-...',keyUrl:'https://openrouter.ai/settings/keys',keyLabel:'🔑 OpenRouter Key ယူရန်'}};
+function loadProvider(){const c=PROVIDERS[$('provider').value];$('key').value=localStorage.getItem(c.keyName)||'';$('key').placeholder=c.ph;
+$('model').value=localStorage.getItem(c.modelName)||c.model;$('getKey').href=c.keyUrl;$('getKey').textContent=c.keyLabel;}
+let lastProvider=localStorage.getItem('recap_provider')||'gemini';
+if(!PROVIDERS[lastProvider])lastProvider='gemini';$('provider').value=lastProvider;loadProvider();
+$('provider').onchange=()=>{const p=PROVIDERS[lastProvider];localStorage.setItem(p.keyName,$('key').value.trim());
+localStorage.setItem(p.modelName,$('model').value.trim());lastProvider=$('provider').value;
+localStorage.setItem('recap_provider',lastProvider);loadProvider();};
+$('ownKeyBtn').onclick=()=>{const c=$('keyCard');c.style.display=c.style.display==='none'?'block':'none';
+if(c.style.display==='block')c.scrollIntoView({behavior:'smooth'});};
+function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
+$(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
+segWire('transSeg',v=>{state.translation_mode=v;$('autoKeyBox').style.display=v==='auto'?'block':'none';summary();});
+segWire('ratioSeg',v=>{state.ratio=v;$('ratioBadge').textContent=v==='original'?'မူရင်း':v;summary();});
+$('modes').querySelectorAll('.mode').forEach(m=>m.onclick=()=>{
+$('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.classList.add('on');state.mode=m.dataset.v;});
+$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+$('tabs').querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));$(b.dataset.p).classList.add('on');});
+// upload / preview
+$('drop').onclick=()=>$('video').click();
+$('drop').ondragover=e=>e.preventDefault();
+$('drop').ondrop=e=>{e.preventDefault();if(e.dataTransfer.files[0]){$('video').files=e.dataTransfer.files;onFile();}};
+$('video').onchange=onFile;
+function onFile(){const f=$('video').files[0];if(!f)return;downloadId='';
+$('fileName').textContent='🎬 '+f.name;$('sumTop').textContent=f.name;
+$('previewCard').style.display='block';$('preview').style.display='flex';$('playbar').style.display='flex';
+$('pv').src=URL.createObjectURL(f);summary();}
+$('pasteBtn').onclick=async()=>{try{$('link').value=await navigator.clipboard.readText();}catch(e){alert('Paste လုပ်ဖို့ Link အကွက်ကို ဖိထားပြီး Paste ရွေးပါ');}};
+$('dlLink').onclick=async()=>{const url=$('link').value.trim();if(!url){alert('Link အရင် ထည့်ပါ');return;}
+$('dlLink').disabled=true;$('dlLink').textContent='⏳ ဒေါင်းနေဆဲ...';
+try{const r=await fetch('/api/link-download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+const d=await r.json();if(!r.ok)throw new Error(d.detail||'ဒေါင်းလို့ မရပါ');
+downloadId=d.download_id;$('video').value='';$('fileName').textContent='🎬 Link Video ('+d.duration+'s) ရပြီ';
+$('sumTop').textContent='Link Video';$('previewCard').style.display='block';summary();
+}catch(e){alert(e.message);}finally{$('dlLink').disabled=false;$('dlLink').textContent='⬇ Link ကနေ ဒေါင်းမယ်';}};
+// side buttons
+$('blurBtn').onclick=()=>{addBlurBox();};
+$('cropBtn').onclick=()=>{$('fit').value=$('fit').value==='crop'?'blur':'crop';
+$('cropBtn').classList.toggle('on',$('fit').value==='crop');summary();};
+$('editBtn').onclick=()=>{$('previewCard').scrollIntoView({behavior:'smooth'});};
+$('doneBtn').onclick=()=>{$('doneBtn').classList.add('on');};
+$('fit').onchange=summary;
+function addBlurBox(){blurCount=Math.min(5,blurCount+1);$('blurCountLab').textContent='Blur အကွက် '+blurCount+' ခု';summary();}
+$('addBlur').onclick=addBlurBox;
+$('blurFull').onclick=()=>{$('blurFull').classList.toggle('on');syncSubPrev();summary();};
+$('wmOn').onclick=()=>{$('wmOn').classList.toggle('on');syncWm();summary();};
+// sliders
+document.querySelectorAll('.sl button').forEach(b=>b.onclick=()=>{const el=$(b.dataset.t);
+el.value=Number(el.value)+Number(b.dataset.d);el.dispatchEvent(new Event('input'));});
+function syncSliders(){const v=Number($('voice_speed_60').value);
+$('speedVal').textContent=v===1?'1 (ပုံမှန်)':String(v);
+$('pitchVal').textContent=($('pitch').value>0?'+':'')+$('pitch').value+'Hz';
+$('bhVal').textContent=$('blur_height_pct').value+'%';$('bbVal').textContent=$('blur_bottom_pct').value+'%';
+$('wmSizeVal').textContent=$('watermark_size').value+'px';$('wmOpVal').textContent=$('watermark_opacity').value+'%';
+syncSubPrev();syncWm();}
+['voice_speed_60','pitch','blur_height_pct','blur_bottom_pct','watermark_size','watermark_opacity']
+.forEach(id=>$(id).oninput=syncSliders);
+function syncSubPrev(){const show=$('blurFull').classList.contains('on')||blurCount>0;
+$('subPrev').style.display=show?'block':'none';
+$('subPrev').style.bottom=$('blur_bottom_pct').value+'%';
+$('subPrev').style.minHeight=$('blur_height_pct').value+'%';}
+function syncWm(){$('wmPrev').style.display=$('wmOn').classList.contains('on')?'flex':'none';
+$('wmPrev').textContent=$('watermark_text').value||'Y&SRECAP';
+$('wmPrev').style.fontSize=$('watermark_size').value+'px';
+$('wmPrev').style.opacity=$('watermark_opacity').value/100;}
+$('watermark_text').oninput=syncWm;
+// play bar
+const pv=$('pv');function fmt(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+$('playBtn').onclick=()=>{if(pv.paused){pv.play();$('playBtn').textContent='⏸';}else{pv.pause();$('playBtn').textContent='▶';}};
+pv.ontimeupdate=()=>{if(pv.duration)$('seek').value=pv.currentTime/pv.duration*100;
+$('time').textContent=fmt(pv.currentTime)+' / '+fmt(pv.duration);};
+$('seek').oninput=()=>{if(pv.duration)pv.currentTime=$('seek').value/100*pv.duration;};
+function summary(){const fit=$('fit').value==='blur'?'Blur':$('fit').value==='crop'?'Crop':'အမည်း';
+$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · စာတန်းဖွင့် · မြန်မာ · '+
+(state.translation_mode==='manual'?'Manual':'Auto');}
+syncSliders();summary();
+// start
+$('go').onclick=async()=>{
+const file=$('video').files[0];
+if(!file&&!downloadId){alert('Video အရင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ');return;}
+if(state.translation_mode==='auto'){const c=PROVIDERS[$('provider').value];
+localStorage.setItem(c.keyName,$('key').value.trim());localStorage.setItem(c.modelName,$('model').value.trim());}
+const fd=new FormData();
+if(file)fd.append('video',file);if(downloadId)fd.append('download_id',downloadId);
+fd.append('translation_mode',state.translation_mode);fd.append('mode',state.mode);
+fd.append('ratio',state.ratio);fd.append('fit',$('fit').value);
+fd.append('provider',$('provider').value);fd.append('api_key',$('key').value.trim());
+fd.append('model',$('model').value.trim());
+['voice','voice_speed_60','pitch','clarity','gap_speed','render_preset',
+'blur_height_pct','blur_bottom_pct','watermark_text','watermark_size','watermark_opacity']
+.forEach(id=>fd.append(id,$(id).value));
+fd.append('blur_count',blurCount);
+fd.append('blur_full',$('blurFull').classList.contains('on')?'1':'0');
+fd.append('watermark_on',$('wmOn').classList.contains('on')?'1':'0');
+$('go').disabled=true;$('err').style.display='none';$('done').style.display='none';
+$('manualCard').style.display='none';$('prog').style.display='block';
+$('prog').scrollIntoView({behavior:'smooth'});
+try{const r=await fetch('/api/jobs',{method:'POST',body:fd});const d=await r.json();
+if(!r.ok)throw new Error(d.detail||'Upload မအောင်မြင်ပါ');currentJob=d.job_id;poll();
+}catch(e){showErr(e.message);}};
+async function poll(){const r=await fetch('/api/jobs/'+currentJob);const job=await r.json();
+$('step').textContent=job.step_label||'';$('pct').textContent=(job.percent||0)+'%';
+$('fill').style.width=(job.percent||0)+'%';
+if(job.status==='awaiting_translation'){
+$('promptText').textContent=job.prompt_text||'';
+$('manualCard').style.display='block';$('manualCard').scrollIntoView({behavior:'smooth'});return;}
+if(job.status==='done'){
+$('dlVideo').href='/api/jobs/'+currentJob+'/download/recap.mp4';
+$('dlNarration').href='/api/jobs/'+currentJob+'/download/narration.txt';
+$('dlCaption').href='/api/jobs/'+currentJob+'/download/caption.txt';
+$('caption').textContent=(job.title||'')+'\n\n'+(job.caption||'');
+$('meta').textContent='အသံ: '+(job.voice_used||'-')+' · အရွယ်: '+(job.output_size||'-')+
+' · Render: '+(job.encoder||'-')+' · ကြာချိန်: '+(job.duration||'-')+'s';
+if(job.log&&job.log.length){$('log').style.display='block';$('log').textContent=job.log.join('\n');}
+$('done').style.display='block';$('done').scrollIntoView({behavior:'smooth'});$('go').disabled=false;
+}else if(job.status==='error'){showErr(job.error||'အမှား ဖြစ်သွားပါတယ်');}
+else setTimeout(poll,2000);}
+$('copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText($('promptText').textContent);
+$('copyPrompt').textContent='✅ Copy ကူးပြီးပြီ';setTimeout(()=>$('copyPrompt').textContent='📋 Copy ကူးမယ်',2500);}
+catch(e){const r=document.createRange();r.selectNodeContents($('promptText'));
+getSelection().removeAllRanges();getSelection().addRange(r);alert('စာသားကို ရွေးထားပေးပြီ — Copy နှိပ်ပါ');}};
+$('submitTrans').onclick=async()=>{const t=$('jsonInput').value.trim();
+if(!t){alert('ဘာသာပြန် JSON အရင် ထည့်ပါ');return;}
+$('submitTrans').disabled=true;$('manualErr').style.display='none';
+try{const r=await fetch('/api/jobs/'+currentJob+'/translation',{method:'POST',
+headers:{'Content-Type':'application/json'},body:JSON.stringify({json_text:t})});
+const d=await r.json();if(!r.ok)throw new Error(d.detail||'ထည့်လို့ မရပါ');
+$('manualCard').style.display='none';poll();
+}catch(e){$('manualErr').textContent='⚠️ '+e.message;$('manualErr').style.display='block';}
+finally{$('submitTrans').disabled=false;}};
+function showErr(m){$('err').textContent='⚠️ '+m;$('err').style.display='block';$('go').disabled=false;}
+</script></body></html>
