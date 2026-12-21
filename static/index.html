@@ -3,6 +3,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Y&amp;S Recap</title>
 <style>
+@font-face{font-family:"A13_WenYoe";src:url("/fonts/A13-WenYoe.ttf") format("truetype")}
+@font-face{font-family:"Myanmar Black";src:url("/fonts/MyanmarBlack.ttf") format("truetype")}
 *{box-sizing:border-box}body{font-family:"Noto Sans Myanmar",system-ui,sans-serif;background:#eaf2fb;color:#0f2a4a;margin:0;padding-bottom:110px}
 .top{position:sticky;top:0;background:#fff;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;box-shadow:0 1px 8px #0001;z-index:5}
 .logo{font-size:22px;font-weight:800}.logo span{background:#0f2a4a;color:#fff;border-radius:8px;padding:2px 8px}
@@ -52,6 +54,13 @@ label.lab{display:block;font-weight:700;margin:16px 0 6px}
 .done a{display:block;background:#dcfce7;color:#166534;padding:14px;border-radius:12px;margin:8px 0;text-decoration:none;font-weight:700;text-align:center}
 pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font-size:13px;max-height:300px;overflow:auto}
 .steps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.step{background:#eef6ff;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.6}.step b{color:#1668c7}
+.swatches{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.swatches button{width:40px;height:40px;border-radius:50%;border:3px solid #cbd5e1;cursor:pointer;padding:0}
+.swatches button.on{border-color:#1668c7;box-shadow:0 0 0 2px #bfdbfe}
+.swatches input[type=color]{width:48px;height:40px;border:1.5px solid #cfe3f7;border-radius:10px;padding:2px;background:#fff}
+.trimgrid{display:grid;grid-template-columns:1fr 92px;gap:8px;align-items:center;margin:6px 0}
+.trimgrid input[type=number]{width:92px;padding:10px;border:1.5px solid #cfe3f7;border-radius:10px;font-size:16px}
+.blurprev{position:absolute;left:0;right:0;background:#00000055;backdrop-filter:blur(3px);pointer-events:none;display:none}
 .tl{font-size:13px;line-height:1.7;background:#f1f7fe;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 </style></head><body>
 <div class="top"><div class="logo"><span>Y&amp;S</span> Recap</div></div>
@@ -80,10 +89,11 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 </div>
 
 <div class="card" id="previewCard" style="display:none">
+  <div style="font-size:20px;font-weight:800;margin-bottom:12px;word-break:break-all" id="editorName">Video</div>
   <div class="preview" id="preview">
     <div class="phone"><video id="pv" playsinline></video>
       <div class="wm" id="wmPrev">Y&amp;SRECAP</div>
-      <div class="subbox" id="subPrev">ဒီနေရာမှာ စာတန်းထိုး ပေါ်မယ်</div></div>
+      <div class="blurprev" id="blurPrev"></div><div class="subbox" id="subPrev">ဒီနေရာမှာ စာတန်းထိုး ပေါ်မယ်</div></div>
     <div class="side">
       <button class="round" id="blurBtn">＋</button><label>Blur</label>
       <button class="round on" id="editBtn">✎</button><label>ပြင်မယ်</label>
@@ -94,6 +104,21 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
   <div class="playbar" id="playbar"><button class="btn" id="playBtn">▶</button>
   <input type="range" id="seek" min="0" max="100" value="0"><span id="time">0:00 / 0:00</span>
   <span class="badge" id="ratioBadge">9:16</span></div>
+  <div style="margin-top:14px">
+    <b>✂️ ဖြတ်မယ် (Trim)</b>
+    <div class="note">မူရင်း Video ကို စချိန်–ဆုံးချိန် ရွေးဖြတ်ပြီး အဲ့အပိုင်းပဲ ဆက်လုပ်မယ်။</div>
+    <label class="lab">စချိန် <span id="trimStartLab" style="float:right;color:#1668c7">0:00</span></label>
+    <div class="trimgrid"><input type="range" id="trim_start_range" min="0" max="0" step="0.1" value="0">
+    <input type="number" id="trim_start" min="0" step="0.1" value="0"></div>
+    <label class="lab">ဆုံးချိန် <span id="trimEndLab" style="float:right;color:#1668c7">0:00</span></label>
+    <div class="trimgrid"><input type="range" id="trim_end_range" min="0" max="0" step="0.1" value="0">
+    <input type="number" id="trim_end" min="0" step="0.1" value="0"></div>
+    <div class="note" id="trimDurLab">ဖြတ်မည့်အပိုင်း: အပြည့်</div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn" id="trimPlay" style="flex:1">▶ ဖြတ်မည့်အပိုင်း အစမ်းကြည့်မယ်</button>
+      <button class="btn" id="trimReset">↺ ပြန်ထားမယ်</button>
+    </div>
+  </div>
 </div>
 
 <div class="card">
@@ -149,6 +174,57 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
   </div>
 
   <div class="panel" id="pSub">
+    <b>မြန်မာစာတန်းထိုး ပုံစံ</b>
+    <label class="lab">ဖောင့်</label>
+    <select id="sub_font">
+      <option value="a13" selected>A13 WenYoe ⭐</option>
+      <option value="myanmar-black">Myanmar Black</option>
+      <option value="sans-regular">မြန်မာဖောင့် ပုံမှန်</option>
+      <option value="sans-bold">မြန်မာဖောင့် အထူ</option>
+      <option value="serif-regular">မြန်မာဖောင့် Serif ပုံမှန်</option>
+      <option value="serif-bold">မြန်မာဖောင့် Serif အထူ</option>
+    </select>
+    <div style="margin-top:12px">
+      <button class="btn" id="customFontBtn" style="width:100%">⬆ ကိုယ့်ဖောင့် ထည့်မယ် (.ttf / .otf)</button>
+      <input type="file" id="subtitle_font" accept=".ttf,.otf,font/ttf,font/otf" style="display:none">
+      <div class="note" id="customFontName">ကိုယ်ကြိုက်တဲ့ မြန်မာဖောင့် ထည့်ရင် စာတန်းမှာ အဲ့ဖောင့် သုံးမယ် (10MB အထိ)။</div>
+      <button class="btn" id="customFontRemove" style="display:none;margin-top:6px">↺ ကိုယ့်ဖောင့် ဖယ်ပြီး ပုံမှန်ဖောင့် ပြန်သုံးမယ်</button>
+    </div>
+    <label class="lab">စာလုံးအရွယ်အစား <span id="subSizeVal" style="float:right;color:#1668c7">40px</span></label>
+    <div class="sl"><button data-t="sub_size" data-d="-1">−</button>
+    <input type="range" id="sub_size" min="24" max="72" step="1" value="40">
+    <button data-t="sub_size" data-d="1">＋</button></div>
+    <label class="lab">စာလုံးအရောင်</label>
+    <div class="swatches" id="subColorSw">
+      <button data-c="#ffffff" style="background:#ffffff" title="အဖြူ"></button>
+      <button data-c="#ffff00" style="background:#ffff00" title="အဝါ"></button>
+      <button data-c="#22c55e" style="background:#22c55e" title="အစိမ်း"></button>
+      <button data-c="#ec4899" style="background:#ec4899" title="ပန်းရောင်"></button>
+      <button data-c="#38bdf8" style="background:#38bdf8" title="အပြာ"></button>
+      <input type="color" id="sub_color" value="#ffffff">
+    </div>
+    <label class="lab">Outline အထူ <span id="subOutlineVal" style="float:right;color:#1668c7">3</span></label>
+    <div class="sl"><button data-t="sub_outline" data-d="-0.5">−</button>
+    <input type="range" id="sub_outline" min="0" max="6" step="0.5" value="3">
+    <button data-t="sub_outline" data-d="0.5">＋</button></div>
+    <label class="lab">Outline အရောင်</label>
+    <div class="swatches" id="subOutlineSw">
+      <button data-c="#000000" style="background:#000000" title="အမည်း"></button>
+      <button data-c="#ffffff" style="background:#ffffff" title="အဖြူ"></button>
+      <button data-c="#7c2d12" style="background:#7c2d12" title="အညို"></button>
+      <button data-c="#1e3a8a" style="background:#1e3a8a" title="အပြာရင့်"></button>
+      <input type="color" id="sub_outline_color" value="#000000">
+    </div>
+    <label class="lab">နေရာ (အောက်ခြေမှ အကွာ) <span id="subBottomVal" style="float:right;color:#1668c7">31%</span></label>
+    <div class="sl"><button data-t="sub_bottom_pct" data-d="-1">−</button>
+    <input type="range" id="sub_bottom_pct" min="5" max="60" step="1" value="31">
+    <button data-t="sub_bottom_pct" data-d="1">＋</button></div>
+    <label class="lab">ညှိပုံ</label>
+    <div class="seg" id="subAlignSeg">
+      <button data-v="left">ဘယ်</button><button data-v="center" class="on">အလယ်</button><button data-v="right">ညာ</button>
+    </div>
+    <div class="note">အပေါ် Preview မှာ စာတန်းပုံစံ အတိုင်း မြင်ရမယ်။</div>
+    <hr style="border:0;border-top:1px solid #dbeafe;margin:16px 0">
     <div class="rowline"><div><b id="blurCountLab">Blur အကွက် 0 ခု</b><div class="note">Video ပေါ်မှာ ဆွဲပြီး နေရာရွှေ့ပါ</div></div>
     <button class="btn" id="addBlur">＋ ထည့်</button></div>
     <div class="rowline"><b>အကွက်အပြည့် (မူရင်းစာတန်း ဖုံး)</b><button class="switch on" id="blurFull"></button></div>
@@ -214,9 +290,10 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 <script>
 const $=id=>document.getElementById(id);
 let downloadId='', blurCount=0, currentJob='';
-const state={mode:'ai',ratio:'9:16'}; // translation: manual Copy/Paste via Gemini only
+const state={mode:'ai',ratio:'9:16',sub_align:'center'}; let videoDur=0, trimPlaying=false, customFontFamily=''; // translation: manual Copy/Paste via Gemini only
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
+segWire('subAlignSeg',v=>{state.sub_align=v;syncSubPrev();});
 segWire('ratioSeg',v=>{state.ratio=v;$('ratioBadge').textContent=v==='original'?'မူရင်း':v;summary();});
 $('modes').querySelectorAll('.mode').forEach(m=>m.onclick=()=>{
 $('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.classList.add('on');state.mode=m.dataset.v;});
@@ -229,16 +306,20 @@ $('drop').ondragover=e=>e.preventDefault();
 $('drop').ondrop=e=>{e.preventDefault();if(e.dataTransfer.files[0]){$('video').files=e.dataTransfer.files;onFile();}};
 $('video').onchange=onFile;
 function onFile(){const f=$('video').files[0];if(!f)return;downloadId='';
-$('fileName').textContent='🎬 '+f.name;$('sumTop').textContent=f.name;
+$('fileName').textContent='🎬 '+f.name;$('sumTop').textContent=f.name;$('editorName').textContent=f.name;
 $('previewCard').style.display='block';$('preview').style.display='flex';$('playbar').style.display='flex';
-$('pv').src=URL.createObjectURL(f);summary();}
+$('pv').src=URL.createObjectURL(f);summary();syncSubPrev();syncWm();
+setTimeout(()=>$('previewCard').scrollIntoView({behavior:'smooth',block:'start'}),50);}
 $('pasteBtn').onclick=async()=>{try{$('link').value=await navigator.clipboard.readText();}catch(e){alert('Paste လုပ်ဖို့ Link အကွက်ကို ဖိထားပြီး Paste ရွေးပါ');}};
 $('dlLink').onclick=async()=>{const url=$('link').value.trim();if(!url){alert('Link အရင် ထည့်ပါ');return;}
 $('dlLink').disabled=true;$('dlLink').textContent='⏳ ဒေါင်းနေဆဲ...';
 try{const r=await fetch('/api/link-download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
 const d=await r.json();if(!r.ok)throw new Error(d.detail||'ဒေါင်းလို့ မရပါ');
 downloadId=d.download_id;$('video').value='';$('fileName').textContent='🎬 Link Video ('+d.duration+'s) ရပြီ';
-$('sumTop').textContent='Link Video';$('previewCard').style.display='block';summary();
+$('sumTop').textContent='Link Video';$('editorName').textContent=d.filename||'link-video.mp4';
+$('previewCard').style.display='block';$('preview').style.display='flex';$('playbar').style.display='flex';
+$('pv').src='/api/link-download/'+downloadId+'/video';setTrimDuration(d.duration||0);summary();syncSubPrev();syncWm();
+setTimeout(()=>$('previewCard').scrollIntoView({behavior:'smooth',block:'start'}),50);
 }catch(e){alert(e.message);}finally{$('dlLink').disabled=false;$('dlLink').textContent='⬇ Link ကနေ ဒေါင်းမယ်';}};
 // side buttons
 $('blurBtn').onclick=()=>{addBlurBox();};
@@ -258,23 +339,93 @@ function syncSliders(){const v=Number($('voice_speed_60').value);
 $('speedVal').textContent=v===1?'1 (ပုံမှန်)':String(v);
 $('pitchVal').textContent=($('pitch').value>0?'+':'')+$('pitch').value+'Hz';
 $('bhVal').textContent=$('blur_height_pct').value+'%';$('bbVal').textContent=$('blur_bottom_pct').value+'%';
+$('subSizeVal').textContent=$('sub_size').value+'px';$('subOutlineVal').textContent=$('sub_outline').value;$('subBottomVal').textContent=$('sub_bottom_pct').value+'%';
 $('wmSizeVal').textContent=$('watermark_size').value+'px';$('wmOpVal').textContent=$('watermark_opacity').value+'%';
 syncSubPrev();syncWm();}
-['voice_speed_60','pitch','blur_height_pct','blur_bottom_pct','watermark_size','watermark_opacity']
+['voice_speed_60','pitch','blur_height_pct','blur_bottom_pct','watermark_size','watermark_opacity','sub_size','sub_outline','sub_bottom_pct']
 .forEach(id=>$(id).oninput=syncSliders);
-function syncSubPrev(){const show=$('blurFull').classList.contains('on')||blurCount>0;
-$('subPrev').style.display=show?'block':'none';
-$('subPrev').style.bottom=$('blur_bottom_pct').value+'%';
-$('subPrev').style.minHeight=$('blur_height_pct').value+'%';}
+function syncSubPrev(){const el=$('subPrev');
+el.style.display='block';
+el.style.bottom=$('sub_bottom_pct').value+'%';
+el.style.minHeight='auto';
+el.style.color=$('sub_color').value;
+el.style.fontSize=Math.round($('sub_size').value*0.45)+'px';
+const fontMap={a13:'"A13_WenYoe","Noto Sans Myanmar",sans-serif','myanmar-black':'"Myanmar Black","Noto Sans Myanmar",sans-serif','serif-regular':'"Noto Serif Myanmar",serif','serif-bold':'"Noto Serif Myanmar",serif'};
+el.style.fontFamily=customFontFamily?('"'+customFontFamily+'","Noto Sans Myanmar",sans-serif'):(fontMap[$('sub_font').value]||'"Noto Sans Myanmar",sans-serif');
+el.style.fontWeight=$('sub_font').value.endsWith('bold')?'800':'400';
+el.style.textAlign=state.sub_align;
+const ow=Number($('sub_outline').value),oc=$('sub_outline_color').value;
+el.style.webkitTextStroke=ow?Math.max(0.5,ow*0.35)+'px '+oc:'0';
+el.style.textShadow=ow?('2px 2px 0 '+oc+',-1px -1px 0 '+oc+',1px -1px 0 '+oc+',-1px 1px 0 '+oc):'none';
+el.style.border='2px dashed #facc15';el.style.background='transparent';
+const showBlur=$('blurFull').classList.contains('on')||blurCount>0;
+$('blurPrev').style.display=showBlur?'block':'none';
+$('blurPrev').style.bottom=$('blur_bottom_pct').value+'%';
+$('blurPrev').style.height=$('blur_height_pct').value+'%';}
 function syncWm(){$('wmPrev').style.display=$('wmOn').classList.contains('on')?'flex':'none';
 $('wmPrev').textContent=$('watermark_text').value||'Y&SRECAP';
 $('wmPrev').style.fontSize=$('watermark_size').value+'px';
 $('wmPrev').style.opacity=$('watermark_opacity').value/100;}
 $('watermark_text').oninput=syncWm;
+// subtitle swatches
+function wireSwatches(id,inputId){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
+$(inputId).value=b.dataset.c;markSwatches(id,inputId);syncSubPrev();});}
+function markSwatches(id,inputId){$(id).querySelectorAll('button').forEach(b=>
+b.classList.toggle('on',b.dataset.c.toLowerCase()===$(inputId).value.toLowerCase()));}
+wireSwatches('subColorSw','sub_color');wireSwatches('subOutlineSw','sub_outline_color');
+['sub_font','sub_color','sub_outline_color'].forEach(id=>$(id).oninput=()=>{
+markSwatches('subColorSw','sub_color');markSwatches('subOutlineSw','sub_outline_color');syncSubPrev();});
+markSwatches('subColorSw','sub_color');markSwatches('subOutlineSw','sub_outline_color');
+// custom font upload + instant preview via FontFace
+$('customFontBtn').onclick=()=>$('subtitle_font').click();
+$('subtitle_font').onchange=async()=>{const f=$('subtitle_font').files[0];if(!f)return;
+if(!/\.(ttf|otf)$/i.test(f.name)){alert('ကိုယ့်ဖောင့်က .ttf / .otf ဖိုင်ပဲ ထည့်လို့ရပါတယ်။');$('subtitle_font').value='';return;}
+if(f.size>10*1024*1024){alert('ဖောင့်ဖိုင်က 10MB ထက် ကြီးနေပါတယ်။');$('subtitle_font').value='';return;}
+try{const buf=await f.arrayBuffer();
+customFontFamily='YSCustomFont'+Date.now();
+const face=new FontFace(customFontFamily,buf);
+await face.load();document.fonts.add(face);
+$('customFontName').textContent='✅ ကိုယ့်ဖောင့်: '+f.name+' — Preview မှာ သုံးနေပြီ';
+$('customFontRemove').style.display='block';syncSubPrev();
+}catch(e){customFontFamily='';alert('ဖောင့်ဖိုင် ဖတ်လို့ မရပါ — တခြား .ttf/.otf ဖိုင် စမ်းပါ။');}};
+$('customFontRemove').onclick=()=>{customFontFamily='';$('subtitle_font').value='';
+$('customFontName').textContent='ကိုယ်ကြိုက်တဲ့ မြန်မာဖောင့် ထည့်ရင် စာတန်းမှာ အဲ့ဖောင့် သုံးမယ် (10MB အထိ)။';
+$('customFontRemove').style.display='none';syncSubPrev();};
+// trim controls
+function setTrimDuration(d){videoDur=Number(d)||0;
+['trim_start_range','trim_end_range'].forEach(id=>$(id).max=videoDur||0);
+$('trim_start').max=videoDur||'';$('trim_end').max=videoDur||'';
+$('trim_start_range').value=0;$('trim_start').value=0;
+$('trim_end_range').value=videoDur;$('trim_end').value=videoDur?videoDur.toFixed(1):0;
+syncTrimLabels();}
+function trimVals(){let a=Number($('trim_start').value)||0,b=Number($('trim_end').value)||0;
+if(videoDur){a=Math.min(Math.max(0,a),videoDur);b=Math.min(Math.max(0,b),videoDur);}
+if(b&&b<a+0.1)b=Math.min(videoDur||b,a+0.1);return[a,b];}
+function syncTrimLabels(){const[a,b]=trimVals();
+$('trimStartLab').textContent=fmt(a)+' ('+a.toFixed(1)+'s)';
+$('trimEndLab').textContent=fmt(b)+' ('+b.toFixed(1)+'s)';
+$('trimDurLab').textContent=(!videoDur||(a<=0.05&&b>=videoDur-0.05))?
+'ဖြတ်မည့်အပိုင်း: အပြည့် ('+fmt(videoDur)+')':
+'ဖြတ်မည့်အပိုင်း: '+fmt(a)+' – '+fmt(b)+' · ကြာချိန် '+fmt(Math.max(0,b-a));}
+function onTrim(which,fromRange){const r=$(which+'_range'),n=$(which);
+if(fromRange)n.value=Number(r.value).toFixed(1);else r.value=n.value;
+let[a,b]=trimVals();
+if(which==='trim_start'&&b&&a>b-0.1){a=Math.max(0,b-0.1);$('trim_start').value=a.toFixed(1);$('trim_start_range').value=a;}
+if(which==='trim_end'&&b<a+0.1){b=a+0.1;$('trim_end').value=b.toFixed(1);$('trim_end_range').value=b;}
+syncTrimLabels();
+if(pv.duration)pv.currentTime=which==='trim_start'?a:Math.max(a,b-0.1);}
+['trim_start','trim_end'].forEach(id=>{
+$(id+'_range').oninput=()=>onTrim(id,true);
+$(id).oninput=()=>onTrim(id,false);});
+$('trimReset').onclick=()=>setTrimDuration(videoDur||pv.duration||0);
+$('trimPlay').onclick=()=>{const[a,b]=trimVals();
+if(!pv.duration){alert('Preview Video မရှိသေးပါ — ဖိုင်ရွေးထားမှ အစမ်းကြည့်လို့ရမယ်');return;}
+trimPlaying=true;pv.currentTime=a;pv.play();$('playBtn').textContent='⏸';};
 // play bar
-const pv=$('pv');function fmt(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+const pv=$('pv');pv.onloadedmetadata=()=>setTrimDuration(pv.duration||0);
+function fmt(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
 $('playBtn').onclick=()=>{if(pv.paused){pv.play();$('playBtn').textContent='⏸';}else{pv.pause();$('playBtn').textContent='▶';}};
-pv.ontimeupdate=()=>{if(pv.duration)$('seek').value=pv.currentTime/pv.duration*100;
+pv.ontimeupdate=()=>{if(trimPlaying){const[a,b]=trimVals();if(pv.currentTime>=b){pv.pause();trimPlaying=false;$('playBtn').textContent='▶';}}if(pv.duration)$('seek').value=pv.currentTime/pv.duration*100;
 $('time').textContent=fmt(pv.currentTime)+' / '+fmt(pv.duration);};
 $('seek').oninput=()=>{if(pv.duration)pv.currentTime=$('seek').value/100*pv.duration;};
 function summary(){const fit=$('fit').value==='blur'?'Blur':$('fit').value==='crop'?'Crop':'အမည်း';
@@ -289,8 +440,11 @@ if(file)fd.append('video',file);if(downloadId)fd.append('download_id',downloadId
 fd.append('translation_mode','manual');fd.append('mode',state.mode);
 fd.append('ratio',state.ratio);fd.append('fit',$('fit').value);
 ['voice','voice_speed_60','pitch','clarity','gap_speed','render_preset',
-'blur_height_pct','blur_bottom_pct','watermark_text','watermark_size','watermark_opacity']
-.forEach(id=>fd.append(id,$(id).value));
+'blur_height_pct','blur_bottom_pct','watermark_text','watermark_size','watermark_opacity',
+'sub_font','sub_size','sub_color','sub_outline','sub_outline_color','sub_bottom_pct',
+'trim_start','trim_end'].forEach(id=>fd.append(id,$(id).value));
+fd.append('sub_align',state.sub_align);
+if($('subtitle_font').files[0])fd.append('subtitle_font',$('subtitle_font').files[0]);
 fd.append('blur_count',blurCount);
 fd.append('blur_full',$('blurFull').classList.contains('on')?'1':'0');
 fd.append('watermark_on',$('wmOn').classList.contains('on')?'1':'0');
