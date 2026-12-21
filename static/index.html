@@ -21,9 +21,12 @@ textarea{min-height:150px;font-size:14px}
 .btn{border:0;border-radius:12px;padding:13px 16px;font-weight:700;font-size:16px;cursor:pointer;background:#e8f1fc;color:#1668c7}
 .btn.primary{background:#1668c7;color:#fff;width:100%}.btn:disabled{opacity:.45}
 .note{font-size:13px;color:#5b7a9d;line-height:1.7;margin-top:8px}
-.preview{display:none;gap:12px}.phone{position:relative;flex:1;background:#000;border-radius:24px;overflow:hidden;min-height:340px}
-.phone video{width:100%;height:100%;object-fit:contain;display:block;max-height:520px}
-.wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ffffff66;font-weight:800;letter-spacing:2px;pointer-events:none}
+.preview{display:none;gap:12px;align-items:flex-start;justify-content:center}.phone{position:relative;flex:0 1 auto;width:min(100%,315px);min-width:0;background:#000;border-radius:24px;overflow:hidden;aspect-ratio:9/16;max-height:560px;margin:0 auto}
+.phone video,.phone #pvFrame{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+#pvFrame{display:none;z-index:1}
+.phone.cropfull{aspect-ratio:var(--src-aspect,16/9);max-height:none;min-height:0}
+.phone.cropfull video,.phone.cropfull #pvFrame{object-fit:contain;background:#000}
+.wm{position:absolute;z-index:2;inset:0;display:flex;align-items:center;justify-content:center;color:#ffffff66;font-weight:800;letter-spacing:2px;pointer-events:none}
 .subbox{position:absolute;width:84%;border:2px dashed #facc15;color:#facc15;text-align:center;font-weight:700;padding:6px 2px;background:#0006;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;z-index:4}
 .cropbox{position:absolute;border:3px solid #fff;box-shadow:0 0 0 9999px #0009;cursor:move;touch-action:none;z-index:5;display:none}
 .cropbox .hd{position:absolute;width:34px;height:34px;background:#1668c7;border:3px solid #fff;border-radius:50%;touch-action:none;z-index:6}
@@ -73,7 +76,7 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 .pvloading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;background:#0f2a4acc;font-size:18px;font-weight:800;z-index:7;text-align:center;padding:16px}
 .pvloading .spin{width:42px;height:42px;border-radius:50%;border:5px solid #ffffff44;border-top-color:#fff;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-#toast{position:fixed;left:16px;right:16px;bottom:104px;z-index:50;background:#991b1b;color:#fff;border-radius:14px;padding:14px 16px;font-weight:700;line-height:1.6;display:none;box-shadow:0 6px 24px #0005}
+#toast{position:fixed;left:16px;right:16px;bottom:104px;z-index:50;background:#fef3c7;color:#92400e;border:1.5px solid #f59e0b;border-radius:14px;padding:14px 16px;font-weight:700;line-height:1.6;display:none;box-shadow:0 6px 24px #0005}
 .ver{font-size:11px;color:#94a3b8;font-weight:400}
 .tl{font-size:13px;line-height:1.7;background:#f1f7fe;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 </style></head><body>
@@ -92,7 +95,7 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 
 <div class="card" id="uploadCard">
   <div class="drop" id="drop"><div class="up">⬆</div><b>Video ဖိုင် ရွေးပါ</b>
-  <div>ဒီနေရာကို ဆွဲထည့်လည်းရပါတယ် · MP4, MOV, MKV</div></div>
+  <div>ဒီနေရာကို ဆွဲထည့်လည်းရပါတယ် · MP4, MOV, MKV · <b>10 မိနစ်အထိ ရပါတယ်</b> (200MB အတွင်း)</div></div>
   <input type="file" id="video" accept="video/*,.mp4,.mov,.mkv,.m4v,.webm" style="display:none">
   <div class="note" id="fileName"></div>
   <div class="divider">သို့မဟုတ် Link ထည့်ပါ</div>
@@ -108,7 +111,7 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
     <div class="note" id="fileMeta" style="margin:0"></div><button class="btn" id="changeVideo" style="flex:none;padding:9px 12px;font-size:14px">↺ Video ပြောင်းမယ်</button>
   </div>
   <div class="preview" id="preview">
-    <div class="phone" id="phone"><video id="pv" playsinline webkit-playsinline muted preload="metadata"></video><div class="pvloading" id="pvLoading"><div class="spin"></div><div>Video ဖွင့်နေဆဲ…</div><div style="font-size:13px;font-weight:400" id="pvLoadingName"></div></div><div id="borderPrev"></div><div class="cropbox" id="cropBox"><div class="grid"></div><div class="hd tl" data-c="tl"></div><div class="hd tr" data-c="tr"></div><div class="hd bl" data-c="bl"></div><div class="hd br" data-c="br"></div></div>
+    <div class="phone" id="phone"><video id="pv" playsinline webkit-playsinline muted preload="metadata"></video><img id="pvFrame" alt="Preview ပုံ"><div class="pvloading" id="pvLoading"><div class="spin"></div><div>Video ဖွင့်နေဆဲ…</div><div style="font-size:13px;font-weight:400" id="pvLoadingName"></div></div><div id="borderPrev"></div><div class="cropbox" id="cropBox"><div class="grid"></div><div class="hd tl" data-c="tl"></div><div class="hd tr" data-c="tr"></div><div class="hd bl" data-c="bl"></div><div class="hd br" data-c="br"></div></div>
       <div class="wm" id="wmPrev">Y&amp;SRECAP</div>
       <div class="blurprev" id="blurPrev"><span class="blab">Blur ဖုံး</span><div class="bhd" id="blurHandle"></div></div><div class="subbox" id="subPrev">ဒီနေရာမှာ စာတန်းထိုး ပေါ်မယ်</div></div>
     <div class="side">
@@ -120,7 +123,7 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
   </div>
   <div class="playbar" id="playbar"><button class="btn" id="playBtn">▶</button>
   <input type="range" id="seek" min="0" max="100" value="0"><span id="time">0:00 / 0:00</span>
-  <span class="badge" id="ratioBadge">9:16</span></div><div class="note" id="cropHint" style="display:none">⛶ Crop အကွက်ကို လက်နဲ့ ဆွဲရွှေ့ပါ၊ ထောင့်အဝိုင်းတွေကို ဆွဲပြီး အရွယ်ချိန်ပါ။ ပြီးရင် ✓ ပြီးပြီ နှိပ်ပါ။ စာတန်းကိုလည်း ဖိဆွဲပြီး နေရာရွှေ့လို့ရပါတယ်။</div>
+  <span class="badge" id="ratioBadge">9:16</span></div><div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="btn" id="frameBtn" style="padding:9px 12px;font-size:14px">🎬 Preview ထုတ်မယ်</button><span class="note" id="frameStatus" style="margin:0"></span></div><div class="note" id="cropHint" style="display:none">⛶ Crop အကွက်ကို လက်နဲ့ ဆွဲရွှေ့ပါ၊ ထောင့်အဝိုင်းတွေကို ဆွဲပြီး အရွယ်ချိန်ပါ။ ပြီးရင် ✓ ပြီးပြီ နှိပ်ပါ။ စာတန်းကိုလည်း ဖိဆွဲပြီး နေရာရွှေ့လို့ရပါတယ်။</div>
   <div style="margin-top:14px">
     <b>✂️ ဖြတ်မယ် (Trim)</b>
     <div class="note">မူရင်း Video ကို စချိန်–ဆုံးချိန် ရွေးဖြတ်ပြီး အဲ့အပိုင်းပဲ ဆက်လုပ်မယ်။</div>
@@ -351,7 +354,7 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 </div>
 
 <div id="toast" role="alert"></div>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-21-1424</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-21-1435</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -360,9 +363,10 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 (function(){
 var $=function(id){return document.getElementById(id);};
 var objUrl='';
-function toast(msg){var t=$('toast');if(!t)return;t.textContent='⚠️ '+msg;t.style.display='block';
+function toast(msg){var t=$('toast');if(!t)return;t.textContent='ℹ️ '+msg;t.style.display='block';
 clearTimeout(t._h);t._h=setTimeout(function(){t.style.display='none';},6000);}
 window.__ysToast=toast;
+window.__ysHideToast=function(){var t=$('toast');if(t){clearTimeout(t._h);t.style.display='none';}};
 function fmtSize(n){if(!n&&n!==0)return'';var u=['B','KB','MB','GB'],i=0;
 while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(i?1:0)+' '+u[i];}
 function showEditorNow(name,sizeText){
@@ -424,9 +428,11 @@ if(drop&&input){
 }
 if(v){
   ['loadedmetadata','loadeddata','canplay'].forEach(function(ev){
-    v.addEventListener(ev,hideLoading);});
+    v.addEventListener(ev,function(){hideLoading();
+      try{window.dispatchEvent(new CustomEvent('ys-preview-ok'));}catch(e){}});});
   v.addEventListener('error',function(){hideLoading();
-    if(v.getAttribute('src'))toast('ဒီ Video ကို ဖုန်းမှာ Preview ပြလို့ မရပါ (codec မကိုက်နိုင်ပါ) — Editor မှာ settings ချိန်ပြီး ▶ စတင်ထုတ်မယ် နှိပ်လို့ ရပါတယ်။');},true);
+    if(v.getAttribute('src')){toast('ဖုန်းမှာ Preview တိုက်ရိုက် ပြလို့ မရလို့ Server ကနေ Preview Video ပြင်နေဆဲ… ▶ စတင်ထုတ်မယ် ကိုလည်း နှိပ်လို့ ရပါတယ်။');
+      try{window.dispatchEvent(new CustomEvent('ys-preview-failed'));}catch(e){}}},true);
 }
 })();
 </script>
@@ -435,11 +441,12 @@ const $=id=>document.getElementById(id);
 let downloadId='', blurCount=0, currentJob='';
 const state={mode:'ai',ratio:'9:16',sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.69},
 blurBox:{enabled:true,x:0,y:0.59,w:1,h:0.10}}; // full-width default over original subtitles
-let objUrl=''; let videoDur=0, trimPlaying=false, customFontFamily=''; // translation: manual Copy/Paste via Gemini only
+let objUrl=''; let videoDur=0, trimPlaying=false, customFontFamily='';
+let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',previewPoll=null; // translation: manual Copy/Paste via Gemini only
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
 segWire('subAlignSeg',v=>{state.sub_align=v;state.sub_pos.x=v==='left'?0.08:v==='right'?0.92:0.5;syncSubPrev();});
-segWire('ratioSeg',v=>{state.ratio=v;$('ratioBadge').textContent=v==='original'?'မူရင်း':v;state.crop=null;if(state.cropMode){defaultCrop();renderCrop();}summary();});
+segWire('ratioSeg',v=>{state.ratio=v;$('ratioBadge').textContent=v==='original'?'မူရင်း':v;state.crop=null;applyPreviewMode();if(state.cropMode){defaultCrop();renderCrop();}summary();});
 $('modes').querySelectorAll('.mode').forEach(m=>m.onclick=()=>{
 $('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.classList.add('on');state.mode=m.dataset.v;});
 $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
@@ -448,14 +455,14 @@ document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));$(b.dat
 // upload / preview: file change is handled by the EARLY script above
 // (editor shows synchronously). Here we only sync settings afterwards.
 window.addEventListener('ys-file',()=>{downloadId='';});
-window.__ysAfterFile=()=>{try{summary();syncSubPrev();syncWm();}catch(e){}};
+window.__ysAfterFile=()=>{resetPreviewFrame();try{summary();syncSubPrev();syncWm();applyPreviewMode();}catch(e){}};
 // In-place transform: upload card is replaced at the same top position by the editor.
 function showEditor(){if(window.__ysShowEditorNow)window.__ysShowEditorNow($('editorName').textContent,'');
 else{$('stepsCard').style.display='none';$('uploadCard').style.display='none';
 $('previewCard').style.display='block';$('preview').style.display='flex';$('playbar').style.display='flex';
 $('settingsCard').style.display='block';window.scrollTo(0,0);}
 try{summary();syncSubPrev();syncWm();}catch(e){}}
-function showUpload(){const pvEl=$('pv');pvEl.pause();pvEl.removeAttribute('src');pvEl.load();
+function showUpload(){const pvEl=$('pv');pvEl.pause();pvEl.removeAttribute('src');pvEl.load();resetPreviewFrame();exitCropMode();
 downloadId='';$('video').value='';$('link').value='';$('fileName').textContent='';
 $('sumTop').textContent='Video မရွေးရသေး';$('playBtn').textContent='▶';trimPlaying=false;setTrimDuration(0);
 $('previewCard').style.display='none';$('settingsCard').style.display='none';
@@ -479,7 +486,7 @@ $('blurBtn').classList.add('on');$('cropBtn').classList.remove('on');summary();}
 $('cropBtn').onclick=()=>{$('fit').value='crop';enterCropMode();summary();};
 $('editBtn').onclick=()=>{$('previewCard').scrollIntoView({behavior:'smooth'});};
 $('doneBtn').onclick=()=>{exitCropMode();$('doneBtn').classList.add('on');summary();};
-$('fit').onchange=summary;
+$('fit').onchange=()=>{applyPreviewMode();summary();};
 $('blurOn').onclick=()=>{state.blurBox.enabled=!state.blurBox.enabled;
 $('blurOn').classList.toggle('on',state.blurBox.enabled);syncBlurPrev();summary();};
 $('blurFull').onclick=()=>{const b=state.blurBox;b.enabled=true;$('blurOn').classList.add('on');
@@ -606,7 +613,7 @@ $('trimPlay').onclick=()=>{const[a,b]=trimVals();
 if(!pv.duration){alert('Preview Video မရှိသေးပါ — ဖိုင်ရွေးထားမှ အစမ်းကြည့်လို့ရမယ်');return;}
 trimPlaying=true;pv.currentTime=a;pv.play();$('playBtn').textContent='⏸';};
 // play bar
-const pv=$('pv');pv.onloadedmetadata=()=>{setTrimDuration(pv.duration||0);if(state.cropMode&&!state.crop)defaultCrop();renderCrop();syncBlurPrev();};
+const pv=$('pv');pv.onloadedmetadata=()=>{setTrimDuration(pv.duration||0);setSrcDims(pv.videoWidth,pv.videoHeight);if(window.__ysHideToast)window.__ysHideToast();if(state.cropMode&&!state.crop)defaultCrop();applyPreviewMode();renderCrop();syncBlurPrev();};
 function fmt(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
 $('playBtn').onclick=()=>{if(pv.paused){pv.play();$('playBtn').textContent='⏸';}else{pv.pause();$('playBtn').textContent='▶';}};
 pv.ontimeupdate=()=>{if(trimPlaying){const[a,b]=trimVals();if(pv.currentTime>=b){pv.pause();trimPlaying=false;$('playBtn').textContent='▶';}}if(pv.duration)$('seek').value=pv.currentTime/pv.duration*100;
@@ -616,13 +623,94 @@ function summary(){const fit=$('fit').value==='blur'?'Blur':$('fit').value==='cr
 $('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · စာတန်းဖွင့် · မြန်မာ · Gemini Manual';}
 try{syncSliders();summary();}catch(e){console.warn(e);}
 
+
+// ---- Server preview frame (codec fallback) + preview modes ----
+function srcDims(){const v=$('pv'),im=$('pvFrame');
+if(v.videoWidth&&v.videoHeight)return{w:v.videoWidth,h:v.videoHeight};
+if(im.naturalWidth&&im.naturalHeight)return{w:im.naturalWidth,h:im.naturalHeight};
+if(srcW&&srcH)return{w:srcW,h:srcH};
+return{w:9,h:16};}
+function setSrcDims(w,h){w=Number(w)||0;h=Number(h)||0;if(!w||!h)return;
+srcW=w;srcH=h;$('phone').style.setProperty('--src-aspect',w+'/'+h);}
+function applyPreviewMode(){const ph=$('phone'),v=$('pv'),im=$('pvFrame');
+ph.classList.toggle('cropfull',!!state.cropMode);
+ph.style.width=state.cropMode?'100%':(state.ratio==='16:9'?'100%':state.ratio==='1:1'||state.ratio==='4:5'?'min(100%,460px)':'min(100%,315px)');
+if(state.cropMode){ // ENTIRE original frame, contain, no clipping
+ph.style.aspectRatio=''; // CSS var --src-aspect takes over
+v.style.objectFit='contain';im.style.objectFit='contain';
+v.style.objectPosition='center';im.style.objectPosition='center';}
+else{const m={'9:16':'9/16','1:1':'1/1','4:5':'4/5','16:9':'16/9'};
+ph.style.aspectRatio=state.ratio==='original'?(srcW&&srcH?srcW+'/'+srcH:'9/16'):(m[state.ratio]||'9/16');
+v.style.objectFit='cover';im.style.objectFit='cover';
+let pos='50% 50%';
+if($('fit').value==='crop'&&state.crop){const c=state.crop;
+pos=Math.round((c.x+c.w/2)*100)+'% '+Math.round((c.y+c.h/2)*100)+'%';}
+v.style.objectPosition=pos;im.style.objectPosition=pos;}
+requestAnimationFrame(()=>{renderCrop();syncBlurPrev();});}
+function resetPreviewFrame(){frameFor='';frameBusy=false;srcW=0;srcH=0;
+previewUploadId='';if(previewPoll){clearInterval(previewPoll);previewPoll=null;}
+const im=$('pvFrame');im.style.display='none';im.removeAttribute('src');
+if(frameUrl){URL.revokeObjectURL(frameUrl);frameUrl='';}
+if($('frameStatus'))$('frameStatus').textContent='';
+if($('frameBtn'))$('frameBtn').disabled=false;}
+function fetchPreviewFrame(manual){const f=$('video').files[0];
+if(!f){if(manual)$('frameStatus').textContent='Video ဖိုင် အရင် ရွေးပါ။';return;}
+const key=f.name+'|'+f.size+'|'+(f.lastModified||0);
+if(frameBusy||(!manual&&frameFor===key))return;
+frameBusy=true;frameFor=key;$('frameBtn').disabled=true;
+const fd=new FormData();fd.append('video',f);
+const xhr=new XMLHttpRequest();xhr.open('POST','/api/preview-upload');
+$('frameStatus').textContent='Preview တင်နေဆဲ… 0%';
+xhr.upload.onprogress=e=>{if(e.lengthComputable)
+$('frameStatus').textContent='Preview တင်နေဆဲ… '+Math.round(e.loaded/e.total*100)+'%';};
+xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText);}catch(e){}
+if(xhr.status>=200&&xhr.status<300&&d.upload_id){
+previewUploadId=d.upload_id; // Start reuses this upload, no re-upload
+$('frameStatus').textContent='Preview ပြင်နေဆဲ… 0%';
+pollPreviewProxy();}
+else{frameBusy=false;frameFor='';$('frameBtn').disabled=false;
+$('frameStatus').textContent='Preview ထုတ်လို့ မရပါ — ▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့ ရပါတယ်။';}};
+xhr.onerror=()=>{frameBusy=false;frameFor='';$('frameBtn').disabled=false;
+$('frameStatus').textContent='Preview ထုတ်လို့ မရပါ (ဆက်သွယ်မှု) — ▶ စတင်ထုတ်မယ် နှိပ်လို့ ရပါတယ်။';};
+xhr.send(fd);} // async only; Start button is never blocked
+function pollPreviewProxy(){if(previewPoll)clearInterval(previewPoll);
+const tick=async()=>{if(!previewUploadId){clearInterval(previewPoll);return;}
+try{const r=await fetch('/api/preview-upload/'+previewUploadId);
+const d=await r.json();if(!r.ok)throw new Error(d.detail||'');
+if(d.width&&d.height)setSrcDims(d.width,d.height);
+if(d.poster&&$('pvFrame').style.display!=='block'){
+const im=$('pvFrame');im.onload=()=>{im.style.display='block';applyPreviewMode();};
+im.src='/api/preview-upload/'+previewUploadId+'/poster';}
+if(d.status==='ready'){clearInterval(previewPoll);previewPoll=null;
+frameBusy=false;$('frameBtn').disabled=false;
+const v=$('pv');v.muted=true;v.playsInline=true;v.preload='auto';
+v.src='/api/preview-upload/'+previewUploadId+'/video';if(v.load)v.load();
+$('pvFrame').style.display='none';
+if(window.__ysHidePvLoading)window.__ysHidePvLoading();
+if(window.__ysHideToast)window.__ysHideToast();
+if(d.duration)setTrimDuration(d.duration);
+$('frameStatus').textContent='✅ Preview ရပြီ — Video အပြည့် ကြည့်/ရစ်လို့ရပြီ';
+applyPreviewMode();syncSubPrev();syncWm();}
+else if(d.status==='error'){clearInterval(previewPoll);previewPoll=null;
+frameBusy=false;frameFor='';$('frameBtn').disabled=false;
+$('frameStatus').textContent=d.error||'Preview ထုတ်လို့ မရပါ — ▶ စတင်ထုတ်မယ် နှိပ်လို့ ရပါတယ်။';}
+else $('frameStatus').textContent='Preview ပြင်နေဆဲ… '+(d.percent||0)+'%';
+}catch(e){/* keep polling; connection may recover */}};
+tick();previewPoll=setInterval(tick,2000);}
+$('frameBtn').onclick=()=>fetchPreviewFrame(true);
+window.addEventListener('ys-preview-failed',()=>fetchPreviewFrame(false));
+window.addEventListener('ys-preview-ok',()=>{const v=$('pv');
+if(v.videoWidth)setSrcDims(v.videoWidth,v.videoHeight);applyPreviewMode();});
+
 // ---- Crop editor (drag/resize, aspect locked to ratio) ----
 function ratioVal(){const m={'9:16':9/16,'1:1':1,'4:5':4/5,'16:9':16/9};return m[state.ratio]||0;}
-function videoRect(){const ph=$('phone').getBoundingClientRect(),pvEl=$('pv');
-const vw=pvEl.videoWidth||9,vh=pvEl.videoHeight||16,sa=vw/vh,ca=ph.width/ph.height;
+function videoRect(){const ph=$('phone').getBoundingClientRect();
+if(!state.cropMode)return{x:0,y:0,w:ph.width,h:ph.height,phone:ph};
+// Crop mode: ENTIRE source frame inside phone (contain) — letterbox offsets
+const d=srcDims(),sa=d.w/d.h,ca=ph.width/ph.height;
 let w,h;if(sa>ca){w=ph.width;h=w/sa;}else{h=ph.height;w=h*sa;}
 return{x:(ph.width-w)/2,y:(ph.height-h)/2,w:w,h:h,phone:ph};}
-function defaultCrop(){const pvEl=$('pv'),vw=pvEl.videoWidth||9,vh=pvEl.videoHeight||16,srcA=vw/vh,r=ratioVal();
+function defaultCrop(){const d=srcDims(),srcA=d.w/d.h,r=ratioVal();
 if(!r){state.crop={x:0.05,y:0.05,w:0.9,h:0.9};return;}
 let fw,fh;if(srcA>r){fh=1;fw=r/srcA;}else{fw=1;fh=srcA/r;}
 state.crop={x:(1-fw)/2,y:(1-fh)/2,w:fw,h:fh};}
@@ -633,9 +721,12 @@ box.style.left=(vr.x+c.x*vr.w)+'px';box.style.top=(vr.y+c.y*vr.h)+'px';
 box.style.width=(c.w*vr.w)+'px';box.style.height=(c.h*vr.h)+'px';}
 function enterCropMode(){state.cropMode=true;if(!state.crop)defaultCrop();
 $('cropBtn').classList.add('on');$('blurBtn').classList.remove('on');
-$('cropHint').style.display='block';renderCrop();
+$('cropHint').style.display='block';
+$('cropHint').textContent='⛶ မြင်ကွင်းအပြည့် ပြထားပါတယ် — Crop အကွက်ကို လက်နဲ့ ဆွဲရွှေ့ပါ၊ ထောင့်အဝိုင်းတွေကို ဆွဲပြီး အရွယ်ချိန်ပါ။ ပြီးရင် ✓ ပြီးပြီ နှိပ်ပါ။';
+applyPreviewMode(); // full original frame (contain), then box over it
 $('previewCard').scrollIntoView({behavior:'smooth'});}
-function exitCropMode(){state.cropMode=false;$('cropHint').style.display='none';renderCrop();}
+function exitCropMode(){state.cropMode=false;$('cropHint').style.display='none';
+applyPreviewMode();} // back to ratio preview, crop applied visually
 window.addEventListener('resize',renderCrop);
 (function(){const box=$('cropBox');let drag=null;
 function pt(e){return{x:e.clientX,y:e.clientY};}
@@ -644,7 +735,7 @@ const corner=e.target.dataset?e.target.dataset.c:null;
 drag={corner:corner,start:pt(e),orig:{...state.crop},vr:videoRect()};});
 box.addEventListener('pointermove',e=>{if(!drag)return;e.preventDefault();
 const dx=(e.clientX-drag.start.x)/drag.vr.w,dy=(e.clientY-drag.start.y)/drag.vr.h,o=drag.orig;
-const pvEl=$('pv'),srcA=(pvEl.videoWidth||9)/(pvEl.videoHeight||16),r=ratioVal();
+const _d=srcDims(),srcA=_d.w/_d.h,r=ratioVal();
 if(!drag.corner){const c={...o};
 c.x=Math.min(Math.max(0,o.x+dx),1-o.w);c.y=Math.min(Math.max(0,o.y+dy),1-o.h);state.crop=c;}
 else{let x0=o.x,y0=o.y,x1=o.x+o.w,y1=o.y+o.h;
@@ -695,10 +786,14 @@ syncBlurPrev();});
 ['pointerup','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>drag=null));})();
 window.addEventListener('resize',syncBlurPrev);
 // ---- Copyright preview (CSS) ----
-function syncCopyrightPrev(){const pvEl=$('pv');
+function syncCopyrightPrev(){const pvEl=$('pv'),imEl=$('pvFrame');
+const _f='brightness('+(1+Number($('brightness').value))+') contrast('+$('contrast').value+
+') saturate('+$('saturation').value+') hue-rotate('+$('hue').value+'deg)';
+const _t=state.cropMode?'none':('scale('+Number($('zoom').value)+')'+($('hflip').classList.contains('on')?' scaleX(-1)':''));
+imEl.style.filter=_f;imEl.style.transform=_t;
 pvEl.style.filter='brightness('+(1+Number($('brightness').value))+') contrast('+$('contrast').value+
 ') saturate('+$('saturation').value+') hue-rotate('+$('hue').value+'deg)';
-pvEl.style.transform='scale('+Number($('zoom').value)+')'+($('hflip').classList.contains('on')?' scaleX(-1)':'');
+pvEl.style.transform=_t;
 const bp=$('borderPrev'),on=$('borderOn').classList.contains('on');
 bp.style.display=on?'block':'none';
 bp.style.boxShadow=on?'inset 0 0 0 12px '+$('border_color').value:'none';}
@@ -712,7 +807,9 @@ $('go').onclick=async()=>{
 const file=$('video').files[0];
 if(!file&&!downloadId){alert('Video အရင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ');return;}
 const fd=new FormData();
-if(file)fd.append('video',file);if(downloadId)fd.append('download_id',downloadId);
+if(previewUploadId)fd.append('upload_id',previewUploadId); // reuse preview upload
+else if(file)fd.append('video',file);
+if(downloadId)fd.append('download_id',downloadId);
 fd.append('translation_mode','manual');fd.append('mode',state.mode);
 fd.append('ratio',state.ratio);fd.append('fit',$('fit').value);
 ['voice','voice_speed_60','pitch','clarity','gap_speed','render_preset',
