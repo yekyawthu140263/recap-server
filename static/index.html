@@ -142,6 +142,9 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
     <button data-t="pitch" data-d="1">＋</button></div>
     <label class="lab">ပီသမှု (Clarity)</label>
     <select id="clarity"><option value="normal">ပုံမှန်</option><option value="clear" selected>ကြည်လင်</option><option value="clearest">အကြည်ဆုံး</option></select>
+    <button class="btn primary" id="voicePreview" style="margin-top:16px">▶ အစမ်းနားထောင်မယ်</button>
+    <div class="note" id="previewNote">ရွေးထားတဲ့ အသံ / အမြန်နှုန်း / အသံနိမ့်မြင့် / ပီသမှု အတိုင်း အစမ်းဖွင့်ပြမယ်။ ထပ်နှိပ်ရင် ရပ်မယ်။</div>
+    <div class="err" id="previewErr"></div>
     <div class="note">သီဟအသံ ဆက်သွယ်လို့ မရရင် Google အသံ အစားထိုးသုံးပြီး အသိပေးမယ် — တိတ်တိတ်လေး မပြောင်းဘူး။</div>
   </div>
 
@@ -328,4 +331,28 @@ $('manualCard').style.display='none';poll();
 }catch(e){$('manualErr').textContent='⚠️ '+e.message;$('manualErr').style.display='block';}
 finally{$('submitTrans').disabled=false;}};
 function showErr(m){$('err').textContent='⚠️ '+m;$('err').style.display='block';$('go').disabled=false;}
+// voice preview
+let previewAudio=null,previewUrl=null;
+function stopPreview(){if(previewAudio){previewAudio.pause();previewAudio=null;}
+if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null;}
+$('voicePreview').textContent='▶ အစမ်းနားထောင်မယ်';$('voicePreview').disabled=false;}
+$('voicePreview').onclick=async()=>{
+if(previewAudio){stopPreview();return;}
+const btn=$('voicePreview');btn.disabled=true;btn.textContent='⏳ အသံထုတ်နေတယ်…';
+$('previewErr').style.display='none';
+const q=new URLSearchParams({voice:$('voice').value,
+voice_speed_60:$('voice_speed_60').value,pitch:$('pitch').value,
+clarity:$('clarity').value});
+try{const r=await fetch('/api/voice-preview?'+q);
+if(!r.ok){let d={};try{d=await r.json();}catch(e){}
+throw new Error(d.detail||'အစမ်းအသံ ထုတ်လို့ မရပါ — ခဏနေမှ ထပ်နှိပ်ကြည့်ပါ။');}
+previewUrl=URL.createObjectURL(await r.blob());
+previewAudio=new Audio(previewUrl);
+previewAudio.onended=stopPreview;
+previewAudio.onerror=()=>{stopPreview();
+$('previewErr').textContent='⚠️ အသံဖိုင် ဖွင့်လို့ မရပါ။';$('previewErr').style.display='block';};
+btn.disabled=false;btn.textContent='⏹ ရပ်မယ်';
+await previewAudio.play();
+}catch(e){stopPreview();
+$('previewErr').textContent='⚠️ '+e.message;$('previewErr').style.display='block';}};
 </script></body></html>
