@@ -166,8 +166,9 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
     <select id="outLang"><option>မြန်မာ</option></select>
     <label class="lab">စကားမပြောတဲ့အပိုင်း</label>
     <select id="gap_speed"><option value="2">2x မြန်ကျော်မယ်</option><option value="3" selected>3x မြန်ကျော်မယ်</option><option value="4">4x မြန်ကျော်မယ်</option><option value="trim">ဖြတ်ထုတ်မယ်</option></select>
-    <label class="lab">FastRender</label>
-    <select id="render_preset"><option value="fast" selected>Fast — အမြန်ဆုံး</option><option value="balanced">Balanced</option><option value="quality">Quality — အကြည်ဆုံး</option></select>
+    <label class="lab">Output Quality (အရည်အသွေး)</label>
+    <select id="output_quality"><option value="fast" selected>⚡ မြန် — 720 (9:16 ဆို 720x1280) အမြန်ဆုံး</option><option value="hd">🎬 HD — 1080 (9:16 ဆို 1080x1920) ပိုကြည်တယ်၊ ပိုကြာတယ်</option></select>
+    <div class="note" id="etaNote">⏱ ခန့်မှန်းကြာချိန်: Video ရွေးပြီးရင် ပြမယ်။ (Upload + Gemini စောင့်ချိန် မပါဘူး)</div>
     <div class="note">Render က Server မှာ လုပ်တာပါ — GPU ရှိတဲ့ ကွန်ပျူတာမှာ Run ရင် Hardware encoder အလိုအလျောက် သုံးမယ်၊ အခမဲ့ Server မှာတော့ နှေးနိုင်တယ်။ မူရင်းအသံ 0%၊ Narration အသံပဲ ပါမယ်။</div>
   </div>
 
@@ -354,7 +355,7 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 </div>
 
 <div id="toast" role="alert"></div>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-21-1435</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-21-1440</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -446,7 +447,7 @@ let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',pre
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
 segWire('subAlignSeg',v=>{state.sub_align=v;state.sub_pos.x=v==='left'?0.08:v==='right'?0.92:0.5;syncSubPrev();});
-segWire('ratioSeg',v=>{state.ratio=v;$('ratioBadge').textContent=v==='original'?'မူရင်း':v;state.crop=null;applyPreviewMode();if(state.cropMode){defaultCrop();renderCrop();}summary();});
+segWire('ratioSeg',v=>{state.ratio=v;$('ratioBadge').textContent=v==='original'?'မူရင်း':v;state.crop=null;applyPreviewMode();if(state.cropMode){defaultCrop();renderCrop();}summary();updateEta();});
 $('modes').querySelectorAll('.mode').forEach(m=>m.onclick=()=>{
 $('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.classList.add('on');state.mode=m.dataset.v;});
 $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
@@ -588,7 +589,7 @@ function setTrimDuration(d){videoDur=Number(d)||0;
 $('trim_start').max=videoDur||'';$('trim_end').max=videoDur||'';
 $('trim_start_range').value=0;$('trim_start').value=0;
 $('trim_end_range').value=videoDur;$('trim_end').value=videoDur?videoDur.toFixed(1):0;
-syncTrimLabels();}
+syncTrimLabels();updateEta();}
 function trimVals(){let a=Number($('trim_start').value)||0,b=Number($('trim_end').value)||0;
 if(videoDur){a=Math.min(Math.max(0,a),videoDur);b=Math.min(Math.max(0,b),videoDur);}
 if(b&&b<a+0.1)b=Math.min(videoDur||b,a+0.1);return[a,b];}
@@ -619,9 +620,23 @@ $('playBtn').onclick=()=>{if(pv.paused){pv.play();$('playBtn').textContent='⏸'
 pv.ontimeupdate=()=>{if(trimPlaying){const[a,b]=trimVals();if(pv.currentTime>=b){pv.pause();trimPlaying=false;$('playBtn').textContent='▶';}}if(pv.duration)$('seek').value=pv.currentTime/pv.duration*100;
 $('time').textContent=fmt(pv.currentTime)+' / '+fmt(pv.duration);};
 $('seek').oninput=()=>{if(pv.duration)pv.currentTime=$('seek').value/100*pv.duration;};
+
+// Honest ETA: server processing only (transcript+voice+render), excluding
+// upload and Gemini manual wait. Render free CPU is slow, so ranges are
+// wide. Fast target: 6-min video ~10-15 min; HD roughly double.
+function updateEta(){const el=$('etaNote');if(!el)return;
+const q=$('output_quality')?$('output_quality').value:'fast';
+let dur=videoDur||0;try{const[a,b]=trimVals();if(b>a)dur=b-a;}catch(e){}
+if(!dur){el.textContent='⏱ ခန့်မှန်းကြာချိန်: Video ရွေးပြီးရင် ပြမယ်။ (Upload + Gemini စောင့်ချိန် မပါဘူး)';return;}
+const mins=dur/60;
+let lo,hi;
+if(q==='hd'){lo=Math.max(3,mins*3);hi=Math.max(5,mins*5);}
+else{lo=Math.max(2,mins*1.7);hi=Math.max(3,mins*2.5);}
+el.textContent='⏱ ခန့်မှန်းကြာချိန်: '+fmt(dur)+' Video ('+(q==='hd'?'🎬 HD 1080':'⚡ မြန် 720')+') ဆို Server လုပ်ချိန် ~'+Math.round(lo)+'–'+Math.round(hi)+' မိနစ်။ Upload + Gemini စောင့်ချိန် မပါဘူး၊ အခမဲ့ Server နှေးရင် ပိုကြာနိုင်တယ်။';}
+if($('output_quality'))$('output_quality').onchange=()=>{updateEta();summary();};
 function summary(){const fit=$('fit').value==='blur'?'Blur':$('fit').value==='crop'?'Crop':'အမည်း';
-$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · စာတန်းဖွင့် · မြန်မာ · Gemini Manual';}
-try{syncSliders();summary();}catch(e){console.warn(e);}
+$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · '+(($('output_quality')&&$('output_quality').value==='hd')?'🎬 HD 1080':'⚡ မြန် 720')+' · စာတန်းဖွင့် · မြန်မာ · Gemini Manual';}
+try{syncSliders();summary();updateEta();}catch(e){console.warn(e);}
 
 
 // ---- Server preview frame (codec fallback) + preview modes ----
@@ -812,7 +827,7 @@ else if(file)fd.append('video',file);
 if(downloadId)fd.append('download_id',downloadId);
 fd.append('translation_mode','manual');fd.append('mode',state.mode);
 fd.append('ratio',state.ratio);fd.append('fit',$('fit').value);
-['voice','voice_speed_60','pitch','clarity','gap_speed','render_preset',
+['voice','voice_speed_60','pitch','clarity','gap_speed','output_quality',
 'blur_width_pct','blur_height_pct','blur_left_pct','blur_bottom_pct','watermark_text','watermark_size','watermark_opacity',
 'sub_font','sub_size','sub_color','sub_outline','sub_outline_color','sub_bottom_pct',
 'trim_start','trim_end'].forEach(id=>fd.append(id,$(id).value));
