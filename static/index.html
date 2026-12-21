@@ -66,7 +66,7 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 <div class="top"><div class="logo"><span>Y&amp;S</span> Recap</div></div>
 <div class="wrap">
 
-<div class="card">
+<div class="card" id="stepsCard">
   <b>📋 လုပ်ဆောင်ပုံ အဆင့်ဆင့်</b>
   <div class="steps">
     <div class="step"><b>၁။</b> Transcript ထုတ်<br><small>Video ရွေးပြီး ▶ စတင်ထုတ်မယ် နှိပ်ပါ</small></div>
@@ -76,7 +76,7 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
   </div>
 </div>
 
-<div class="card">
+<div class="card" id="uploadCard">
   <div class="drop" id="drop"><div class="up">⬆</div><b>Video ဖိုင် ရွေးပါ</b>
   <div>ဒီနေရာကို ဆွဲထည့်လည်းရပါတယ် · MP4, MOV, MKV</div></div>
   <input type="file" id="video" accept="video/mp4,video/quicktime,video/x-matroska" style="display:none">
@@ -89,7 +89,10 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 </div>
 
 <div class="card" id="previewCard" style="display:none">
-  <div style="font-size:20px;font-weight:800;margin-bottom:12px;word-break:break-all" id="editorName">Video</div>
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px">
+    <div style="font-size:20px;font-weight:800;word-break:break-all;flex:1" id="editorName">Video</div>
+    <button class="btn" id="changeVideo" style="flex:none;padding:9px 12px;font-size:14px">↺ Video ပြောင်းမယ်</button>
+  </div>
   <div class="preview" id="preview">
     <div class="phone"><video id="pv" playsinline></video>
       <div class="wm" id="wmPrev">Y&amp;SRECAP</div>
@@ -121,7 +124,7 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
   </div>
 </div>
 
-<div class="card">
+<div class="card" id="settingsCard" style="display:none">
   <div class="tabs" id="tabs">
     <button data-p="pVideo" class="on">ဗီဒီယို</button><button data-p="pVoice">အသံ</button>
     <button data-p="pSub">စာတန်း</button><button data-p="pExtra">အပို</button>
@@ -305,11 +308,21 @@ $('drop').onclick=()=>$('video').click();
 $('drop').ondragover=e=>e.preventDefault();
 $('drop').ondrop=e=>{e.preventDefault();if(e.dataTransfer.files[0]){$('video').files=e.dataTransfer.files;onFile();}};
 $('video').onchange=onFile;
+// In-place transform: upload card is replaced at the same top position by the editor.
+function showEditor(){$('stepsCard').style.display='none';$('uploadCard').style.display='none';
+$('previewCard').style.display='block';$('preview').style.display='flex';$('playbar').style.display='flex';
+$('settingsCard').style.display='block';summary();syncSubPrev();syncWm();
+window.scrollTo({top:0,behavior:'smooth'});}
+function showUpload(){const pvEl=$('pv');pvEl.pause();pvEl.removeAttribute('src');pvEl.load();
+downloadId='';$('video').value='';$('link').value='';$('fileName').textContent='';
+$('sumTop').textContent='Video မရွေးရသေး';$('playBtn').textContent='▶';trimPlaying=false;setTrimDuration(0);
+$('previewCard').style.display='none';$('settingsCard').style.display='none';
+$('stepsCard').style.display='block';$('uploadCard').style.display='block';summary();
+window.scrollTo({top:0,behavior:'smooth'});}
+$('changeVideo').onclick=showUpload;
 function onFile(){const f=$('video').files[0];if(!f)return;downloadId='';
 $('fileName').textContent='🎬 '+f.name;$('sumTop').textContent=f.name;$('editorName').textContent=f.name;
-$('previewCard').style.display='block';$('preview').style.display='flex';$('playbar').style.display='flex';
-$('pv').src=URL.createObjectURL(f);summary();syncSubPrev();syncWm();
-setTimeout(()=>$('previewCard').scrollIntoView({behavior:'smooth',block:'start'}),50);}
+$('pv').src=URL.createObjectURL(f);showEditor();}
 $('pasteBtn').onclick=async()=>{try{$('link').value=await navigator.clipboard.readText();}catch(e){alert('Paste လုပ်ဖို့ Link အကွက်ကို ဖိထားပြီး Paste ရွေးပါ');}};
 $('dlLink').onclick=async()=>{const url=$('link').value.trim();if(!url){alert('Link အရင် ထည့်ပါ');return;}
 $('dlLink').disabled=true;$('dlLink').textContent='⏳ ဒေါင်းနေဆဲ...';
@@ -317,9 +330,7 @@ try{const r=await fetch('/api/link-download',{method:'POST',headers:{'Content-Ty
 const d=await r.json();if(!r.ok)throw new Error(d.detail||'ဒေါင်းလို့ မရပါ');
 downloadId=d.download_id;$('video').value='';$('fileName').textContent='🎬 Link Video ('+d.duration+'s) ရပြီ';
 $('sumTop').textContent='Link Video';$('editorName').textContent=d.filename||'link-video.mp4';
-$('previewCard').style.display='block';$('preview').style.display='flex';$('playbar').style.display='flex';
-$('pv').src='/api/link-download/'+downloadId+'/video';setTrimDuration(d.duration||0);summary();syncSubPrev();syncWm();
-setTimeout(()=>$('previewCard').scrollIntoView({behavior:'smooth',block:'start'}),50);
+$('pv').src='/api/link-download/'+downloadId+'/video';setTrimDuration(d.duration||0);showEditor();
 }catch(e){alert(e.message);}finally{$('dlLink').disabled=false;$('dlLink').textContent='⬇ Link ကနေ ဒေါင်းမယ်';}};
 // side buttons
 $('blurBtn').onclick=()=>{addBlurBox();};
