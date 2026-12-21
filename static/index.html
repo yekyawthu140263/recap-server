@@ -6,13 +6,12 @@
 *{box-sizing:border-box}body{font-family:"Noto Sans Myanmar",system-ui,sans-serif;background:#eaf2fb;color:#0f2a4a;margin:0;padding-bottom:110px}
 .top{position:sticky;top:0;background:#fff;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;box-shadow:0 1px 8px #0001;z-index:5}
 .logo{font-size:22px;font-weight:800}.logo span{background:#0f2a4a;color:#fff;border-radius:8px;padding:2px 8px}
-.ownkey{border:2px solid #dbeafe;background:#fff;color:#1668c7;font-weight:700;border-radius:999px;padding:8px 16px}
 .wrap{max-width:640px;margin:0 auto;padding:14px}
 .card{background:#fff;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 2px 10px #0f2a4a14}
 .drop{border:2px dashed #7db8f0;background:#eef6ff;border-radius:16px;padding:34px 12px;text-align:center;cursor:pointer}
 .drop b{font-size:22px}.drop div{color:#5b7a9d;margin-top:6px}.up{font-size:34px;color:#1668c7}
 .divider{display:flex;align-items:center;gap:10px;color:#5b7a9d;margin:16px 0}.divider:before,.divider:after{content:"";flex:1;border-top:1px solid #dbeafe}
-input[type=text],input[type=password],select,textarea{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-radius:12px;font-size:16px;background:#fff;color:#0f2a4a}
+input[type=text],select,textarea{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-radius:12px;font-size:16px;background:#fff;color:#0f2a4a}
 textarea{min-height:150px;font-size:14px}
 .linkrow{display:flex;gap:8px}.linkrow input{flex:1;min-width:0}
 .btn{border:0;border-radius:12px;padding:13px 16px;font-weight:700;font-size:16px;cursor:pointer;background:#e8f1fc;color:#1668c7}
@@ -44,8 +43,6 @@ label.lab{display:block;font-weight:700;margin:16px 0 6px}
 .switch{width:56px;height:32px;border-radius:999px;background:#cbd5e1;border:0;position:relative;cursor:pointer;flex:none}
 .switch:after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.2s}
 .switch.on{background:#1668c7}.switch.on:after{left:27px}
-.keyrow{display:flex;gap:8px}.keyrow input{flex:1;min-width:0}
-.getkey{display:flex;align-items:center;background:#1668c7;color:#fff;font-weight:700;padding:0 14px;border-radius:12px;text-decoration:none;white-space:nowrap}
 .bottom{position:fixed;left:0;right:0;bottom:0;background:#fff;box-shadow:0 -2px 12px #0002;padding:12px 16px;display:flex;gap:12px;align-items:center;z-index:5}
 .bottom .sum{flex:1;font-size:14px;line-height:1.5}.bottom .sum b{display:block;font-size:16px}
 #go{background:#1668c7;color:#fff;border:0;border-radius:14px;padding:16px 20px;font-size:17px;font-weight:800;cursor:pointer}
@@ -54,29 +51,19 @@ label.lab{display:block;font-weight:700;margin:16px 0 6px}
 .err{background:#fee2e2;color:#991b1b;padding:12px;border-radius:12px;display:none;margin-top:12px;line-height:1.6}
 .done a{display:block;background:#dcfce7;color:#166534;padding:14px;border-radius:12px;margin:8px 0;text-decoration:none;font-weight:700;text-align:center}
 pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font-size:13px;max-height:300px;overflow:auto}
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.step{background:#eef6ff;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.6}.step b{color:#1668c7}
 .tl{font-size:13px;line-height:1.7;background:#f1f7fe;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 </style></head><body>
-<div class="top"><div class="logo"><span>Y&amp;S</span> Recap</div>
-<button class="ownkey" id="ownKeyBtn">Own key</button></div>
+<div class="top"><div class="logo"><span>Y&amp;S</span> Recap</div></div>
 <div class="wrap">
 
-<div class="card" id="keyCard" style="display:none">
-  <b>🔑 Own Key</b>
-  <label class="lab">ဘာသာပြန်နည်း</label>
-  <div class="seg" id="transSeg">
-    <button data-v="manual" class="on">📋 Manual Copy/Paste</button>
-    <button data-v="auto">🤖 Auto (Own Key)</button>
-  </div>
-  <div class="note">Manual: Transcript ရရင် Prompt ကို Copy ကူးပြီး Gemini/ChatGPT မှာ ဘာသာပြန်ခိုင်း၊ ရလာတဲ့ JSON ကို ပြန်ထည့်ရုံပဲ — Key မလိုဘူး။<br>
-  Auto: ကိုယ့် Key နဲ့ အလိုအလျောက် ဘာသာပြန်မယ်။</div>
-  <div id="autoKeyBox" style="display:none">
-    <label class="lab">AI ရွေးပါ</label>
-    <select id="provider"><option value="gemini">Gemini</option><option value="openrouter">OpenRouter</option></select>
-    <label class="lab">API Key</label>
-    <div class="keyrow"><input type="password" id="key" placeholder="Key ကူးထည့်ပါ" autocomplete="off">
-    <a id="getKey" class="getkey" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">🔑 Key ယူရန်</a></div>
-    <div class="note">Key ယူပြီး ဒီနေရာမှာ Paste လုပ်ပါ (Key ကို ဘယ်သူ့ကိုမှ မပို့ပါနဲ့)။ Key က ဒီ Browser ထဲမှာပဲ သိမ်းတယ်။</div>
-    <label class="lab">Model</label><input type="text" id="model" value="gemini-2.5-flash">
+<div class="card">
+  <b>📋 လုပ်ဆောင်ပုံ အဆင့်ဆင့်</b>
+  <div class="steps">
+    <div class="step"><b>၁။</b> Transcript ထုတ်<br><small>Video ရွေးပြီး ▶ စတင်ထုတ်မယ် နှိပ်ပါ</small></div>
+    <div class="step"><b>၂။</b> Copy ကူးပြီး Gemini မှာ ဘာသာပြန်<br><small>Prompt ကို Copy ကူးပြီး Gemini ထဲ Paste လုပ်ပါ</small></div>
+    <div class="step"><b>၃။</b> JSON ပြန်ထည့်<br><small>Gemini ပြန်ပေးတဲ့ JSON ကို ဒီ Website ထဲ ပြန်ထည့်ပါ</small></div>
+    <div class="step"><b>၄။</b> Video+အသံ ညှိပြီး Render<br><small>Thiha အသံနဲ့ တစ်ကြောင်းချင်း Sync လုပ်ပြီး Video ထွက်လာမယ်</small></div>
   </div>
 </div>
 
@@ -89,7 +76,7 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
   <div class="linkrow"><input type="text" id="link" placeholder="🔗 TikTok / YouTube link">
   <button class="btn" id="pasteBtn">Paste</button></div>
   <button class="btn primary" id="dlLink" style="margin-top:10px;background:#dbeafe;color:#7c9cc4">⬇ Link ကနေ ဒေါင်းမယ်</button>
-  <div class="note">ℹ️ AI Recap = မြန်မာ အသံ/စာတန်း သာ။ English / ไทย လိုရင် Pro AI Recap ကို ရွေးပါ။</div>
+  <div class="note">ℹ️ ဘာသာပြန်တာကို Gemini မှာ ကိုယ်တိုင် လုပ်ရမယ် — Transcript + Prompt ထွက်လာရင် Copy ကူးပြီး Gemini မှာ ဘာသာပြန်၊ JSON ပြန်ထည့်ရုံပဲ။</div>
 </div>
 
 <div class="card" id="previewCard" style="display:none">
@@ -195,16 +182,15 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 </div>
 
 <div class="card" id="manualCard" style="display:none">
-  <b>📋 Transcript ရပြီ — ဘာသာပြန်ပါ</b>
-  <div class="note">၁။ အောက်က <b>Copy ကူးမယ်</b> နှိပ်ပါ။<br>
-  ၂။ Gemini / ChatGPT မှာ Paste လုပ်ပြီး ပို့ပါ။<br>
-  ၃။ ရလာတဲ့ JSON ကို အောက်အကွက်မှာ ပြန်ထည့်ပြီး <b>ဘာသာပြန် ထည့်ပြီး ဆက်လုပ်မယ်</b> နှိပ်ပါ။
-  ကျန်တာ (အသံ၊ Sync၊ Render) အကုန် အလိုအလျောက် လုပ်ပေးမယ်။</div>
+  <b>📋 ၁။ Transcript ထုတ်ပြီးပြီ</b>
+  <div class="note"><b>၂။ Copy ကူးပြီး Gemini မှာ ဘာသာပြန်</b> — အောက်က <b>📋 Copy ကူးမယ်</b> နှိပ်ပြီး Gemini ထဲ Paste လုပ်ပို့ပါ။<br>
+  <b>၃။ JSON ပြန်ထည့်</b> — Gemini ပြန်ပေးတဲ့ JSON ကို အောက်အကွက်မှာ ထည့်ပြီး <b>ဆက်လုပ်မယ်</b> နှိပ်ပါ။<br>
+  <b>၄။ Video+အသံ ညှိပြီး Render</b> — Thiha အသံကို တစ်ကြောင်းချင်း Video နဲ့ ညှိမယ်၊ စကားပြောတဲ့အပိုင်း အတိအကျ၊ မပြောတဲ့အပိုင်း မြန်ကျော်ပြီး Render လုပ်ပေးမယ်။ ပြီးရင် Video သိမ်းရုံပဲ။</div>
   <pre id="promptText"></pre>
   <button class="btn primary" id="copyPrompt">📋 Copy ကူးမယ်</button>
   <label class="lab">ဘာသာပြန် JSON ပြန်ထည့်ပါ</label>
   <textarea id="jsonInput" placeholder='{"translations": ["..."], "title": "...", "caption": "... 😱", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}'></textarea>
-  <button class="btn primary" id="submitTrans" style="margin-top:10px;background:#16a34a">ဘာသာပြန် ထည့်ပြီး ဆက်လုပ်မယ် ▶</button>
+  <button class="btn primary" id="submitTrans" style="margin-top:10px;background:#16a34a">၃။ JSON ထည့်ပြီး ဆက်လုပ်မယ် ▶</button>
   <div class="err" id="manualErr"></div>
 </div>
 
@@ -225,21 +211,9 @@ pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font
 <script>
 const $=id=>document.getElementById(id);
 let downloadId='', blurCount=0, currentJob='';
-const state={mode:'ai',ratio:'9:16',translation_mode:'manual'};
-const PROVIDERS={gemini:{keyName:'gemini_key',modelName:'gemini_model',model:'gemini-2.5-flash',ph:'AIza...',keyUrl:'https://aistudio.google.com/apikey',keyLabel:'🔑 Gemini Key ယူရန်'},
-openrouter:{keyName:'openrouter_key',modelName:'openrouter_model',model:'openrouter/free',ph:'sk-or-...',keyUrl:'https://openrouter.ai/settings/keys',keyLabel:'🔑 OpenRouter Key ယူရန်'}};
-function loadProvider(){const c=PROVIDERS[$('provider').value];$('key').value=localStorage.getItem(c.keyName)||'';$('key').placeholder=c.ph;
-$('model').value=localStorage.getItem(c.modelName)||c.model;$('getKey').href=c.keyUrl;$('getKey').textContent=c.keyLabel;}
-let lastProvider=localStorage.getItem('recap_provider')||'gemini';
-if(!PROVIDERS[lastProvider])lastProvider='gemini';$('provider').value=lastProvider;loadProvider();
-$('provider').onchange=()=>{const p=PROVIDERS[lastProvider];localStorage.setItem(p.keyName,$('key').value.trim());
-localStorage.setItem(p.modelName,$('model').value.trim());lastProvider=$('provider').value;
-localStorage.setItem('recap_provider',lastProvider);loadProvider();};
-$('ownKeyBtn').onclick=()=>{const c=$('keyCard');c.style.display=c.style.display==='none'?'block':'none';
-if(c.style.display==='block')c.scrollIntoView({behavior:'smooth'});};
+const state={mode:'ai',ratio:'9:16'}; // translation: manual Copy/Paste via Gemini only
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
-segWire('transSeg',v=>{state.translation_mode=v;$('autoKeyBox').style.display=v==='auto'?'block':'none';summary();});
 segWire('ratioSeg',v=>{state.ratio=v;$('ratioBadge').textContent=v==='original'?'မူရင်း':v;summary();});
 $('modes').querySelectorAll('.mode').forEach(m=>m.onclick=()=>{
 $('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.classList.add('on');state.mode=m.dataset.v;});
@@ -301,21 +275,16 @@ pv.ontimeupdate=()=>{if(pv.duration)$('seek').value=pv.currentTime/pv.duration*1
 $('time').textContent=fmt(pv.currentTime)+' / '+fmt(pv.duration);};
 $('seek').oninput=()=>{if(pv.duration)pv.currentTime=$('seek').value/100*pv.duration;};
 function summary(){const fit=$('fit').value==='blur'?'Blur':$('fit').value==='crop'?'Crop':'အမည်း';
-$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · စာတန်းဖွင့် · မြန်မာ · '+
-(state.translation_mode==='manual'?'Manual':'Auto');}
+$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · စာတန်းဖွင့် · မြန်မာ · Gemini Manual';}
 syncSliders();summary();
 // start
 $('go').onclick=async()=>{
 const file=$('video').files[0];
 if(!file&&!downloadId){alert('Video အရင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ');return;}
-if(state.translation_mode==='auto'){const c=PROVIDERS[$('provider').value];
-localStorage.setItem(c.keyName,$('key').value.trim());localStorage.setItem(c.modelName,$('model').value.trim());}
 const fd=new FormData();
 if(file)fd.append('video',file);if(downloadId)fd.append('download_id',downloadId);
-fd.append('translation_mode',state.translation_mode);fd.append('mode',state.mode);
+fd.append('translation_mode','manual');fd.append('mode',state.mode);
 fd.append('ratio',state.ratio);fd.append('fit',$('fit').value);
-fd.append('provider',$('provider').value);fd.append('api_key',$('key').value.trim());
-fd.append('model',$('model').value.trim());
 ['voice','voice_speed_60','pitch','clarity','gap_speed','render_preset',
 'blur_height_pct','blur_bottom_pct','watermark_text','watermark_size','watermark_opacity']
 .forEach(id=>fd.append(id,$(id).value));
