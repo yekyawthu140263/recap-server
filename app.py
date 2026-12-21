@@ -49,6 +49,13 @@ MODES = ("ai", "pro", "subtitle", "script")
 TRANSLATION_MODES = ("manual", "auto")
 FITS = ("blur", "crop", "black")
 CLARITIES = ("normal", "clear", "clearest")
+SUB_FONTS = {"a13": ("A13_WenYoe", 0),
+             "myanmar-black": ("Myanmar Black", 0),
+             "sans-regular": ("Noto Sans Myanmar", 0),
+             "sans-bold": ("Noto Sans Myanmar", -1),
+             "serif-regular": ("Noto Serif Myanmar", 0),
+             "serif-bold": ("Noto Serif Myanmar", -1)}
+SUB_ALIGNS = {"left": 1, "center": 2, "right": 3}
 RENDER_PRESETS = {"fast": ("veryfast", 23), "balanced": ("faster", 21),
                   "quality": ("medium", 19)}
 GAP_MAX_OUT = 4.0      # a fast-forwarded gap never exceeds this many seconds
@@ -109,6 +116,40 @@ def voice_speed_multiplier(value60) -> float:
     return round(1.0 + (v - 1) * (0.6 / 59), 4)
 
 
+def parse_font_family(path: Path) -> str:
+    """Family name from font file: fontTools, else fc-scan, else filename."""
+    try:
+        from fontTools.ttLib import TTFont
+        f = TTFont(str(path), fontNumber=0, lazy=True)
+        for nid in (16, 1):
+            for rec in f["name"].names:
+                if rec.nameID == nid:
+                    name = rec.toUnicode().strip()
+                    if name:
+                        return name
+    except Exception:
+        pass
+    try:
+        out = run(["fc-scan", "--format", "%{family}", str(path)],
+                  timeout=15).stdout.strip()
+        if out:
+            return out.split(",")[0].strip()
+    except Exception:
+        pass
+    return re.sub(r"[-_]+", " ", path.stem).strip() or "Noto Sans Myanmar"
+
+
+def _hex_color(v, default: str) -> str:
+    v = str(v or "").strip().lower()
+    return v if re.fullmatch(r"#[0-9a-f]{6}", v) else default
+
+
+def _ass_color(hex_color: str) -> str:
+    """#RRGGBB -> ASS &HAABBGGRR (alpha 00 = opaque)."""
+    h = _hex_color(hex_color, "#ffffff")[1:]
+    return f"&H00{h[4:6]}{h[2:4]}{h[0:2]}".upper()
+
+
 def clean_options(raw: dict) -> dict:
     """Validate/clamp every user option; safe defaults for anything odd."""
     def pick(key, allowed, default):
@@ -154,6 +195,15 @@ def clean_options(raw: dict) -> dict:
         "watermark_text": re.sub(r"[^A-Za-z0-9 &._-]", "", str(raw.get("watermark_text") or "Y&SRECAP"))[:30] or "Y&SRECAP",
         "watermark_size": int(num("watermark_size", 30, 12, 80)),
         "watermark_opacity": num("watermark_opacity", 25, 0, 100),
+        "sub_font": pick("sub_font", tuple(SUB_FONTS), "a13"),
+        "sub_size": int(num("sub_size", 40, 24, 72)),
+        "sub_color": _hex_color(raw.get("sub_color"), "#ffffff"),
+        "sub_outline": num("sub_outline", 3, 0, 6),
+        "sub_outline_color": _hex_color(raw.get("sub_outline_color"), "#000000"),
+        "sub_bottom_pct": num("sub_bottom_pct", 31, 5, 60),
+        "sub_align": pick("sub_align", tuple(SUB_ALIGNS), "center"),
+        "trim_start": max(0.0, num("trim_start", 0, 0, 86400)),
+        "trim_end": max(0.0, num("trim_end", 0, 0, 86400)),
     }
 
 
@@ -630,12 +680,20 @@ def wrap_caption(text: str, width: int = 34, max_lines: int = 3) -> str:
 
 def build_ass(title: str, pieces: list[dict], w: int, h: int, opts: dict | None = None) -> str:
     scale = min(w, h) / 1080.0
-    title_fs, cap_fs = int(64 * scale), int(48 * scale)
     opts = opts or {}
-    if opts.get("blur_full") or opts.get("blur_count"):
-        margin_v = int(h * float(opts.get("blur_bottom_pct", 31)) / 100)
-    else:
-        margin_v = int(120 * scale) if h >= w else int(60 * scale)
+    font_name, bold = SUB_FONTS.get(opts.get("sub_font", "a13"),
+                                    SUB_FONTS["a13"])
+    if opts.get("sub_font_family"):
+        font_name = str(opts["sub_font_family"]).replace(",", " ")
+        bold = -1 if opts.get("sub_font_bold") else 0
+    title_fs = int(64 * scale)
+    cap_fs = max(12, int(float(opts.get("sub_size", 40)) * scale))
+    margin_v = int(h * float(opts.get("sub_bottom_pct", 31)) / 100)
+    align = SUB_ALIGNS.get(opts.get("sub_align", "center"), 2)
+    primary = _ass_color(opts.get("sub_color", "#ffffff"))
+    outline_c = _ass_color(opts.get("sub_outline_color", "#000000"))
+    outline_w = float(opts.get("sub_outline", 3))
+    outline_s = f"{outline_w:g}"
     head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {w}
@@ -644,8 +702,8 @@ WrapStyle: 2
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Title,Noto Sans Myanmar,{title_fs},&H0000FFFF,&H0000FFFF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,4,2,8,40,40,{int(60 * scale)},1
-Style: Caption,Noto Sans Myanmar,{cap_fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,3,1,2,40,40,{margin_v},1
+Style: Title,{font_name},{title_fs},&H0000FFFF,&H0000FFFF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,4,2,8,40,40,{int(60 * scale)},1
+Style: Caption,{font_name},{cap_fs},{primary},{primary},{outline_c},&H96000000,{bold},0,0,0,100,100,0,0,1,{outline_s},1,{align},40,40,{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -729,7 +787,15 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
 
     ass = work / "subs.ass"
     ass.write_text(build_ass(title, pieces, w, h, opts), encoding="utf-8")
-    fonts = str(FONTS_DIR) if FONTS_DIR.exists() else "/usr/share/fonts"
+    fonts_dir = work / "fonts"
+    fonts_dir.mkdir(exist_ok=True)
+    if FONTS_DIR.exists():
+        for fp in FONTS_DIR.glob("*.ttf"):
+            shutil.copyfile(fp, fonts_dir / fp.name)
+    custom = work / str(opts.get("sub_font_file") or "")
+    if opts.get("sub_font_file") and custom.exists():
+        shutil.copyfile(custom, fonts_dir / custom.name)
+    fonts = str(fonts_dir)
     # Blur box over original subtitles + watermark + captions, one pass.
     chain = "[0:v]"
     graph_parts = []
@@ -829,6 +895,35 @@ def _finish_job(job_id: str, narration: dict) -> None:
         set_job(job_id, status="error", error=str(e), log=log)
 
 
+def apply_trim(video: Path, work: Path, opts: dict, log: list) -> tuple[Path, float]:
+    """Cut original to trim_start..trim_end (accurate re-encode) BEFORE
+    transcript/render so all timestamps shift to the trimmed timeline."""
+    total = probe_duration(video)
+    start = float(opts.get("trim_start") or 0)
+    end = float(opts.get("trim_end") or 0)
+    if end <= 0 or end > total:
+        end = total
+    start = min(max(0.0, start), total)
+    if end <= start + 0.1:
+        if start > 0 or float(opts.get("trim_end") or 0) > 0:
+            log.append("✂️ Trim အချိန် မမှန်လို့ မူရင်း Video အပြည့် သုံးမယ်။")
+        return video, total
+    if start <= 0.05 and end >= total - 0.05:
+        return video, total
+    out = work / "trimmed.mp4"
+    dur = end - start
+    r = run(["ffmpeg", "-y", "-ss", f"{start:.3f}", "-i", str(video),
+             "-t", f"{dur:.3f}", "-map", "0:v:0", "-map", "0:a?",
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+             "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+             "-movflags", "+faststart", str(out)])
+    if r.returncode != 0 or not out.exists() or probe_duration(out) <= 0:
+        raise RuntimeError("✂️ Video ဖြတ်လို့ မရပါ — Trim အချိန် ပြန်စစ်ပါ။")
+    log.append(f"✂️ Trim: {start:.1f}s – {end:.1f}s "
+               f"({probe_duration(out):.1f}s) ဖြတ်ပြီး ဆက်လုပ်မယ်။")
+    return out, probe_duration(out)
+
+
 def run_job(job_id: str, video: Path, api_key: str, model: str,
             provider: str, opts: dict) -> None:
     work = JOBS_DIR / job_id
@@ -838,8 +933,8 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
             key, label = STEPS[idx]
             set_job(job_id, status="running", step=key, step_label=label,
                     percent=int(idx / len(STEPS) * 100), log=log)
-        total = probe_duration(video)
         step(0)
+        video, total = apply_trim(video, work, opts, log)
         wav = work / "audio.wav"
         extract_audio(video, wav)
         step(1)
@@ -875,12 +970,23 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
 
 # ------------------------------------------------------------------- API
 
+@app.get("/fonts/{name}")
+def bundled_font(name: str):
+    allowed = {"A13-WenYoe.ttf", "MyanmarBlack.ttf",
+               "NotoSansMyanmar-Regular.ttf", "NotoSansMyanmar-Bold.ttf",
+               "NotoSerifMyanmar-Regular.ttf", "NotoSerifMyanmar-Bold.ttf"}
+    if name not in allowed or not (FONTS_DIR / name).exists():
+        raise HTTPException(404, "ဖောင့် မတွေ့ပါ။")
+    return FileResponse(FONTS_DIR / name, media_type="font/ttf",
+                        filename=name)
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True, "whisper_model": WHISPER_MODEL,
             "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS,
             "voices": VOICE_LABELS, "ratios": list(RATIOS) + ["original"],
-            "fits": FITS, "modes": MODES, "encoder": detect_encoder()}
+            "fits": FITS, "modes": MODES, "sub_fonts": list(SUB_FONTS), "encoder": detect_encoder()}
 
 
 PREVIEW_NAMES = {"thiha": "သီဟ", "nilar": "နီလာ", "gtts": "Google"}
@@ -961,6 +1067,14 @@ async def link_download(payload: dict):
             "duration": round(probe_duration(out), 1)}
 
 
+@app.get("/api/link-download/{dl_id}/video")
+def link_video(dl_id: str):
+    path = JOBS_DIR / "_links" / re.sub(r"[^a-f0-9]", "", dl_id) / "source.mp4"
+    if not path.exists():
+        raise HTTPException(404, "Link Video မတွေ့ပါ။")
+    return FileResponse(path, media_type="video/mp4", filename="link-video.mp4")
+
+
 @app.post("/api/jobs")
 async def create_job(video: UploadFile | None = File(None),
                      download_id: str = Form(""),
@@ -980,7 +1094,17 @@ async def create_job(video: UploadFile | None = File(None),
                      watermark_on: str = Form("1"),
                      watermark_text: str = Form("Y&SRECAP"),
                      watermark_size: str = Form("30"),
-                     watermark_opacity: str = Form("25")):
+                     watermark_opacity: str = Form("25"),
+                     sub_font: str = Form("a13"),
+                     sub_size: str = Form("40"),
+                     sub_color: str = Form("#ffffff"),
+                     sub_outline: str = Form("3"),
+                     sub_outline_color: str = Form("#000000"),
+                     sub_bottom_pct: str = Form("31"),
+                     sub_align: str = Form("center"),
+                     trim_start: str = Form("0"),
+                     trim_end: str = Form("0"),
+                     subtitle_font: UploadFile | None = File(None)):
     opts = clean_options({"ratio": ratio, "fit": fit, "voice": voice,
                           "speed": speed, "voice_speed_60": voice_speed_60,
                           "clarity": clarity, "pitch": pitch,
@@ -993,7 +1117,14 @@ async def create_job(video: UploadFile | None = File(None),
                           "watermark_on": watermark_on,
                           "watermark_text": watermark_text,
                           "watermark_size": watermark_size,
-                          "watermark_opacity": watermark_opacity})
+                          "watermark_opacity": watermark_opacity,
+                          "sub_font": sub_font, "sub_size": sub_size,
+                          "sub_color": sub_color,
+                          "sub_outline": sub_outline,
+                          "sub_outline_color": sub_outline_color,
+                          "sub_bottom_pct": sub_bottom_pct,
+                          "sub_align": sub_align,
+                          "trim_start": trim_start, "trim_end": trim_end})
     job_id = uuid.uuid4().hex[:12]
     work = JOBS_DIR / job_id
     work.mkdir(parents=True, exist_ok=True)
@@ -1023,6 +1154,26 @@ async def create_job(video: UploadFile | None = File(None),
     if probe_duration(dest) <= 0:
         shutil.rmtree(work, ignore_errors=True)
         raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
+    if subtitle_font is not None and subtitle_font.filename:
+        ext = Path(subtitle_font.filename).suffix.lower()
+        if ext not in (".ttf", ".otf"):
+            shutil.rmtree(work, ignore_errors=True)
+            raise HTTPException(400, "ကိုယ့်ဖောင့်က .ttf / .otf ဖိုင်ပဲ ထည့်လို့ရပါတယ်။")
+        font_dest = work / f"custom_font{ext}"
+        fsize = 0
+        with font_dest.open("wb") as f:
+            while chunk := await subtitle_font.read(1024 * 1024):
+                fsize += len(chunk)
+                if fsize > 10 * 1024 * 1024:
+                    shutil.rmtree(work, ignore_errors=True)
+                    raise HTTPException(400, "ဖောင့်ဖိုင်က 10MB ထက် ကြီးနေပါတယ်။")
+                f.write(chunk)
+        if fsize < 1000:
+            shutil.rmtree(work, ignore_errors=True)
+            raise HTTPException(400, "ဖောင့်ဖိုင် ဖတ်လို့ မရပါ — တခြား .ttf/.otf ဖိုင် စမ်းပါ။")
+        opts["sub_font_file"] = font_dest.name
+        opts["sub_font_family"] = parse_font_family(font_dest)
+        opts["sub_font_bold"] = "bold" in subtitle_font.filename.lower()
     set_job(job_id, status="queued", percent=0, step_label="စောင့်နေဆဲ",
             created=time.time(), options=opts)
     threading.Thread(target=run_job,
