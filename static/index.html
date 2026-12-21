@@ -7,21 +7,35 @@
 <style>
 @font-face{font-family:"A13_WenYoe";src:url("/fonts/A13-WenYoe.ttf") format("truetype")}
 @font-face{font-family:"Myanmar Black";src:url("/fonts/MyanmarBlack.ttf") format("truetype")}
-*{box-sizing:border-box}body{font-family:"Noto Sans Myanmar",system-ui,sans-serif;background:#eaf2fb;color:#0f2a4a;margin:0;padding-bottom:110px}
-.top{position:sticky;top:0;background:#fff;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;box-shadow:0 1px 8px #0001;z-index:5}
-.logo{font-size:22px;font-weight:800}.logo span{background:#0f2a4a;color:#fff;border-radius:8px;padding:2px 8px}
-.wrap{max-width:640px;margin:0 auto;padding:14px}
-.card{background:#fff;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 2px 10px #0f2a4a14}
-.drop{border:2px dashed #7db8f0;background:#eef6ff;border-radius:16px;padding:34px 12px;text-align:center;cursor:pointer}
-.drop b{font-size:22px}.drop div{color:#5b7a9d;margin-top:6px}.up{font-size:34px;color:#1668c7}
-.divider{display:flex;align-items:center;gap:10px;color:#5b7a9d;margin:16px 0}.divider:before,.divider:after{content:"";flex:1;border-top:1px solid #dbeafe}
-input[type=text],select,textarea{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-radius:12px;font-size:16px;background:#fff;color:#0f2a4a}
+*{box-sizing:border-box}
+body{font-family:"Noto Sans Myanmar",system-ui,-apple-system,sans-serif;background:#f6f7fb;color:#111827;margin:0;padding-bottom:118px;-webkit-font-smoothing:antialiased}
+.top{position:sticky;top:0;background:#fff;display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-bottom:1px solid #eceef4;z-index:20}
+.topl{display:flex;align-items:center;gap:14px}.burger{font-size:22px;color:#111827}
+.logobox{width:42px;height:42px;background:#0b0f19;color:#fff;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;font-size:18px}
+.logo{font-size:23px;font-weight:800;letter-spacing:-.3px}
+.topr{display:flex;align-items:center;gap:12px}
+.setlink{border:0;background:none;font-size:17px;font-weight:700;color:#374151;cursor:pointer;font-family:inherit}
+.histcircle{width:40px;height:40px;border-radius:50%;border:0;background:#eef2ff;color:#5b4ee6;font-weight:800;font-size:16px;cursor:pointer}
+.wrap,#settingsView,#historyView{max-width:640px;margin:0 auto;padding:16px 14px}
+.card{background:#fff;border:1px solid #e7e9f2;border-radius:22px;padding:22px 20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(17,24,39,.04)}
+.card>h2,.card>b:first-child{font-size:21px}
+.drop{border:2px dashed #c7cbf5;background:#f8f8ff;border-radius:20px;padding:40px 14px;text-align:center;cursor:pointer}
+.drop b{font-size:23px}.drop div{color:#6b7280;margin-top:8px;line-height:1.7}
+.up{width:64px;height:64px;margin:0 auto 12px;border-radius:50%;background:#5b4ee6;color:#fff;font-size:30px;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(91,78,230,.35)}
+.divider{display:flex;align-items:center;gap:10px;color:#9ca3af;margin:18px 0;font-size:14px}
+.divider:before,.divider:after{content:"";flex:1;border-top:1px solid #e5e7eb}
+input[type=text],input[type=password],select,textarea{width:100%;padding:15px 16px;border:1.5px solid #d8dae6;border-radius:15px;font-size:16px;background:#fff;color:#111827;font-family:inherit}
+input:focus,select:focus,textarea:focus{outline:2px solid #c7cbf5;border-color:#5b4ee6}
 textarea{min-height:150px;font-size:14px}
 .linkrow{display:flex;gap:8px}.linkrow input{flex:1;min-width:0}
-.btn{border:0;border-radius:12px;padding:13px 16px;font-weight:700;font-size:16px;cursor:pointer;background:#e8f1fc;color:#1668c7}
-.btn.primary{background:#1668c7;color:#fff;width:100%}.btn:disabled{opacity:.45}
-.note{font-size:13px;color:#5b7a9d;line-height:1.7;margin-top:8px}
-.preview{display:none;gap:12px;align-items:flex-start;justify-content:center}.phone{position:relative;flex:0 1 auto;width:min(100%,315px);min-width:0;background:#000;border-radius:24px;overflow:hidden;aspect-ratio:9/16;max-height:560px;margin:0 auto}
+.btn{border:0;border-radius:14px;padding:14px 18px;font-weight:700;font-size:16px;cursor:pointer;background:#eef2ff;color:#5b4ee6;font-family:inherit}
+.btn.primary{background:#5b4ee6;color:#fff;width:100%;box-shadow:0 6px 16px rgba(91,78,230,.28)}
+.btn.dark{background:#111827;color:#fff;text-decoration:none}
+.btn.danger{background:#fff;color:#dc2626;margin-top:8px}
+.btn:disabled{opacity:.45}
+.note{font-size:13.5px;color:#6b7280;line-height:1.75;margin-top:8px}
+.preview{display:none;gap:12px;align-items:flex-start;justify-content:center}
+.phone{position:relative;flex:0 1 auto;width:min(100%,315px);min-width:0;background:#000;border-radius:26px;overflow:hidden;aspect-ratio:9/16;max-height:560px;margin:0 auto;box-shadow:0 10px 30px rgba(17,24,39,.25)}
 .phone video,.phone #pvFrame{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 #pvFrame{display:none;z-index:1}
 .phone.cropfull{aspect-ratio:var(--src-aspect,16/9);max-height:none;min-height:0}
@@ -30,106 +44,107 @@ textarea{min-height:150px;font-size:14px}
 .subbox{position:absolute;width:84%;border:2px dashed #facc15;color:#facc15;text-align:center;font-weight:700;padding:6px 2px;background:#0006;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;z-index:4}
 .cropbox{position:absolute;border:3px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.62);cursor:move;touch-action:none;z-index:5;display:none}
 .cropbar{display:none;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:12px}
-.cropbar .pill{background:#e8f1fc;color:#0f2a4a;border-radius:999px;padding:10px 16px;font-weight:800;font-size:15px}
-.cropbar .pill.black{background:#0f172a;color:#fff;border:0;cursor:pointer}
-.cropbox .hd{position:absolute;width:34px;height:34px;background:#fff;border:2px solid #0003;border-radius:50%;box-shadow:0 2px 8px #0008;touch-action:none;z-index:6}
-.hd.tl{left:-18px;top:-18px}.hd.tr{right:-18px;top:-18px}.hd.bl{left:-18px;bottom:-18px}.hd.br{right:-18px;bottom:-18px}
+.cropbar .pill{background:#f3f4f6;color:#111827;border-radius:999px;padding:10px 16px;font-weight:800;font-size:15px}
+.cropbar .pill.black{background:#111827;color:#fff;border:0;cursor:pointer}
+.cropbox .hd{position:absolute;width:32px;height:32px;background:#fff;border:2px solid #0003;border-radius:50%;box-shadow:0 2px 8px #0008;touch-action:none;z-index:6}
+.hd.tl{left:-17px;top:-17px}.hd.tr{right:-17px;top:-17px}.hd.bl{left:-17px;bottom:-17px}.hd.br{right:-17px;bottom:-17px}
 .cropbox .grid{position:absolute;inset:0;background:linear-gradient(to right,transparent 33%,#fff7 33%,#fff7 34%,transparent 34%,transparent 66%,#fff7 66%,#fff7 67%,transparent 67%),linear-gradient(to bottom,transparent 33%,#fff7 33%,#fff7 34%,transparent 34%,transparent 66%,#fff7 66%,#fff7 67%,transparent 67%);pointer-events:none}
 #borderPrev{position:absolute;inset:0;pointer-events:none;display:none;z-index:3}
-.side{display:flex;flex-direction:column;gap:14px;align-items:center}
-.round{width:58px;height:58px;border-radius:50%;border:0;background:#334155;color:#fff;font-size:22px;cursor:pointer}
-.round.on{background:#1668c7}.side label{font-size:13px;margin-top:-8px}
-.playbar{display:none;background:#1e293b;color:#fff;border-radius:14px;padding:10px 14px;align-items:center;gap:12px;margin-top:10px}
-.playbar input{flex:1}.badge{background:#0f172a;border-radius:999px;padding:5px 12px;font-weight:700}
-.tabs{display:flex;background:#e8f1fc;border-radius:14px;padding:4px;margin-bottom:14px}
-.tabs button{flex:1;border:0;background:transparent;padding:11px 2px;border-radius:11px;font-size:16px;font-weight:700;color:#5b7a9d;cursor:pointer}
-.tabs button.on{background:#fff;color:#0f2a4a;box-shadow:0 1px 5px #0002}
+.side{display:flex;flex-direction:column;gap:12px;align-items:center}
+.round{width:56px;height:56px;border-radius:50%;border:0;background:#1f2937;color:#fff;font-size:21px;cursor:pointer;box-shadow:0 4px 12px rgba(17,24,39,.25)}
+.round.on{background:#5b4ee6}.side label{font-size:13px;margin-top:-7px;font-weight:600;color:#374151}
+.playbar{display:none;background:#111827;color:#fff;border-radius:16px;padding:10px 14px;align-items:center;gap:12px;margin-top:12px}
+.playbar input{flex:1}.badge{background:#1f2937;border-radius:999px;padding:5px 12px;font-weight:700}
+.tabs{display:flex;background:#f1f2f8;border-radius:16px;padding:4px;margin-bottom:16px}
+.tabs button{flex:1;border:0;background:transparent;padding:12px 2px;border-radius:12px;font-size:16px;font-weight:700;color:#6b7280;cursor:pointer;font-family:inherit}
+.tabs button.on{background:#fff;color:#111827;box-shadow:0 1px 6px rgba(17,24,39,.12)}
 .panel{display:none}.panel.on{display:block}
-.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.mode{border:2px solid #dbeafe;border-radius:14px;padding:14px;cursor:pointer}.mode.on{border-color:#1668c7;background:#eef6ff}
-.mode b{display:block}.mode small{color:#5b7a9d}
-.seg{display:flex;background:#e8f1fc;border-radius:12px;padding:4px;margin:8px 0}
-.seg button{flex:1;border:0;background:transparent;padding:10px 2px;border-radius:9px;font-weight:700;color:#5b7a9d;cursor:pointer}
-.seg button.on{background:#fff;color:#0f2a4a;box-shadow:0 1px 5px #0002}
-label.lab{display:block;font-weight:700;margin:16px 0 6px}
-.sl{display:flex;align-items:center;gap:10px}.sl input{flex:1}.sl .val{color:#1668c7;font-weight:800;min-width:52px;text-align:right}
-.sl button{width:44px;height:44px;border-radius:12px;border:1.5px solid #cfe3f7;background:#fff;font-size:20px}
-.rowline{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0}
-.switch{width:56px;height:32px;border-radius:999px;background:#cbd5e1;border:0;position:relative;cursor:pointer;flex:none}
-.switch:after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.2s}
-.switch.on{background:#1668c7}.switch.on:after{left:27px}
-.bottom{position:fixed;left:0;right:0;bottom:0;background:#fff;box-shadow:0 -2px 12px #0002;padding:12px 16px;display:flex;gap:12px;align-items:center;z-index:5}
-.bottom .sum{flex:1;font-size:14px;line-height:1.5}.bottom .sum b{display:block;font-size:16px}
-#go{background:#1668c7;color:#fff;border:0;border-radius:14px;padding:16px 20px;font-size:17px;font-weight:800;cursor:pointer}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mode{border:2px solid #e5e7eb;border-radius:16px;padding:16px;cursor:pointer;background:#fff}
+.mode.on{border-color:#5b4ee6;background:#f5f4ff}
+.mode b{display:block;font-size:16px}.mode small{color:#6b7280;line-height:1.6}
+.seg{display:flex;background:#f1f2f8;border-radius:14px;padding:4px;margin:8px 0}
+.seg button{flex:1;border:0;background:transparent;padding:11px 2px;border-radius:10px;font-weight:700;color:#6b7280;cursor:pointer;font-family:inherit;font-size:15px}
+.seg button.on{background:#fff;color:#111827;box-shadow:0 1px 6px rgba(17,24,39,.12)}
+label.lab{display:block;font-weight:700;margin:18px 0 7px;font-size:16px}
+.sl{display:flex;align-items:center;gap:10px}.sl input{flex:1;accent-color:#5b4ee6}.sl .val{color:#5b4ee6;font-weight:800;min-width:52px;text-align:right}
+.sl button{width:44px;height:44px;border-radius:12px;border:1.5px solid #d8dae6;background:#fff;font-size:20px}
+.rowline{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0}
+.switch{width:58px;height:33px;border-radius:999px;background:#d1d5db;border:0;position:relative;cursor:pointer;flex:none;transition:.2s}
+.switch:after{content:"";position:absolute;top:3px;left:3px;width:27px;height:27px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 4px #0003}
+.switch.on{background:#5b4ee6}.switch.on:after{left:28px}
+.bottom{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #eceef4;box-shadow:0 -4px 20px rgba(17,24,39,.07);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:center;z-index:20}
+.bottom .sum{flex:1;font-size:13.5px;line-height:1.55;color:#6b7280;min-width:0}
+.bottom .sum b{display:block;font-size:16px;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#go{background:#5b4ee6;color:#fff;border:0;border-radius:15px;padding:16px 22px;font-size:17px;font-weight:800;cursor:pointer;font-family:inherit;box-shadow:0 6px 16px rgba(91,78,230,.32)}
 #go:disabled{opacity:.45}
-.bar{height:14px;background:#dbeafe;border-radius:8px;overflow:hidden}.fill{height:100%;width:0;background:#1668c7;transition:width .5s}
-.err{background:#fee2e2;color:#991b1b;padding:12px;border-radius:12px;display:none;margin-top:12px;line-height:1.6}
-.done a{display:block;background:#dcfce7;color:#166534;padding:14px;border-radius:12px;margin:8px 0;text-decoration:none;font-weight:700;text-align:center}
-pre{white-space:pre-wrap;background:#f1f7fe;padding:12px;border-radius:12px;font-size:13px;max-height:300px;overflow:auto}
-.steps{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.step{background:#eef6ff;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.6}.step b{color:#1668c7}
+.bar{height:12px;background:#eceef6;border-radius:8px;overflow:hidden}
+.fill{height:100%;width:0;background:#5b4ee6;transition:width .5s;border-radius:8px}
+.err{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;padding:14px;border-radius:14px;display:none;margin-top:12px;line-height:1.7}
+.done a{display:block;background:#f0fdf4;color:#15803d;padding:14px;border-radius:12px;margin:8px 0;text-decoration:none;font-weight:700;text-align:center}
+pre{white-space:pre-wrap;background:#f6f7fb;padding:12px;border-radius:12px;font-size:13px;max-height:300px;overflow:auto}
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.step{background:#f8f8ff;border:1px solid #e7e9f8;border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.65}
+.step b{color:#5b4ee6}
 .swatches{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
-.swatches button{width:40px;height:40px;border-radius:50%;border:3px solid #cbd5e1;cursor:pointer;padding:0}
-.swatches button.on{border-color:#1668c7;box-shadow:0 0 0 2px #bfdbfe}
-.swatches input[type=color]{width:48px;height:40px;border:1.5px solid #cfe3f7;border-radius:10px;padding:2px;background:#fff}
+.swatches button{width:40px;height:40px;border-radius:50%;border:3px solid #d1d5db;cursor:pointer;padding:0}
+.swatches button.on{border-color:#5b4ee6;box-shadow:0 0 0 2px #c7cbf5}
+.swatches input[type=color]{width:48px;height:40px;border:1.5px solid #d8dae6;border-radius:10px;padding:2px;background:#fff}
 .trimgrid{display:grid;grid-template-columns:1fr 92px;gap:8px;align-items:center;margin:6px 0}
-.trimgrid input[type=number]{width:92px;padding:10px;border:1.5px solid #cfe3f7;border-radius:10px;font-size:16px}
-.blurprev{position:absolute;background:rgba(10,20,35,.48);backdrop-filter:blur(14px) saturate(.65);-webkit-backdrop-filter:blur(14px) saturate(.65);border:2px dashed #38bdf8;border-radius:8px;box-shadow:inset 0 0 0 2px #ffffff55,0 2px 10px #0008;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;z-index:3;display:none}
-.blurprev .blab{position:absolute;left:6px;top:4px;background:#0284c7;color:#fff;font-size:12px;font-weight:800;border-radius:999px;padding:2px 9px;pointer-events:none}
-.blurprev .bhd{position:absolute;right:-16px;bottom:-16px;width:34px;height:34px;background:#0284c7;border:3px solid #fff;border-radius:50%;cursor:nwse-resize;touch-action:none;z-index:4}
-.pvloading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;background:#0f2a4acc;font-size:18px;font-weight:800;z-index:7;text-align:center;padding:16px}
+.trimgrid input[type=number]{width:92px;padding:10px;border:1.5px solid #d8dae6;border-radius:10px;font-size:16px}
+input[type=range]{accent-color:#5b4ee6}
+.blurprev{position:absolute;background:rgba(10,20,35,.48);backdrop-filter:blur(14px) saturate(.65);-webkit-backdrop-filter:blur(14px) saturate(.65);border:2px dashed #818cf8;border-radius:8px;box-shadow:inset 0 0 0 2px #ffffff55,0 2px 10px #0008;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;z-index:3;display:none}
+.blurprev .blab{position:absolute;left:6px;top:4px;background:#5b4ee6;color:#fff;font-size:12px;font-weight:800;border-radius:999px;padding:2px 9px;pointer-events:none}
+.blurprev .bhd{position:absolute;right:-16px;bottom:-16px;width:34px;height:34px;background:#5b4ee6;border:3px solid #fff;border-radius:50%;cursor:nwse-resize;touch-action:none;z-index:4}
+.pvloading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;background:rgba(11,15,25,.85);font-size:18px;font-weight:800;z-index:7;text-align:center;padding:16px}
 .pvloading .spin{width:42px;height:42px;border-radius:50%;border:5px solid #ffffff44;border-top-color:#fff;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-#toast{position:fixed;left:16px;right:16px;bottom:104px;z-index:50;background:#fef3c7;color:#92400e;border:1.5px solid #f59e0b;border-radius:14px;padding:14px 16px;font-weight:700;line-height:1.6;display:none;box-shadow:0 6px 24px #0005}
-.ver{font-size:11px;color:#94a3b8;font-weight:400}
-#settingsView{max-width:640px;margin:0 auto;padding:14px}
-.resultwrap{position:relative;background:#000;border-radius:22px;overflow:hidden;max-width:420px;margin:0 auto;aspect-ratio:9/16;max-height:620px}
+#toast{position:fixed;left:16px;right:16px;bottom:112px;z-index:50;background:#fffbeb;color:#92400e;border:1.5px solid #f59e0b;border-radius:14px;padding:14px 16px;font-weight:700;line-height:1.6;display:none;box-shadow:0 6px 24px #0005}
+.ver{font-size:11px;color:#9ca3af;font-weight:400}
+.resultwrap{position:relative;background:#000;border-radius:24px;overflow:hidden;max-width:420px;margin:0 auto;aspect-ratio:9/16;max-height:620px;box-shadow:0 10px 30px rgba(17,24,39,.25)}
 .resultwrap video{width:100%;height:100%;object-fit:contain;display:block}
-#resultPlay{position:absolute;inset:0;margin:auto;width:84px;height:84px;border-radius:50%;border:0;background:#000a;color:#fff;font-size:34px;cursor:pointer}
+#resultPlay{position:absolute;inset:0;margin:auto;width:84px;height:84px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:34px;cursor:pointer}
 .postbadge{position:absolute;top:14px;right:14px;background:#16a34a;color:#fff;font-weight:800;border-radius:999px;padding:6px 14px}
-.resultbar{position:absolute;left:0;right:0;bottom:0;background:#000c;color:#fff;display:flex;justify-content:space-between;gap:10px;padding:12px 16px;font-weight:700}
-.bigsave{display:block;background:#6d28d9;color:#fff;font-size:19px;font-weight:800;text-align:center;padding:17px;border-radius:14px;text-decoration:none}
+.resultbar{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.78);color:#fff;display:flex;justify-content:space-between;gap:10px;padding:12px 16px;font-weight:700}
+.bigsave{display:block;background:#5b4ee6;color:#fff;font-size:19px;font-weight:800;text-align:center;padding:17px;border-radius:15px;text-decoration:none;box-shadow:0 6px 16px rgba(91,78,230,.32)}
 .thumbgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:12px}
 .thumb{position:relative;cursor:pointer}
-.thumb img{width:100%;border-radius:12px;display:block;background:#dbeafe;aspect-ratio:9/16;object-fit:cover}
+.thumb img{width:100%;border-radius:12px;display:block;background:#eceef6;aspect-ratio:9/16;object-fit:cover}
 .thumb[data-k="3x4"] img{aspect-ratio:3/4}.thumb[data-k="16x9"] img{aspect-ratio:16/9}
-.thumb .tlab{font-size:12px;text-align:center;color:#5b7a9d;margin-top:4px;line-height:1.5}
+.thumb .tlab{font-size:12px;text-align:center;color:#6b7280;margin-top:4px;line-height:1.5}
 .thumb .tcheck{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;background:#16a34a;color:#fff;display:none;align-items:center;justify-content:center;font-weight:800}
 .thumb.sel img{outline:3px solid #16a34a}.thumb.sel .tcheck{display:flex}
 .thumb .tedit{width:100%;margin-top:6px;padding:8px;font-size:14px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.chip{border:1.5px solid #1668c7;background:#eef6ff;color:#1668c7;border-radius:999px;padding:9px 14px;font-weight:700;cursor:pointer}
+.chip{border:1.5px solid #5b4ee6;background:#f5f4ff;color:#5b4ee6;border-radius:999px;padding:9px 14px;font-weight:700;cursor:pointer;font-family:inherit}
 .chip.off{opacity:.35;text-decoration:line-through}
-.darkcard{background:linear-gradient(160deg,#0b1e3a,#12325e);color:#fff;border-radius:20px;padding:28px 18px;text-align:center;margin-bottom:14px;box-shadow:0 4px 18px #0f2a4a33}
-.ringwrap{position:relative;width:170px;height:170px;margin:0 auto}
-.ringpct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:800}
-.darktitle{font-size:23px;font-weight:800;margin-top:14px}
-.darksub{color:#bcd7f5;margin-top:6px;line-height:1.6}
-.spin2{display:inline-block;width:18px;height:18px;border-radius:50%;border:3px solid #dbeafe;border-top-color:#1668c7;animation:spin .8s linear infinite;vertical-align:-3px}
-.stepdots{display:flex;gap:6px;margin-top:14px}
-.stepdots div{flex:1;text-align:center;font-size:11px;color:#94a3b8;line-height:1.5}
-.stepdots i{display:block;width:26px;height:26px;line-height:26px;margin:0 auto 4px;border-radius:50%;background:#e8f1fc;color:#5b7a9d;font-style:normal;font-weight:800}
-.stepdots div.on{color:#1668c7;font-weight:700}.stepdots div.on i{background:#1668c7;color:#fff}
+.darkcard{background:linear-gradient(165deg,#0a1f44,#10295c);color:#fff;border-radius:24px;padding:34px 18px 28px;text-align:center;margin-bottom:16px;box-shadow:0 12px 32px rgba(10,31,68,.35)}
+.ringwrap{position:relative;width:176px;height:176px;margin:0 auto}
+.ringpct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:800}
+.darktitle{font-size:24px;font-weight:800;margin-top:16px}
+.darksub{color:#b9cdf2;margin-top:6px;line-height:1.65}
+.spin2{display:inline-block;width:18px;height:18px;border-radius:50%;border:3px solid #e5e7eb;border-top-color:#5b4ee6;animation:spin .8s linear infinite;vertical-align:-3px}
+.stepdots{display:flex;gap:6px;margin-top:16px}
+.stepdots div{flex:1;text-align:center;font-size:11px;color:#9ca3af;line-height:1.5}
+.stepdots i{display:block;width:27px;height:27px;line-height:27px;margin:0 auto 4px;border-radius:50%;background:#eceef6;color:#6b7280;font-style:normal;font-weight:800}
+.stepdots div.on{color:#5b4ee6;font-weight:700}.stepdots div.on i{background:#5b4ee6;color:#fff}
 .stepdots div.done i{background:#16a34a;color:#fff}
-.amber{background:#fef3c7;color:#92400e;border:1.5px solid #f59e0b;border-radius:12px;padding:12px;margin-top:12px;line-height:1.7;font-size:14px}
-#historyView{max-width:640px;margin:0 auto;padding:14px}
-.histrow{border:1.5px solid #dbeafe;border-radius:14px;padding:14px;margin-bottom:10px;line-height:1.7}
-.histrow a{color:#1668c7;font-weight:700}
-.langrow{display:flex;justify-content:space-between;align-items:center;border:1.5px solid #dbeafe;border-radius:14px;padding:15px;margin:10px 0;cursor:pointer;font-size:17px}
-.langrow:has(input:checked){border-color:#4f46e5;background:#eef2ff}
-.langrow input{width:24px;height:24px;accent-color:#4f46e5}
-.keycard{border:1.5px solid #dbeafe;border-radius:16px;padding:16px;margin-top:16px}
-.badge2{background:#e8f1fc;color:#1668c7;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:800}
+.amber{background:#fffbeb;color:#92400e;border:1px solid #fde68a;border-radius:14px;padding:13px 14px;margin-top:12px;line-height:1.75;font-size:14px}
+.histrow{border:1px solid #e7e9f2;border-radius:16px;padding:15px;margin-bottom:10px;line-height:1.7;background:#fff}
+.histrow a{color:#5b4ee6;font-weight:700}
+.langrow{display:flex;justify-content:space-between;align-items:center;border:1.5px solid #e5e7eb;border-radius:16px;padding:17px;margin:10px 0;cursor:pointer;font-size:17px;background:#fff}
+.langrow:has(input:checked){border-color:#5b4ee6;background:#f5f4ff}
+.langrow input{width:25px;height:25px;accent-color:#5b4ee6}
+.keycard{border:1px solid #e7e9f2;border-radius:18px;padding:18px;margin-top:16px;background:#fff}
+.badge2{background:#eef2ff;color:#5b4ee6;border-radius:999px;padding:3px 11px;font-size:13px;font-weight:800}
 .badge2.req{background:#fef3c7;color:#92400e}
-.guide{background:#f1f7fe;border-radius:14px;padding:14px;margin:12px 0;line-height:1.7}
+.guide{background:#f6f7fb;border-radius:15px;padding:15px;margin:12px 0;line-height:1.75}
 .guide ol{margin:8px 0 0;padding-left:22px}
-.btn.dark{background:#0f172a;color:#fff;text-decoration:none}
-.btn.danger{background:#fff;color:#dc2626;margin-top:8px}
 .storegrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
-.storebox{background:#f1f7fe;border-radius:14px;padding:14px;line-height:1.7}
-input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-radius:12px;font-size:16px;background:#fff;color:#0f2a4a}
-.tl{font-size:13px;line-height:1.7;background:#f1f7fe;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
+.storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
+.tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 </style></head><body>
-<div class="top"><div class="logo"><span>Y&amp;S</span> Recap</div><span style="display:flex;gap:8px"><button class="btn" id="historyBtn">🕘 History</button><button class="btn" id="settingsBtn">⚙️ ဆက်တင်</button></span></div>
+<div class="top"><div class="topl"><span class="burger">☰</span><span class="logobox">▶</span><span class="logo">Y&amp;S Recap</span></div><span class="topr"><button class="setlink" id="settingsBtn">ဆက်တင်</button><button class="histcircle" id="historyBtn" title="Job History">0</button></span></div>
 <div class="wrap" id="mainWrap">
 
 <div class="card" id="stepsCard">
@@ -150,7 +165,7 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
   <div class="divider">သို့မဟုတ် Link ထည့်ပါ</div>
   <div class="linkrow"><input type="text" id="link" placeholder="🔗 TikTok / YouTube link">
   <button class="btn" id="pasteBtn">Paste</button></div>
-  <button class="btn primary" id="dlLink" style="margin-top:10px;background:#dbeafe;color:#7c9cc4">⬇ Link ကနေ ဒေါင်းမယ်</button>
+  <button class="btn primary" id="dlLink" style="margin-top:10px;background:#e5e7eb;color:#8b93b8">⬇ Link ကနေ ဒေါင်းမယ်</button>
   <div class="note">ℹ️ ဘာသာပြန်တာကို Gemini မှာ ကိုယ်တိုင် လုပ်ရမယ် — Transcript + Prompt ထွက်လာရင် Copy ကူးပြီး Gemini မှာ ဘာသာပြန်၊ JSON ပြန်ထည့်ရုံပဲ။</div>
 </div>
 
@@ -177,10 +192,10 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
   <div style="margin-top:14px">
     <b>✂️ ဖြတ်မယ် (Trim)</b>
     <div class="note">မူရင်း Video ကို စချိန်–ဆုံးချိန် ရွေးဖြတ်ပြီး အဲ့အပိုင်းပဲ ဆက်လုပ်မယ်။</div>
-    <label class="lab">စချိန် <span id="trimStartLab" style="float:right;color:#1668c7">0:00</span></label>
+    <label class="lab">စချိန် <span id="trimStartLab" style="float:right;color:#5b4ee6">0:00</span></label>
     <div class="trimgrid"><input type="range" id="trim_start_range" min="0" max="0" step="0.1" value="0">
     <input type="number" id="trim_start" min="0" step="0.1" value="0"></div>
-    <label class="lab">ဆုံးချိန် <span id="trimEndLab" style="float:right;color:#1668c7">0:00</span></label>
+    <label class="lab">ဆုံးချိန် <span id="trimEndLab" style="float:right;color:#5b4ee6">0:00</span></label>
     <div class="trimgrid"><input type="range" id="trim_end_range" min="0" max="0" step="0.1" value="0">
     <input type="number" id="trim_end" min="0" step="0.1" value="0"></div>
     <div class="note" id="trimDurLab">ဖြတ်မည့်အပိုင်း: အပြည့်</div>
@@ -231,12 +246,12 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
     <select id="voice"><option value="thiha">T · Thiha — ကျား · မြန်မာ</option>
     <option value="nilar">N · Nilar — မ · မြန်မာ</option>
     <option value="gtts">G · Google အမျိုးသမီး AI</option></select>
-    <label class="lab">အမြန်နှုန်း <span class="val" id="speedVal" style="float:right;color:#1668c7">1 (ပုံမှန်)</span></label>
+    <label class="lab">အမြန်နှုန်း <span class="val" id="speedVal" style="float:right;color:#5b4ee6">1 (ပုံမှန်)</span></label>
     <div class="sl"><button data-t="voice_speed_60" data-d="-1">−</button>
     <input type="range" id="voice_speed_60" min="1" max="60" step="1" value="1">
     <button data-t="voice_speed_60" data-d="1">＋</button></div>
     <div class="note">1 = ပုံမှန်၊ ကိန်းကြီးလေ မြန်လေ (1–60)</div>
-    <label class="lab">အသံနိမ့်မြင့် <span id="pitchVal" style="float:right;color:#1668c7">+4Hz</span></label>
+    <label class="lab">အသံနိမ့်မြင့် <span id="pitchVal" style="float:right;color:#5b4ee6">+4Hz</span></label>
     <div class="sl"><button data-t="pitch" data-d="-1">−</button>
     <input type="range" id="pitch" min="-10" max="10" step="1" value="4">
     <button data-t="pitch" data-d="1">＋</button></div>
@@ -265,7 +280,7 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
       <div class="note" id="customFontName">ကိုယ်ကြိုက်တဲ့ မြန်မာဖောင့် ထည့်ရင် စာတန်းမှာ အဲ့ဖောင့် သုံးမယ် (10MB အထိ)။</div>
       <button class="btn" id="customFontRemove" style="display:none;margin-top:6px">↺ ကိုယ့်ဖောင့် ဖယ်ပြီး ပုံမှန်ဖောင့် ပြန်သုံးမယ်</button>
     </div>
-    <label class="lab">စာလုံးအရွယ်အစား <span id="subSizeVal" style="float:right;color:#1668c7">40px</span></label>
+    <label class="lab">စာလုံးအရွယ်အစား <span id="subSizeVal" style="float:right;color:#5b4ee6">40px</span></label>
     <div class="sl"><button data-t="sub_size" data-d="-1">−</button>
     <input type="range" id="sub_size" min="24" max="72" step="1" value="40">
     <button data-t="sub_size" data-d="1">＋</button></div>
@@ -275,10 +290,10 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
       <button data-c="#ffff00" style="background:#ffff00" title="အဝါ"></button>
       <button data-c="#22c55e" style="background:#22c55e" title="အစိမ်း"></button>
       <button data-c="#ec4899" style="background:#ec4899" title="ပန်းရောင်"></button>
-      <button data-c="#38bdf8" style="background:#38bdf8" title="အပြာ"></button>
+      <button data-c="#818cf8" style="background:#818cf8" title="အပြာ"></button>
       <input type="color" id="sub_color" value="#ffffff">
     </div>
-    <label class="lab">Outline အထူ <span id="subOutlineVal" style="float:right;color:#1668c7">3</span></label>
+    <label class="lab">Outline အထူ <span id="subOutlineVal" style="float:right;color:#5b4ee6">3</span></label>
     <div class="sl"><button data-t="sub_outline" data-d="-0.5">−</button>
     <input type="range" id="sub_outline" min="0" max="6" step="0.5" value="3">
     <button data-t="sub_outline" data-d="0.5">＋</button></div>
@@ -290,7 +305,7 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
       <button data-c="#1e3a8a" style="background:#1e3a8a" title="အပြာရင့်"></button>
       <input type="color" id="sub_outline_color" value="#000000">
     </div>
-    <label class="lab">နေရာ (အောက်ခြေမှ အကွာ) <span id="subBottomVal" style="float:right;color:#1668c7">31%</span></label>
+    <label class="lab">နေရာ (အောက်ခြေမှ အကွာ) <span id="subBottomVal" style="float:right;color:#5b4ee6">31%</span></label>
     <div class="sl"><button data-t="sub_bottom_pct" data-d="-1">−</button>
     <input type="range" id="sub_bottom_pct" min="2" max="92" step="1" value="31">
     <button data-t="sub_bottom_pct" data-d="1">＋</button></div>
@@ -299,24 +314,24 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
       <button data-v="left">ဘယ်</button><button data-v="center" class="on">အလယ်</button><button data-v="right">ညာ</button>
     </div>
     <div class="note">အပေါ် Preview မှာ စာတန်းပုံစံ အတိုင်း မြင်ရမယ်။ <b>စာတန်းကို လက်နဲ့ ဖိဆွဲပြီး</b> ကိုယ်လိုချင်တဲ့နေရာ ရွှေ့လို့ရပါတယ်။</div>
-    <hr style="border:0;border-top:1px solid #dbeafe;margin:16px 0">
+    <hr style="border:0;border-top:1px solid #e5e7eb;margin:16px 0">
     <div class="rowline"><div><b>Blur အကွက် (မူရင်းစာတန်း ဖုံး)</b>
     <div class="note">Preview မှာ အပြာဘောင် Blur အကွက် ပေါ်မယ် — လက်နဲ့ ဖိဆွဲပြီး နေရာရွှေ့ပါ၊ အောက်ညာထောင့် အဝိုင်းကို ဆွဲပြီး အရွယ်ချိန်ပါ</div></div>
     <button class="switch on" id="blurOn" aria-label="Blur အကွက် ဖွင့်/ပိတ်"></button></div>
     <div class="rowline"><b>အကွက်အပြည့် (အကျယ် 100%)</b><button class="switch on" id="blurFull"></button></div>
-    <label class="lab">အကျယ် <span id="bwVal" style="float:right;color:#1668c7">100%</span></label>
+    <label class="lab">အကျယ် <span id="bwVal" style="float:right;color:#5b4ee6">100%</span></label>
     <div class="sl"><button data-t="blur_width_pct" data-d="-1">−</button>
     <input type="range" id="blur_width_pct" min="10" max="100" step="1" value="100">
     <button data-t="blur_width_pct" data-d="1">＋</button></div>
-    <label class="lab">အမြင့် <span id="bhVal" style="float:right;color:#1668c7">10%</span></label>
+    <label class="lab">အမြင့် <span id="bhVal" style="float:right;color:#5b4ee6">10%</span></label>
     <div class="sl"><button data-t="blur_height_pct" data-d="-1">−</button>
     <input type="range" id="blur_height_pct" min="3" max="40" step="1" value="10">
     <button data-t="blur_height_pct" data-d="1">＋</button></div>
-    <label class="lab">နေရာ ဘယ်–ညာ (ဘယ်ဘက်မှ) <span id="blVal" style="float:right;color:#1668c7">0%</span></label>
+    <label class="lab">နေရာ ဘယ်–ညာ (ဘယ်ဘက်မှ) <span id="blVal" style="float:right;color:#5b4ee6">0%</span></label>
     <div class="sl"><button data-t="blur_left_pct" data-d="-1">−</button>
     <input type="range" id="blur_left_pct" min="0" max="90" step="1" value="0">
     <button data-t="blur_left_pct" data-d="1">＋</button></div>
-    <label class="lab">အောက်ခြေမှ အကွာ <span id="bbVal" style="float:right;color:#1668c7">31%</span></label>
+    <label class="lab">အောက်ခြေမှ အကွာ <span id="bbVal" style="float:right;color:#5b4ee6">31%</span></label>
     <div class="sl"><button data-t="blur_bottom_pct" data-d="-1">−</button>
     <input type="range" id="blur_bottom_pct" min="0" max="80" step="1" value="31">
     <button data-t="blur_bottom_pct" data-d="1">＋</button></div>
@@ -326,40 +341,40 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
     <div class="rowline"><b>Watermark စာ</b><button class="switch on" id="wmOn"></button></div>
     <input type="text" id="watermark_text" value="Y&SRECAP">
     <div class="note">English သာ (A–Z၊ ဂဏန်း၊ သင်္ကေတ)</div>
-    <label class="lab">စာလုံးအရွယ် <span id="wmSizeVal" style="float:right;color:#1668c7">30px</span></label>
+    <label class="lab">စာလုံးအရွယ် <span id="wmSizeVal" style="float:right;color:#5b4ee6">30px</span></label>
     <div class="sl"><button data-t="watermark_size" data-d="-1">−</button>
     <input type="range" id="watermark_size" min="12" max="80" step="1" value="30">
     <button data-t="watermark_size" data-d="1">＋</button></div>
-    <label class="lab">အလင်းပိတ် (Opacity) <span id="wmOpVal" style="float:right;color:#1668c7">25%</span></label>
+    <label class="lab">အလင်းပိတ် (Opacity) <span id="wmOpVal" style="float:right;color:#5b4ee6">25%</span></label>
     <div class="sl"><button data-t="watermark_opacity" data-d="-1">−</button>
     <input type="range" id="watermark_opacity" min="0" max="100" step="1" value="25">
     <button data-t="watermark_opacity" data-d="1">＋</button></div>
 
-    <hr style="border:0;border-top:1px solid #dbeafe;margin:18px 0">
+    <hr style="border:0;border-top:1px solid #e5e7eb;margin:18px 0">
     <b>🛡️ Copyright ကာကွယ်</b>
     <div class="note">⚠️ Copyright လုံးဝ မထိဘူးလို့ အာမမခံနိုင်ပါ၊ အန္တရာယ် လျှော့ပေးတာပါ။ မူရင်းအသံ 0% (Narration အသံပဲ ပါမယ်)။</div>
-    <label class="lab">Zoom <span id="zoomVal" style="float:right;color:#1668c7">1.03</span></label>
+    <label class="lab">Zoom <span id="zoomVal" style="float:right;color:#5b4ee6">1.03</span></label>
     <div class="sl"><button data-t="zoom" data-d="-0.01">−</button>
     <input type="range" id="zoom" min="1" max="1.3" step="0.01" value="1.03">
     <button data-t="zoom" data-d="0.01">＋</button></div>
     <div class="rowline"><b>ဘယ်ညာ ပြောင်းပြန် (Flip)</b><button class="switch" id="hflip"></button></div>
-    <label class="lab">Video အမြန်နှုန်း <span id="vspVal" style="float:right;color:#1668c7">100%</span></label>
+    <label class="lab">Video အမြန်နှုန်း <span id="vspVal" style="float:right;color:#5b4ee6">100%</span></label>
     <div class="sl"><button data-t="video_speed_pct" data-d="-1">−</button>
     <input type="range" id="video_speed_pct" min="95" max="110" step="1" value="100">
     <button data-t="video_speed_pct" data-d="1">＋</button></div>
-    <label class="lab">အလင်း (Brightness) <span id="brightVal" style="float:right;color:#1668c7">0%</span></label>
+    <label class="lab">အလင်း (Brightness) <span id="brightVal" style="float:right;color:#5b4ee6">0%</span></label>
     <div class="sl"><button data-t="brightness" data-d="-0.01">−</button>
     <input type="range" id="brightness" min="-0.3" max="0.3" step="0.01" value="0">
     <button data-t="brightness" data-d="0.01">＋</button></div>
-    <label class="lab">Contrast <span id="contrastVal" style="float:right;color:#1668c7">100%</span></label>
+    <label class="lab">Contrast <span id="contrastVal" style="float:right;color:#5b4ee6">100%</span></label>
     <div class="sl"><button data-t="contrast" data-d="-0.01">−</button>
     <input type="range" id="contrast" min="0.7" max="1.3" step="0.01" value="1">
     <button data-t="contrast" data-d="0.01">＋</button></div>
-    <label class="lab">အရောင်တောက် (Saturation) <span id="satVal" style="float:right;color:#1668c7">100%</span></label>
+    <label class="lab">အရောင်တောက် (Saturation) <span id="satVal" style="float:right;color:#5b4ee6">100%</span></label>
     <div class="sl"><button data-t="saturation" data-d="-0.01">−</button>
     <input type="range" id="saturation" min="0.5" max="1.5" step="0.01" value="1">
     <button data-t="saturation" data-d="0.01">＋</button></div>
-    <label class="lab">အရောင်ရွှေ့ (Hue) <span id="hueVal" style="float:right;color:#1668c7">0°</span></label>
+    <label class="lab">အရောင်ရွှေ့ (Hue) <span id="hueVal" style="float:right;color:#5b4ee6">0°</span></label>
     <div class="sl"><button data-t="hue" data-d="-1">−</button>
     <input type="range" id="hue" min="-30" max="30" step="1" value="0">
     <button data-t="hue" data-d="1">＋</button></div>
@@ -368,7 +383,7 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
     <div class="swatches" id="borderSw">
       <button data-c="#000000" style="background:#000000" title="အမည်း"></button>
       <button data-c="#ffffff" style="background:#ffffff" title="အဖြူ"></button>
-      <button data-c="#1668c7" style="background:#1668c7" title="အပြာ"></button>
+      <button data-c="#5b4ee6" style="background:#5b4ee6" title="အပြာ"></button>
       <button data-c="#facc15" style="background:#facc15" title="အဝါ"></button>
       <input type="color" id="border_color" value="#000000">
     </div>
@@ -397,7 +412,7 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
     <div class="ringwrap">
       <svg width="170" height="170" viewBox="0 0 170 170">
         <circle cx="85" cy="85" r="74" fill="none" stroke="#ffffff2b" stroke-width="13"/>
-        <circle id="ringFill" cx="85" cy="85" r="74" fill="none" stroke="#38bdf8" stroke-width="13"
+        <circle id="ringFill" cx="85" cy="85" r="74" fill="none" stroke="#818cf8" stroke-width="13"
           stroke-linecap="round" stroke-dasharray="465" stroke-dashoffset="465"
           transform="rotate(-90 85 85)"/>
       </svg>
@@ -462,9 +477,9 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
     <a id="dlAudio" download class="btn" style="flex:1;text-align:center;text-decoration:none">🎙 Video အသံ</a>
   </div>
   <div style="display:flex;gap:14px;margin-top:12px;flex-wrap:wrap">
-    <a id="dlSrt" download style="font-weight:700;color:#1668c7">SRT ↓ ဒေါင်း</a>
-    <a id="dlNarration" download style="font-weight:700;color:#1668c7">Narration စာသား ↓</a>
-    <a id="dlCaption" download style="font-weight:700;color:#1668c7">Title + Caption ↓</a>
+    <a id="dlSrt" download style="font-weight:700;color:#5b4ee6">SRT ↓ ဒေါင်း</a>
+    <a id="dlNarration" download style="font-weight:700;color:#5b4ee6">Narration စာသား ↓</a>
+    <a id="dlCaption" download style="font-weight:700;color:#5b4ee6">Title + Caption ↓</a>
   </div>
   <div class="note" id="meta"></div>
 
@@ -477,7 +492,7 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
     <div id="thumbEdit" style="display:none;margin-top:12px">
       <label class="lab">Thumbnail ခေါင်းစဉ်</label>
       <input type="text" id="thumbTitle">
-      <label class="lab">ပုံယူမည့်နေရာ <span id="thumbPctVal" style="float:right;color:#1668c7">15%</span></label>
+      <label class="lab">ပုံယူမည့်နေရာ <span id="thumbPctVal" style="float:right;color:#5b4ee6">15%</span></label>
       <input type="range" id="thumbPct" min="0" max="95" step="1" value="15" style="width:100%">
       <button class="btn primary" id="thumbApply" style="margin-top:8px">✎ ပြင်ပြီး ပြန်ထုတ်မည်</button>
     </div>
@@ -560,7 +575,7 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
 <div class="note">English သာ (A–Z၊ ဂဏန်း၊ သင်္ကေတ)</div>
 <label class="lab">Logo</label>
 <div style="display:flex;gap:14px;align-items:center">
-<div id="logoCircle" style="width:76px;height:76px;border-radius:50%;background:#e8f1fc;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:28px;flex:none">🖼️</div>
+<div id="logoCircle" style="width:76px;height:76px;border-radius:50%;background:#eef2ff;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:28px;flex:none">🖼️</div>
 <div><button class="btn" id="logoBtn">Logo တင်မယ်</button>
 <button class="btn" id="logoRemove" style="display:none;margin-top:8px">Logo ဖယ်မယ်</button>
 <div class="note">PNG (သို့) JPG၊ အဝိုင်းဖြတ်ပြမယ်။ Render မှာ ညာဘက်အပေါ်ထောင့်မှာ ထည့်မယ်။</div></div></div>
@@ -615,7 +630,7 @@ input[type=password]{width:100%;padding:13px;border:1.5px solid #cfe3f7;border-r
 </div>
 
 <div id="toast" role="alert"></div>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-21-2025</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-21-2050</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -703,7 +718,7 @@ let downloadId='', blurCount=0, currentJob='';
 const state={mode:'ai',ratio:'9:16',sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.69},
 blurBox:{enabled:true,x:0,y:0.59,w:1,h:0.10}}; // full-width default over original subtitles
 let objUrl=''; let videoDur=0, trimPlaying=false, customFontFamily='';
-let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',previewPoll=null; // translation: manual Copy/Paste via Gemini only
+let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',previewPoll=null,previewXhr=null,previewReady=false; // translation: manual Copy/Paste via Gemini only
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
 segWire('subAlignSeg',v=>{state.sub_align=v;state.sub_pos.x=v==='left'?0.08:v==='right'?0.92:0.5;syncSubPrev();});
@@ -929,7 +944,7 @@ if($('fit').value==='crop'&&state.crop){const c=state.crop;
 pos=Math.round((c.x+c.w/2)*100)+'% '+Math.round((c.y+c.h/2)*100)+'%';}
 v.style.objectPosition=pos;im.style.objectPosition=pos;}
 requestAnimationFrame(()=>{renderCrop();syncBlurPrev();});}
-function resetPreviewFrame(){frameFor='';frameBusy=false;srcW=0;srcH=0;
+function resetPreviewFrame(){frameFor='';frameBusy=false;srcW=0;srcH=0;previewReady=false;if(previewXhr){try{previewXhr.abort();}catch(e){}previewXhr=null;}
 previewUploadId='';if(previewPoll){clearInterval(previewPoll);previewPoll=null;}
 const im=$('pvFrame');im.style.display='none';im.removeAttribute('src');
 if(frameUrl){URL.revokeObjectURL(frameUrl);frameUrl='';}
@@ -941,7 +956,7 @@ const key=f.name+'|'+f.size+'|'+(f.lastModified||0);
 if(frameBusy||(!manual&&frameFor===key))return;
 frameBusy=true;frameFor=key;$('frameBtn').disabled=true;
 const fd=new FormData();fd.append('video',f);
-const xhr=new XMLHttpRequest();xhr.open('POST','/api/preview-upload');
+const xhr=new XMLHttpRequest();previewXhr=xhr;xhr.open('POST','/api/preview-upload');
 $('frameStatus').textContent='Preview တင်နေဆဲ… 0%';
 xhr.upload.onprogress=e=>{if(e.lengthComputable)
 $('frameStatus').textContent='Preview တင်နေဆဲ… '+Math.round(e.loaded/e.total*100)+'%';};
@@ -963,7 +978,7 @@ if(d.width&&d.height)setSrcDims(d.width,d.height);
 if(d.poster&&$('pvFrame').style.display!=='block'){
 const im=$('pvFrame');im.onload=()=>{im.style.display='block';applyPreviewMode();};
 im.src='/api/preview-upload/'+previewUploadId+'/poster';}
-if(d.status==='ready'){clearInterval(previewPoll);previewPoll=null;
+if(d.status==='ready'){previewReady=true;clearInterval(previewPoll);previewPoll=null;
 frameBusy=false;$('frameBtn').disabled=false;
 const v=$('pv');v.muted=true;v.playsInline=true;v.preload='auto';
 v.src='/api/preview-upload/'+previewUploadId+'/video';if(v.load)v.load();
@@ -1090,8 +1105,18 @@ $('go').onclick=async()=>{
 await resolveRenderMode();
 const file=$('video').files[0];
 if(!file&&!downloadId){alert('Video အရင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ');return;}
-const fd=new FormData();
-if(previewUploadId)fd.append('upload_id',previewUploadId); // reuse preview upload
+// Stop competing preview upload/poll: it eats mobile bandwidth + server
+// memory (512MB) and can reset the job upload. Reuse preview original
+// ONLY when its transcode already finished; otherwise upload file direct.
+if(previewPoll){clearInterval(previewPoll);previewPoll=null;}
+if(previewXhr&&!previewUploadId){try{previewXhr.abort();}catch(e){}previewXhr=null;frameBusy=false;}
+let usePreview=!!(previewUploadId&&previewReady);
+if(previewUploadId&&!previewReady)previewUploadId='';
+const _logoData=settings.brand_apply?localStorage.getItem(LOGO_KEY):null;
+let _logoBlob=null;
+if(_logoData){try{_logoBlob=await (await fetch(_logoData)).blob();}catch(e){}}
+const buildFd=()=>{const fd=new FormData();
+if(usePreview)fd.append('upload_id',previewUploadId);
 else if(file)fd.append('video',file);
 if(downloadId)fd.append('download_id',downloadId);
 fd.append('translation_mode','manual');fd.append('mode',state.mode);
@@ -1099,9 +1124,7 @@ fd.append('render_mode',renderModeChoice);
 fd.append('source_language',settings.source_lang||'auto');
 fd.append('output_language',settings.output_lang||'my');
 fd.append('brand_apply',settings.brand_apply?'1':'0');
-const _logoData=settings.brand_apply?localStorage.getItem(LOGO_KEY):null;
-if(_logoData){try{const _lb=await (await fetch(_logoData)).blob();
-fd.append('brand_logo',_lb,'brand_logo.png');fd.append('logo_on','1');}catch(e){}}
+if(_logoBlob){fd.append('brand_logo',_logoBlob,'brand_logo.png');fd.append('logo_on','1');}
 fd.append('ratio',state.ratio);fd.append('fit',$('fit').value);
 ['voice','voice_speed_60','pitch','clarity','gap_speed','output_quality',
 'blur_width_pct','blur_height_pct','blur_left_pct','blur_bottom_pct','watermark_text','watermark_size','watermark_opacity',
@@ -1123,6 +1146,7 @@ fd.append('blur_enabled',state.blurBox.enabled?'1':'0');
 fd.append('blur_x',state.blurBox.x.toFixed(4));fd.append('blur_y',state.blurBox.y.toFixed(4));
 fd.append('blur_w',state.blurBox.w.toFixed(4));fd.append('blur_h',state.blurBox.h.toFixed(4));
 fd.append('watermark_on',$('wmOn').classList.contains('on')?'1':'0');
+return fd;};
 curFileName=file?file.name:($('editorName').textContent||'Link Video');
 curFileDur=videoDur||pv.duration||0;
 $('go').disabled=true;$('err').style.display='none';$('done').style.display='none';
@@ -1131,16 +1155,52 @@ $('manualCard').style.display='none';$('prog').style.display='block';
 updateProcessing({status:'running',step:'upload',percent:0,step_label:'ဗီဒီယို upload လုပ်နေသည်...'});
 $('progNote').textContent='Upload လုပ်နေချိန် Page မပိတ်ပါနဲ့။ အင်တာနက် ပြတ်ရင် Upload အစက ပြန်စရနိုင်ပါတယ်။';
 $('prog').scrollIntoView({behavior:'smooth'});
-try{const d=await new Promise((res,rej)=>{const xhr=new XMLHttpRequest();
-xhr.open('POST','/api/jobs');
-const _ak=localStorage.getItem(AKEY),_gk=localStorage.getItem(GKEY);
+try{
+const cleanKey=k=>{k=(k||'').replace(/\s+/g,'');return /^[\x21-\x7E]+$/.test(k)?k:'';};
+const wakeServer=async()=>{for(let n=0;n<8;n++){
+try{const c=new AbortController();const t=setTimeout(()=>c.abort(),20000);
+const r=await fetch('/api/health',{signal:c.signal,cache:'no-store'});clearTimeout(t);
+if(r.ok)return true;}catch(e){}
+updateProcessing({status:'running',step:'upload',percent:0,
+step_label:'Server နိုးနေဆဲ… ခဏစောင့်ပါ ('+(n+1)+')'});
+await new Promise(r=>setTimeout(r,4000));}return false;};
+await wakeServer();
+const uploadOnce=(attempt)=>new Promise((res,rej)=>{
+const xhr=new XMLHttpRequest();xhr.open('POST','/api/jobs');
+const _ak=cleanKey(localStorage.getItem(AKEY)),_gk=cleanKey(localStorage.getItem(GKEY));
 if(_ak)xhr.setRequestHeader('X-AssemblyAI-Key',_ak);
 if(_gk)xhr.setRequestHeader('X-Gemini-Key',_gk);
 xhr.upload.onprogress=e=>{if(e.lengthComputable){const pc=Math.round(e.loaded/e.total*100);
-updateProcessing({status:'running',step:'upload',percent:pc,step_label:'ဗီဒီယို upload လုပ်နေသည်... '+pc+'%'});}};
+updateProcessing({status:'running',step:'upload',percent:pc,
+step_label:'ဗီဒီယို upload လုပ်နေသည်... '+pc+'%'+(attempt>1?' (ကြိုးစားမှု '+attempt+')':'')});}};
 xhr.onload=()=>{let j={};try{j=JSON.parse(xhr.responseText);}catch(e){}
-if(xhr.status>=200&&xhr.status<300)res(j);else rej(new Error(j.detail||'Upload မအောင်မြင်ပါ'));};
-xhr.onerror=()=>rej(new Error('Upload မအောင်မြင်ပါ — အင်တာနက် စစ်ပါ'));xhr.send(fd);});
+if(xhr.status>=200&&xhr.status<300&&j.job_id)res(j);
+else{let det=j.detail||xhr.responseText||'';
+if(Array.isArray(det))det=det.map(x=>x.msg||JSON.stringify(x)).join('; ');
+const err=new Error('Upload မအောင်မြင်ပါ (HTTP '+xhr.status+')'+(det?': '+String(det).slice(0,300):''));
+err.status=xhr.status;err.detail=String(det||'');rej(err);}};
+xhr.onerror=()=>{const err=new Error('Upload မအောင်မြင်ပါ — Server နဲ့ ဆက်သွယ်မှု ပြတ်သွားပါတယ် (Server Restart / အင်တာနက် / VPN ကြောင့် ဖြစ်နိုင်ပါတယ်)');
+err.status=0;rej(err);};
+xhr.ontimeout=()=>{const err=new Error('Upload အချိန်ကျော်သွားပါတယ် — အင်တာနက် နှေးနေနိုင်ပါတယ်');
+err.status=0;rej(err);};
+xhr.send(buildFd());});
+let d=null,lastErr=null;
+for(let attempt=1;attempt<=3;attempt++){
+try{d=await uploadOnce(attempt);break;}
+catch(e){lastErr=e;
+const stalePreview=usePreview&&e.status===400&&/Preview Upload/.test(e.detail||e.message);
+if(stalePreview){usePreview=false;previewUploadId='';previewReady=false;
+updateProcessing({status:'running',step:'upload',percent:0,
+step_label:'Preview အဟောင်း မတွေ့လို့ Video ကို တိုက်ရိုက် ပြန်တင်နေသည်...'});
+continue;}
+const retryable=!e.status||[502,503,504].includes(e.status);
+if(!retryable||attempt===3)break;
+updateProcessing({status:'running',step:'upload',percent:0,
+step_label:'Upload ပြတ်သွားလို့ အလိုအလျောက် ပြန်ကြိုးစားနေသည်... ('+(attempt+1)+'/3)'});
+await new Promise(r=>setTimeout(r,3000*attempt));
+await wakeServer();}}
+if(!d)throw new Error((lastErr?lastErr.message:'Upload မအောင်မြင်ပါ')+
+' — ၃ ကြိမ် ကြိုးစားပြီးပါပြီ။ VPN ဖွင့်ထားရင် ပိတ်ပြီး၊ Wi-Fi ကောင်းကောင်းနဲ့ ↻ ပြန်စမည် နှိပ်ပါ။');
 currentJob=d.job_id;histUpsert(currentJob,{status:'running',name:curFileName,duration:curFileDur});poll();
 }catch(e){showErr(e.message);}};
 function fmtDur(s){s=Math.max(0,Math.round(s||0));const m=Math.floor(s/60);
