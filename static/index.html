@@ -142,7 +142,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-24-2300 */
+/* DeepClip exact-match palette v2026-12-24-2330 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -195,7 +195,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-24-2300 */
+/* DeepClip studio exact match v2026-12-24-2330 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -752,7 +752,7 @@ input[type=range]{accent-color:#4f46e5}
 </div>
 
 <div id="toast" role="alert"></div>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-24-2300</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-24-2330</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1261,7 +1261,7 @@ wireSwatches('borderSw','border_color');
 $('border_color').oninput=()=>{markSwatches('borderSw','border_color');syncCopyrightPrev();};
 markSwatches('borderSw','border_color');
 // start
-$('go').onclick=async()=>{
+async function serverGoFlow(){
 await resolveRenderMode();
 const file=$('video').files[0];
 if(!file&&!downloadId){alert('Video အရင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ');return;}
@@ -1661,7 +1661,7 @@ function wrapText(ctx,text,maxW,maxLines){
 async function startPhoneRender(job){
   if(phoneRenderRunning&&phoneJobId===currentJob)return;
   phoneRenderRunning=true;phoneJobId=currentJob;phoneRenderCancel=false;
-  $('phoneFallbackBtn').style.display='block';
+  $('phoneFallbackBtn').style.display=(job.plan&&job.plan.phone_first)?'none':'block';
   $('stopBtn').style.display='block';
   let wakeLock=null;
   try{
@@ -2215,6 +2215,381 @@ $('gemTabManual').onclick=()=>{
 document.querySelectorAll('#tabs button').forEach(b=>{
   if(b.dataset.p==='pGemini')b.addEventListener('click',syncGeminiTab);});
 
+// ---- Phone-first flow (DeepClip-style): audio-only upload, direct
+// AssemblyAI/Gemini from browser, Thiha TTS batch, browser sync plan,
+// phone WebCodecs render. Server full-upload flow kept as fallback.
+/*PHONE_FIRST_PURE_START*/
+function ysMergeLines(transcript){
+  const lines=[];
+  for(const s of [...transcript].sort((a,b)=>a.start-b.start)){
+    const start=+s.start,end=+s.end,text=String(s.text||'').trim();
+    if(!text||end<=start)continue;
+    const last=lines[lines.length-1];
+    if(last&&last.end-last.start<2&&start-last.end<1&&end-last.start<=8){
+      last.end=end;last.text+=text;
+    }else lines.push({start:start,end:end,text:text});
+  }
+  lines.forEach((l,i)=>{l.id=i+1;l.duration=Math.round((l.end-l.start)*10)/10;});
+  return lines;
+}
+function ysAssemblySegments(data){
+  const out=[];
+  for(const u of (data.utterances||[])){
+    const text=String(u.text||'').trim();
+    if(text)out.push({start:Math.round(u.start/10)/100,
+      end:Math.round(u.end/10)/100,text:text});
+  }
+  if(out.length)return out.filter(x=>x.end>x.start);
+  let cur=null;
+  for(const w of (data.words||[])){
+    const text=String(w.text||'').trim();if(!text)continue;
+    const start=w.start/1000,end=w.end/1000;
+    if(!cur)cur={start:start,end:end,text:text};
+    else if(start-cur.end>0.8||end-cur.start>8){out.push(cur);
+      cur={start:start,end:end,text:text};}
+    else{cur.end=end;
+      cur.text+=(/[ 。，]$/.test(cur.text)?'':' ')+text;}
+    if(/[。！？.!?]$/.test(cur.text.trim())&&cur.end-cur.start>=2){
+      out.push(cur);cur=null;}
+  }
+  if(cur)out.push(cur);
+  return out.map(x=>({start:Math.round(x.start*100)/100,
+    end:Math.round(x.end*100)/100,text:x.text.trim()}))
+    .filter(x=>x.end>x.start);
+}
+function ysBuildPrompt(lines,mode,sourceLanguage){
+  const n=lines.length;
+  const inputs=lines.map(l=>'ID: '+l.id+' | Duration: '+l.duration+
+    's | Text: "'+l.text+'"').join('\n');
+  const modeNote={pro:' PRO MODE: use richer, more polished storytelling and stronger hooks, still natural spoken Burmese.',
+    subtitle:' SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions.',
+    script:' SCRIPT MODE: retell as an engaging recap script in your own words, following the actions in order.'}[mode]||'';
+  return 'You are a professional video dubbing translator.'+modeNote+
+  ' You MUST translate the following '+(sourceLanguage==='en'?'English':'Chinese')+
+  ' subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {"translations": [exactly '+n+' strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nInputs:\n'+inputs;
+}
+function ysParseTranslation(content,lines){
+  let text=String(content||'').trim()
+    .replace(/^```(?:json)?|```$/gm,'').trim();
+  let data;
+  try{data=JSON.parse(text);}
+  catch(e){const m=text.match(/\{[\s\S]*\}/);
+    if(!m)throw new Error('JSON ဖတ်လို့ မရပါ');data=JSON.parse(m[0]);}
+  const tr=data.translations;
+  if(!Array.isArray(tr)||tr.length!==lines.length){
+    const err=new Error('ဘာသာပြန် အရေအတွက် မကိုက်ပါ ('+
+      (Array.isArray(tr)?tr.length:0)+'/'+lines.length+' ကြောင်း)');
+    err.countMismatch=true;err.got=Array.isArray(tr)?tr.length:0;throw err;}
+  const segments=[];
+  lines.forEach((line,i)=>{const t=String(tr[i]||'').trim();
+    if(t)segments.push({start:line.start,end:line.end,text:t,id:line.id});});
+  if(!segments.length)throw new Error('ဘာသာပြန် စာသား မရပါ');
+  let title=String(data.title||'ဇာတ်လမ်း Recap').replace(/#/g,'').trim();
+  if(title.length>30)title=title.slice(0,30).trim();
+  let caption=String(data.caption||'').trim();
+  const tags=(data.hashtags||[]).map(t=>'#'+String(t).trim()
+    .replace(/^#/,'').replace(/\s+/g,''))
+    .filter(t=>t.length>1&&t.toLowerCase()!=='#fyp').slice(0,5);
+  return {title:title,caption:caption,hashtags:tags,segments:segments};
+}
+function ysBuildPieces(ttsLines,total,gapSpeed,videoSpeedPct){
+  // Same logic as server build_timeline + _phone_plan speed clamp.
+  const GAP_MIN=1.2,GAP_MAX_OUT=4.0,pieces=[];let cursor=0;
+  const addGap=(start,end)=>{
+    const len=end-start;
+    if(len<GAP_MIN||gapSpeed==='trim')return;
+    const out=Math.min(GAP_MAX_OUT,len/parseFloat(gapSpeed));
+    pieces.push({kind:'gap',start:Math.round(start*100)/100,
+      end:Math.round(end*100)/100,out_dur:Math.round(out*1000)/1000,
+      speed:Math.round(len/out*100)/100,text:''});
+  };
+  for(const seg of [...ttsLines].sort((a,b)=>a.start-b.start)){
+    const start=Math.max(cursor,Math.min(seg.start,total));
+    const end=Math.max(start+0.3,Math.min(seg.end,total));
+    if(start>cursor)addGap(cursor,start);
+    pieces.push({kind:'speak',start:Math.round(start*100)/100,
+      end:Math.round(end*100)/100,
+      out_dur:Math.round(Math.max(0.3,seg.audio_dur)*1000)/1000,
+      audio_dur:seg.audio_dur,text:seg.text});
+    cursor=end;
+  }
+  if(total>cursor)addGap(cursor,total);
+  let t=0;
+  for(const pc of pieces){
+    pc.out_start=Math.round(t*1000)/1000;t+=pc.out_dur;
+    const srcDur=Math.max(0.3,pc.end-pc.start);
+    let speed=pc.kind==='speak'
+      ?Math.min(1.25,Math.max(0.85,srcDur/pc.out_dur))
+      :srcDur/pc.out_dur;
+    speed*= (videoSpeedPct||100)/100;
+    pc.speed=Math.round(speed*10000)/10000;
+  }
+  return pieces;
+}
+function ysAudioBytes(durationSec,kbps){return Math.round(durationSec*kbps*1000/8);}
+function ysResampleCount(durationSec,rate){return Math.ceil(durationSec*rate);}
+/*PHONE_FIRST_PURE_END*/
+let phoneManualResolve=null;
+function pfStep(pct,step,label,t0,extra){
+  updateProcessing({status:'running',step:step,percent:pct,step_label:label});
+  const el=$('progNote');
+  if(el)el.textContent='⏱ ကြာချိန် '+fmtDur((Date.now()-t0)/1000)+
+    (extra?' · '+extra:'')+
+    ' · 📱 Phone-first: Video မတင်ဘူး၊ အသံသေးသေးပဲ တင်တယ်။ Page မပိတ်ပါနဲ့။';
+}
+function pfOptions(){
+  const o={mode:state.mode,ratio:state.ratio,fit:$('fit').value,
+    source_language:settings.source_lang||'auto',
+    output_language:settings.output_lang||'my',
+    brand_apply:settings.brand_apply?'1':'0',
+    logo_on:(settings.brand_apply&&localStorage.getItem(LOGO_KEY))?'1':'0',
+    trim_start:'0',trim_end:String(videoDur||0),
+    sub_align:state.sub_align,
+    sub_pos_x:state.sub_pos.x.toFixed(4),sub_pos_y:state.sub_pos.y.toFixed(4)};
+  ['voice','voice_speed_60','pitch','clarity','gap_speed','output_quality',
+   'blur_width_pct','blur_height_pct','blur_left_pct','blur_bottom_pct',
+   'watermark_text','watermark_size','watermark_opacity','sub_font',
+   'sub_size','sub_color','sub_outline','sub_outline_color','sub_bottom_pct',
+   'zoom','video_speed_pct','brightness','contrast','saturation','hue',
+   'border_color'].forEach(id=>o[id]=$(id).value);
+  const cr=($('fit').value==='crop'&&state.crop)?state.crop:{x:0,y:0,w:0,h:0};
+  o.crop_x=cr.x;o.crop_y=cr.y;o.crop_w=cr.w;o.crop_h=cr.h;
+  o.hflip=$('hflip').classList.contains('on')?'1':'0';
+  o.border_on=$('borderOn').classList.contains('on')?'1':'0';
+  o.blur_enabled=state.blurBox.enabled?'1':'0';
+  o.blur_x=state.blurBox.x;o.blur_y=state.blurBox.y;
+  o.blur_w=state.blurBox.w;o.blur_h=state.blurBox.h;
+  o.watermark_on=$('wmOn').classList.contains('on')?'1':'0';
+  return o;
+}
+async function pfExtractAudio(file,t0){
+  pfStep(5,'upload','🎧 ဖုန်းထဲမှာ အသံ ထုတ်နေဆဲ…',t0);
+  const AC=window.AudioContext||window.webkitAudioContext;
+  const ac=new AC();
+  let buf;
+  try{buf=await ac.decodeAudioData(await file.arrayBuffer());}
+  finally{try{await ac.close();}catch(e){}}
+  const dur=buf.duration,rate=16000;
+  const off=new OfflineAudioContext(1,ysResampleCount(dur,rate),rate);
+  const src=off.createBufferSource();src.buffer=buf;
+  src.connect(off.destination);src.start();
+  const rendered=await off.startRendering();
+  const ch=rendered.getChannelData(0);
+  pfStep(12,'upload','🎧 အသံ ချုံ့နေဆဲ (MP3 32kbps)…',t0,
+    fmtDur(dur)+' · ~'+(ysAudioBytes(dur,32)/1048576).toFixed(1)+' MB');
+  // MP3 via lamejs CDN (~2.4MB/10min); WAV fallback (~19MB/10min)
+  try{
+    if(!window.lamejs){
+      await new Promise((res,rej)=>{
+        const sc=document.createElement('script');
+        sc.src='https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js';
+        sc.onload=res;sc.onerror=rej;document.head.appendChild(sc);});
+    }
+    const enc=new lamejs.Mp3Encoder(1,rate,32),parts=[],step=rate*5;
+    const pcm=new Int16Array(ch.length);
+    for(let i=0;i<ch.length;i++)
+      pcm[i]=Math.max(-32768,Math.min(32767,Math.round(ch[i]*32767)));
+    for(let i=0;i<pcm.length;i+=step){
+      const d=enc.encodeBuffer(pcm.subarray(i,Math.min(pcm.length,i+step)));
+      if(d.length)parts.push(new Uint8Array(d));
+      if(i%(step*6)===0)await new Promise(r=>setTimeout(r,0));
+    }
+    const end=enc.flush();if(end.length)parts.push(new Uint8Array(end));
+    return {blob:new Blob(parts,{type:'audio/mpeg'}),duration:dur,ext:'mp3'};
+  }catch(e){
+    const wav=new DataView(new ArrayBuffer(44+ch.length*2));
+    const ws=(o,s)=>{for(let i=0;i<s.length;i++)wav.setUint8(o+i,s.charCodeAt(i));};
+    ws(0,'RIFF');wav.setUint32(4,36+ch.length*2,true);ws(8,'WAVEfmt ');
+    wav.setUint32(16,16,true);wav.setUint16(20,1,true);
+    wav.setUint16(22,1,true);wav.setUint32(24,rate,true);
+    wav.setUint32(28,rate*2,true);wav.setUint16(32,2,true);
+    wav.setUint16(34,16,true);ws(36,'data');
+    wav.setUint32(40,ch.length*2,true);
+    for(let i=0;i<ch.length;i++)
+      wav.setInt16(44+i*2,Math.max(-32768,Math.min(32767,
+        Math.round(ch[i]*32767))),true);
+    return {blob:new Blob([wav.buffer],{type:'audio/wav'}),
+      duration:dur,ext:'wav'};
+  }
+}
+async function pfAssemblyDirect(blob,key,t0){
+  const up=await fetch('https://api.assemblyai.com/v2/upload',{
+    method:'POST',headers:{authorization:key},body:blob});
+  if(!up.ok)throw new Error('AssemblyAI upload '+up.status);
+  const audioUrl=(await up.json()).upload_url;
+  const payload={audio_url:audioUrl,punctuate:true,format_text:true,
+    speaker_labels:true};
+  if(settings.source_lang==='zh'||settings.source_lang==='en')
+    payload.language_code=settings.source_lang;
+  else payload.language_detection=true;
+  const sub=await fetch('https://api.assemblyai.com/v2/transcript',{
+    method:'POST',headers:{authorization:key,
+      'content-type':'application/json'},body:JSON.stringify(payload)});
+  if(!sub.ok)throw new Error('AssemblyAI submit '+sub.status);
+  const tid=(await sub.json()).id;
+  for(let n=0;n<400;n++){
+    await new Promise(r=>setTimeout(r,3000));
+    pfStep(20+Math.min(12,n), 'transcribe',
+      '📝 AssemblyAI စာသား ထုတ်နေဆဲ…',t0);
+    const r=await fetch('https://api.assemblyai.com/v2/transcript/'+tid,
+      {headers:{authorization:key}});
+    if(!r.ok)throw new Error('AssemblyAI poll '+r.status);
+    const d=await r.json();
+    if(d.status==='completed'){
+      const segs=ysAssemblySegments(d);
+      if(!segs.length)throw new Error('စကားပြောသံ မတွေ့ပါ');
+      return segs;
+    }
+    if(d.status==='error')throw new Error('AssemblyAI: '+(d.error||'error'));
+  }
+  throw new Error('AssemblyAI စောင့်ချိန် ကျော်သွားပါတယ်');
+}
+async function pfGeminiDirect(prompt,key,lines){
+  const call=async p=>{
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',{
+      method:'POST',headers:{'x-goog-api-key':key,
+        'Content-Type':'application/json'},
+      body:JSON.stringify({contents:[{parts:[{text:p}]}],
+        generationConfig:{temperature:0.7,
+          responseMimeType:'application/json'}})});
+    if(!r.ok)throw new Error('Gemini error '+r.status+
+      ' — Key/limit စစ်ပါ');
+    const d=await r.json();
+    return (d.candidates[0].content.parts||[])
+      .map(x=>x.text||'').join('');
+  };
+  try{return ysParseTranslation(await call(prompt),lines);}
+  catch(e){
+    if(!e.countMismatch)throw e;
+    return ysParseTranslation(await call(prompt+
+      '\n\nCORRECTION: your previous reply had '+e.got+
+      ' translations but there are exactly '+lines.length+
+      ' input IDs. Return STRICTLY the JSON with exactly '+lines.length+
+      ' translation strings, one per ID in order. No other text.'),lines);
+  }
+}
+async function phoneFirstFlow(file){
+  const t0=Date.now();
+  curFileName=file.name;curFileDur=videoDur||0;
+  $('go').disabled=true;$('err').style.display='none';
+  $('done').style.display='none';$('manualCard').style.display='none';
+  $('prog').style.display='block';
+  $('prog').scrollIntoView({behavior:'smooth'});
+  const cleanKey=k=>{k=(k||'').replace(/\s+/g,'');
+    return /^[\x21-\x7E]+$/.test(k)?k:'';};
+  const aKey=cleanKey(localStorage.getItem(AKEY));
+  const gKey=cleanKey(localStorage.getItem(GKEY));
+  // 1/6 extract audio on phone
+  const audio=await pfExtractAudio(file,t0);
+  const total=audio.duration||videoDur||0;
+  curFileDur=total;
+  // 2/6 transcript
+  let lines;
+  if(aKey){
+    pfStep(16,'transcribe','📝 AssemblyAI တိုက်ရိုက် ပို့နေဆဲ…',t0,
+      'အသံ '+(audio.blob.size/1048576).toFixed(1)+' MB ပဲ တင်တယ်');
+    try{lines=ysMergeLines(await pfAssemblyDirect(audio.blob,aKey,t0));}
+    catch(e){
+      pfStep(16,'transcribe','📝 AssemblyAI တိုက်ရိုက် မရလို့ Server ကနေ…',t0,e.message);
+      lines=null;
+    }
+  }
+  if(!lines){
+    const fd=new FormData();
+    fd.append('audio',audio.blob,'audio.'+audio.ext);
+    fd.append('source_language',settings.source_lang||'auto');
+    fd.append('mode',state.mode);
+    const headers={};if(aKey)headers['X-AssemblyAI-Key']=aKey;
+    const r=await fetch('/api/phone/transcribe',
+      {method:'POST',headers:headers,body:fd});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d.detail||'Transcript မရပါ');
+    lines=d.lines;
+  }
+  if(!lines.length)throw new Error('စာသား မရပါ — စကားပြောသံ စစ်ပါ');
+  // 3/6 Gemini direct or manual
+  const prompt=ysBuildPrompt(lines,state.mode,settings.source_lang||'auto');
+  let narration;
+  if(gKey){
+    pfStep(40,'narration','🤖 Gemini တိုက်ရိုက် ဘာသာပြန်နေဆဲ…',t0,
+      lines.length+' ကြောင်း');
+    narration=await pfGeminiDirect(prompt,gKey,lines);
+  }else{
+    pfStep(40,'narration','📋 Gemini မှာ ကိုယ်တိုင် ဘာသာပြန်ပါ',t0,
+      lines.length+' ကြောင်း');
+    updateProcessing({status:'awaiting_translation',percent:40,
+      step_label:'📋 Prompt ကို Copy ကူးပြီး Gemini မှာ ဘာသာပြန်ပါ'});
+    $('promptText').textContent=prompt;
+    $('manualCard').style.display='block';
+    $('manualCard').scrollIntoView({behavior:'smooth'});
+    narration=await new Promise(res=>{phoneManualResolve=
+      text=>{try{res(ysParseTranslation(text,lines));}
+        catch(e){$('manualErr').textContent='⚠️ '+e.message;
+          $('manualErr').style.display='block';}};});
+    phoneManualResolve=null;
+    $('manualCard').style.display='none';
+  }
+  // 4/6 Thiha TTS batch (server, small text only)
+  pfStep(55,'voice','🎙 Thiha အသံ ထုတ်နေဆဲ…',t0,
+    narration.segments.length+' ကြောင်း');
+  const opts=pfOptions();
+  const tr=await fetch('/api/phone/tts-batch',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({segments:narration.segments,options:opts})});
+  const td=await tr.json().catch(()=>({}));
+  if(!tr.ok)throw new Error(td.detail||'အသံထုတ်လို့ မရပါ');
+  currentJob=td.job_id;
+  histUpsert(currentJob,{status:'running',name:curFileName,duration:total});
+  // 5/6 sync plan in browser + narration mix
+  pfStep(72,'sync','🎯 အသံနဲ့ Video ချိန်ညှိနေဆဲ…',t0);
+  const pieces=ysBuildPieces(td.lines,total,$('gap_speed').value,
+    Number($('video_speed_pct').value||100));
+  const dims=srcDims();
+  const pr=await fetch('/api/phone/plan',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({job_id:currentJob,pieces:pieces,
+      title:narration.title,caption:narration.caption,
+      hashtags:narration.hashtags,options:opts,
+      src_w:dims.w,src_h:dims.h})});
+  const pd=await pr.json().catch(()=>({}));
+  if(!pr.ok)throw new Error(pd.detail||'Sync plan မရပါ');
+  pfStep(83,'render','📱 ဖုန်း Fast render စတင်နေဆဲ…',t0,
+    'အခုထိ '+fmtDur((Date.now()-t0)/1000));
+  await startPhoneRender(pd.job);
+}
+const _origSubmitTrans=$('submitTrans').onclick;
+$('submitTrans').onclick=async()=>{
+  if(phoneManualResolve){
+    const t=$('jsonInput').value.trim();
+    if(!t){alert('ဘာသာပြန် JSON အရင် ထည့်ပါ');return;}
+    $('manualErr').style.display='none';
+    phoneManualResolve(t);return;
+  }
+  return _origSubmitTrans&&_origSubmitTrans();
+};
+$('go').onclick=async()=>{
+  await resolveRenderMode();
+  const file=$('video').files[0];
+  const customFont=$('subtitle_font').files[0];
+  if(file&&!downloadId&&renderModeChoice==='phone'&&!customFont){
+    try{await phoneFirstFlow(file);return;}
+    catch(e){
+      if(phoneRenderCancel){showFailure('ရပ်လိုက်ပါပြီ။');return;}
+      // Decode/extract failure (HEVC etc.) -> server chunk-upload flow.
+      const msg=String((e&&e.message)||e);
+      if(/decode|EncodingError|NotSupported|no audio|အသံ ထုတ်/i.test(msg)
+         &&!currentJob){
+        toast('ဖုန်းမှာ အသံ ထုတ်လို့ မရလို့ Server နဲ့ ဆက်လုပ်မယ်…');
+        $('go').disabled=false;
+        return serverGoFlow();
+      }
+      showErr(msg);return;
+    }
+  }
+  return serverGoFlow();
+};
+
+
 // ---- Settings (DeepClip-style): browser-only storage ----
 const SET_KEY='ys_settings_v1', AKEY='ys_assemblyai_key', GKEY='ys_gemini_key', LOGO_KEY='ys_brand_logo';
 const SET_DEFAULTS={ui_lang:'my',output_lang:'my',source_lang:'auto',voice:'thiha',ratio:'9:16',hd:false,sub_font:'a13',brand_apply:false,watermark:'Y&SRECAP',render_mode:'auto'};
@@ -2311,7 +2686,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-24-2300 */
+/* DeepClip studio controls sync v2026-12-24-2330 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
