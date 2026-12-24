@@ -142,7 +142,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-24-2345 */
+/* DeepClip exact-match palette v2026-12-24-2350 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -195,7 +195,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-24-2345 */
+/* DeepClip studio exact match v2026-12-24-2350 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -262,7 +262,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-24-2345 */
+/* Editor preview compact DeepClip match v2026-12-24-2350 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -778,7 +778,8 @@ body{padding-bottom:96px}
 </div>
 
 <div id="toast" role="alert"></div>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-24-2345</span></div>
+<button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-24-2350</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -813,8 +814,37 @@ function showEditorNow(name,sizeText){
 window.__ysShowEditorNow=showEditorNow;
 function hideLoading(){var ld=$('pvLoading');if(ld)ld.style.display='none';}
 window.__ysHidePvLoading=hideLoading;
+var copyToken=0;
+window.__ysStableFile=null;window.__ysStablePromise=null;
+async function copyStable(f,token){
+  if(f.size>150*1024*1024){window.__ysStableFile=f;return f;}
+  var parts=[],CH=4*1024*1024;
+  for(var off=0;off<f.size;off+=CH){
+    if(token!==copyToken)throw new Error('superseded');
+    parts.push(await f.slice(off,Math.min(f.size,off+CH)).arrayBuffer());
+    var pc=Math.round(Math.min(100,(off+CH)/f.size*100));
+    var ln=$('pvLoadingName');if(ln)ln.textContent='Video ကူးသိမ်းနေဆဲ… '+pc+'%';
+  }
+  var type=f.type||'video/mp4';
+  var stable;
+  try{stable=new File(parts,f.name,{type:type,lastModified:f.lastModified||Date.now()});}
+  catch(e){stable=new Blob(parts,{type:type});stable.name=f.name;stable.lastModified=f.lastModified||Date.now();}
+  if(stable.size!==f.size)throw new Error('size mismatch');
+  window.__ysStableFile=stable;return stable;
+}
+async function copyStableOPFS(f){
+  var root=await navigator.storage.getDirectory();
+  var fh=await root.getFileHandle('ys-stable-video',{create:true});
+  var w=await fh.createWritable();
+  try{await w.write(f);await w.close();}catch(e){try{await w.abort();}catch(_){}throw e;}
+  var stable=await fh.getFile();
+  try{stable=new File([stable],f.name,{type:f.type||stable.type||'video/mp4',lastModified:f.lastModified||Date.now()});}catch(e){}
+  window.__ysStableFile=stable;return stable;
+}
 function handleFile(f){
   if(!f)return;
+  var token=++copyToken;window.__ysStableFile=null;
+  var rb=$('reselectBtn');if(rb)rb.style.display='none';
   var sizeText=fmtSize(f.size);
   /* 1) Editor FIRST, synchronously — before createObjectURL/metadata. */
   showEditorNow(f.name,sizeText);
@@ -822,7 +852,27 @@ function handleFile(f){
   if(!okType){hideLoading();
     toast('ဒီဖိုင်က Video ဖိုင် မဟုတ်နိုင်ပါ ('+f.name+') — MP4 / MOV / MKV ဖိုင် ရွေးပါ။ Editor ကိုတော့ ပြထားပေးပါတယ်။');
     return;}
-  /* 2) Local preview only; upload happens on Start. */
+  /* 2) Copy to stable Blob FIRST (Android permission refs expire),
+        then preview from the copy. Upload happens on Start. */
+  window.__ysStablePromise=(async function(){
+    var stable;
+    try{stable=await copyStable(f,token);}
+    catch(e){
+      if(token!==copyToken)return null;
+      try{stable=await copyStableOPFS(f);}
+      catch(e2){
+        if(token!==copyToken)return null;
+        hideLoading();
+        toast('Video ဖိုင် ဖတ်လို့ မရပါ — ဖိုင် ပြန်ရွေးပါ။');
+        var rb2=$('reselectBtn');
+        if(rb2){rb2.style.display='block';
+          rb2.onclick=function(){rb2.style.display='none';
+            var inp=$('video');inp.value='';inp.click();};}
+        throw e2;
+      }
+    }
+    if(token!==copyToken)return null;
+    f=stable;
   try{
     if(objUrl)URL.revokeObjectURL(objUrl);
     objUrl=URL.createObjectURL(f);
@@ -836,6 +886,9 @@ function handleFile(f){
   /* 3) Let main script sync summary/overlays (never blocks editor). */
   try{window.dispatchEvent(new CustomEvent('ys-file',{detail:{name:f.name,size:f.size}}));}catch(e){}
   if(window.__ysAfterFile){try{window.__ysAfterFile(f);}catch(e){}}
+  return stable;
+  })();
+  window.__ysStablePromise.catch(function(){});
 }
 window.__ysHandleFile=handleFile;
 var input=$('video'),drop=$('drop'),v=$('pv');
@@ -866,6 +919,8 @@ let downloadId='', blurCount=0, currentJob='';
 const state={mode:'ai',ratio:'9:16',sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.88},
 blurBox:{enabled:false,x:0,y:0.59,w:1,h:0.10}}; // full-width default over original subtitles
 let objUrl=''; let videoDur=0, customFontFamily='';
+function getVideoFile(){return window.__ysStableFile||$('video').files[0];}
+async function awaitStableFile(){if(window.__ysStablePromise){try{await window.__ysStablePromise;}catch(e){}}return getVideoFile();}
 let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',previewPoll=null,previewXhr=null,previewReady=false,previewAbort=false; // translation: manual Copy/Paste via Gemini only
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
@@ -887,7 +942,7 @@ $('previewCard').style.display='block';$('preview').style.display='flex';$('play
 $('settingsCard').style.display='block';window.scrollTo(0,0);}
 try{summary();syncSubPrev();syncWm();}catch(e){}}
 function showUpload(){const pvEl=$('pv');pvEl.pause();pvEl.removeAttribute('src');pvEl.load();resetPreviewFrame();exitCropMode();
-downloadId='';$('video').value='';$('link').value='';$('fileName').textContent='';
+downloadId='';window.__ysStableFile=null;window.__ysStablePromise=null;$('video').value='';$('link').value='';$('fileName').textContent='';
 $('sumTop').textContent='Video မရွေးရသေး';$('playBtn').textContent='▶';setVideoDuration(0);
 $('previewCard').style.display='none';$('settingsCard').style.display='none';
 $('stepsCard').style.display='block';$('uploadCard').style.display='block';summary();
@@ -1141,7 +1196,7 @@ throw new Error('HTTP '+r.status);}
 catch(e){if(attempt===5)throw e;
 await sleep(Math.min(8000,1000*Math.pow(2,attempt-1)));}}
 throw new Error('Upload မအောင်မြင်ပါ');}
-async function fetchPreviewFrame(manual){const f=$('video').files[0];
+async function fetchPreviewFrame(manual){const f=await awaitStableFile();
 if(!f){if(manual)$('frameStatus').textContent='Video ဖိုင် အရင် ရွေးပါ။';return;}
 const key=f.name+'|'+f.size+'|'+(f.lastModified||0);
 if(frameBusy||(!manual&&frameFor===key))return;
@@ -1290,7 +1345,7 @@ markSwatches('borderSw','border_color');
 // start
 async function serverGoFlow(){
 await resolveRenderMode();
-const file=$('video').files[0];
+const file=await awaitStableFile();
 if(!file&&!downloadId){alert('Video အရင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ');return;}
 // Stop competing preview upload/poll: it eats mobile bandwidth + server
 // memory (512MB) and can reset the job upload. Reuse preview original
@@ -1551,7 +1606,7 @@ $('stopBtn').disabled=true;
 try{await fetch('/api/jobs/'+currentJob+'/cancel',{method:'POST'});}catch(e){}
 histUpsert(currentJob,{status:'cancelled'});
 $('stopBtn').disabled=false;showFailure('အလုပ်ကို ရပ်လိုက်ပါပြီ။');};
-$('retryBtn').onclick=()=>{if($('video').files[0]||downloadId||previewUploadId){$('go').click();}
+$('retryBtn').onclick=()=>{if(getVideoFile()||downloadId||previewUploadId){$('go').click();}
 else alert('Video ဖိုင် ပြန်ရွေးပြီး စတင်ပါ။');};
 $('backEditorBtn').onclick=()=>{$('prog').style.display='none';
 if($('previewCard').style.display!=='none')$('previewCard').scrollIntoView({behavior:'smooth'});
@@ -1729,7 +1784,7 @@ async function startPhoneRender(job){
     const trimOn=Number(plan.options.trim_start||0)>0.05||
       (_trimEnd>0&&(!_fullDur||_trimEnd<_fullDur-0.05));
     let srcBlob=null,srcNote='';
-    const localFile=$('video').files[0];
+    const localFile=getVideoFile();
     if(localFile&&!trimOn)srcBlob=localFile;
     const loadVideo=async(blob)=>{
       const v=document.createElement('video');
@@ -2636,7 +2691,7 @@ $('submitTrans').onclick=async()=>{
 };
 $('go').onclick=async()=>{
   await resolveRenderMode();
-  const file=$('video').files[0];
+  const file=await awaitStableFile();
   const customFont=$('subtitle_font').files[0];
   if(file&&!downloadId&&renderModeChoice==='phone'&&!customFont){
     try{await phoneFirstFlow(file);return;}
@@ -2753,7 +2808,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-24-2345 */
+/* DeepClip studio controls sync v2026-12-24-2350 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
