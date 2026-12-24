@@ -7,8 +7,12 @@
 <style>
 @font-face{font-family:"A13_WenYoe";src:url("/fonts/A13-WenYoe.ttf") format("truetype")}
 @font-face{font-family:"Myanmar Black";src:url("/fonts/MyanmarBlack.ttf") format("truetype")}
+@font-face{font-family:"Noto Sans Myanmar";src:url("/fonts/NotoSansMyanmar-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"Noto Sans Myanmar";src:url("/fonts/NotoSansMyanmar-Bold.ttf") format("truetype");font-weight:700 900;font-display:swap}
+@font-face{font-family:"Noto Serif Myanmar";src:url("/fonts/NotoSerifMyanmar-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"Noto Serif Myanmar";src:url("/fonts/NotoSerifMyanmar-Bold.ttf") format("truetype");font-weight:700 900;font-display:swap}
 *{box-sizing:border-box}
-body{font-family:"Noto Sans Myanmar",system-ui,-apple-system,sans-serif;background:#f6f7fb;color:#111827;margin:0;padding-bottom:118px;-webkit-font-smoothing:antialiased}
+body{font-family:"Noto Sans Myanmar","Myanmar Text",system-ui,-apple-system,sans-serif;background:#f6f7fb;color:#111827;margin:0;padding-bottom:118px;-webkit-font-smoothing:antialiased}
 .top{position:sticky;top:0;background:#fff;display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-bottom:1px solid #eceef4;z-index:20}
 .topl{display:flex;align-items:center;gap:14px}.burger{font-size:22px;color:#111827}
 .logobox{width:42px;height:42px;background:#0b0f19;color:#fff;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;font-size:18px}
@@ -101,9 +105,9 @@ input[type=range]{accent-color:#4f46e5}
 .ver{font-size:11px;color:#9ca3af;font-weight:400}
 .resultwrap{position:relative;background:#000;border-radius:24px;overflow:hidden;max-width:420px;margin:0 auto;aspect-ratio:9/16;max-height:620px;box-shadow:0 10px 30px rgba(17,24,39,.25)}
 .resultwrap video{width:100%;height:100%;object-fit:contain;display:block}
-#resultPlay{position:absolute;inset:0;margin:auto;width:84px;height:84px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:34px;cursor:pointer}
-.postbadge{position:absolute;top:14px;right:14px;background:#16a34a;color:#fff;font-weight:800;border-radius:999px;padding:6px 14px}
-.resultbar{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.78);color:#fff;display:flex;justify-content:space-between;gap:10px;padding:12px 16px;font-weight:700}
+#resultPlay{position:absolute;inset:0 0 44px 0;margin:auto;z-index:2;width:84px;height:84px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:34px;cursor:pointer}
+.postbadge{position:absolute;top:12px;left:12px;z-index:3;font-size:13px;background:#16a34a;color:#fff;font-weight:800;border-radius:999px;padding:6px 14px}
+.resultbar{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.78);color:#fff;display:flex;justify-content:space-between;gap:8px;padding:10px 12px;font-weight:700;font-size:13px;flex-wrap:wrap;z-index:3}#resultSpecs{text-align:right;overflow-wrap:anywhere}
 .bigsave{display:block;background:#4f46e5;color:#fff;font-size:19px;font-weight:800;text-align:center;padding:17px;border-radius:15px;text-decoration:none;box-shadow:0 6px 16px rgba(91,78,230,.32)}
 .thumbgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:12px}
 .thumb{position:relative;cursor:pointer}
@@ -142,7 +146,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-24-2350 */
+/* DeepClip exact-match palette v2026-12-25-0100 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -195,7 +199,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-24-2350 */
+/* DeepClip studio exact match v2026-12-25-0100 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -262,7 +266,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-24-2350 */
+/* Editor preview compact DeepClip match v2026-12-25-0100 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -427,9 +431,9 @@ body{padding-bottom:96px}
       <div class="note" id="customFontName">ကိုယ်ကြိုက်တဲ့ မြန်မာဖောင့် ထည့်ရင် စာတန်းမှာ အဲ့ဖောင့် သုံးမယ် (10MB အထိ)။</div>
       <button class="btn" id="customFontRemove" style="display:none;margin-top:6px">↺ ကိုယ့်ဖောင့် ဖယ်ပြီး ပုံမှန်ဖောင့် ပြန်သုံးမယ်</button>
     </div>
-    <label class="lab">စာလုံးအရွယ်အစား <span id="subSizeVal" style="float:right;color:#4f46e5">40px</span></label>
+    <label class="lab">စာလုံးအရွယ်အစား <span id="subSizeVal" style="float:right;color:#4f46e5">52px</span></label>
     <div class="sl"><button data-t="sub_size" data-d="-1">−</button>
-    <input type="range" id="sub_size" min="24" max="72" step="1" value="40">
+    <input type="range" id="sub_size" min="24" max="84" step="1" value="52">
     <button data-t="sub_size" data-d="1">＋</button></div>
     <label class="lab">စာလုံးအရောင်</label>
     <div class="swatches" id="subColorSw">
@@ -452,9 +456,9 @@ body{padding-bottom:96px}
       <button data-c="#1e3a8a" style="background:#1e3a8a" title="အပြာရင့်"></button>
       <input type="color" id="sub_outline_color" value="#000000">
     </div>
-    <label class="lab">နေရာ (အောက်ခြေမှ အကွာ) <span id="subBottomVal" style="float:right;color:#4f46e5">12%</span></label>
+    <label class="lab">နေရာ (အောက်ခြေမှ အကွာ) <span id="subBottomVal" style="float:right;color:#4f46e5">20%</span></label>
     <div class="sl"><button data-t="sub_bottom_pct" data-d="-1">−</button>
-    <input type="range" id="sub_bottom_pct" min="2" max="92" step="1" value="12">
+    <input type="range" id="sub_bottom_pct" min="2" max="92" step="1" value="20">
     <button data-t="sub_bottom_pct" data-d="1">＋</button></div>
     <label class="lab">ညှိပုံ</label>
     <div class="seg" id="subAlignSeg">
@@ -470,17 +474,17 @@ body{padding-bottom:96px}
     <div class="sl"><button data-t="blur_width_pct" data-d="-1">−</button>
     <input type="range" id="blur_width_pct" min="10" max="100" step="1" value="100">
     <button data-t="blur_width_pct" data-d="1">＋</button></div>
-    <label class="lab">အမြင့် <span id="bhVal" style="float:right;color:#4f46e5">10%</span></label>
+    <label class="lab">အမြင့် <span id="bhVal" style="float:right;color:#4f46e5">12%</span></label>
     <div class="sl"><button data-t="blur_height_pct" data-d="-1">−</button>
-    <input type="range" id="blur_height_pct" min="3" max="40" step="1" value="10">
+    <input type="range" id="blur_height_pct" min="3" max="40" step="1" value="12">
     <button data-t="blur_height_pct" data-d="1">＋</button></div>
     <label class="lab">နေရာ ဘယ်–ညာ (ဘယ်ဘက်မှ) <span id="blVal" style="float:right;color:#4f46e5">0%</span></label>
     <div class="sl"><button data-t="blur_left_pct" data-d="-1">−</button>
     <input type="range" id="blur_left_pct" min="0" max="90" step="1" value="0">
     <button data-t="blur_left_pct" data-d="1">＋</button></div>
-    <label class="lab">အောက်ခြေမှ အကွာ <span id="bbVal" style="float:right;color:#4f46e5">31%</span></label>
+    <label class="lab">အောက်ခြေမှ အကွာ <span id="bbVal" style="float:right;color:#4f46e5">18%</span></label>
     <div class="sl"><button data-t="blur_bottom_pct" data-d="-1">−</button>
-    <input type="range" id="blur_bottom_pct" min="0" max="80" step="1" value="31">
+    <input type="range" id="blur_bottom_pct" min="0" max="80" step="1" value="18">
     <button data-t="blur_bottom_pct" data-d="1">＋</button></div>
   </div>
 
@@ -734,8 +738,8 @@ body{padding-bottom:96px}
 <div class="note">Manual mode ကို သင့်ကိုယ်ပိုင် Key ဖြင့် အလုပ်လုပ်ပါတယ်။ Key ကို ဒီ Browser ထဲမှာပဲ သိမ်းပြီး နောက်ဆုံး ၄ လုံးကိုသာ ပြပါတယ်။ Server ပေါ် မသိမ်းဘူး၊ Log ထဲ မထည့်ဘူး။</div>
 
 <div class="keycard">
-<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>AssemblyAI (အသံ → စာသား)</b><span class="badge2 req">လိုအပ်သည်</span></div>
-<div class="note">ဗီဒီယိုထဲက စကားကို စာသားပြောင်းရန်။ မရှိရင် Server Whisper နဲ့ ဆက်လုပ်မယ် (ပိုနှေး/ပိုမှားနိုင်)။</div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>AssemblyAI (အသံ → စာသား)</b><span class="badge2">မထည့်လည်းရ</span></div>
+<div class="note">ဗီဒီယိုထဲက စကားကို စာသားပြောင်းရန်။ <b>မထည့်လည်းရပါတယ်</b> — မရှိရင် Server Whisper နဲ့ အလိုအလျောက် ဆက်လုပ်မယ် (ပိုနှေး/ပိုမှားနိုင်)။ ထည့်ထားရင် ပိုမြန်/ပိုတိကျမယ်။</div>
 <div class="note" id="assemblySaved"></div>
 <div class="guide"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b>အဆင့် ၃ ဆင့်</b>
 <a class="btn dark" target="_blank" rel="noopener" href="https://www.assemblyai.com/dashboard/api-keys">Key ယူရန် ↗</a></div>
@@ -779,7 +783,7 @@ body{padding-bottom:96px}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-24-2350</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-25-0100</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -916,8 +920,8 @@ if(v){
 <script>
 const $=id=>document.getElementById(id);
 let downloadId='', blurCount=0, currentJob='';
-const state={mode:'ai',ratio:'9:16',sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.88},
-blurBox:{enabled:false,x:0,y:0.59,w:1,h:0.10}}; // full-width default over original subtitles
+const state={mode:'ai',ratio:'9:16',sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.80},
+blurBox:{enabled:true,x:0,y:0.70,w:1,h:0.12}}; // full-width default over original subtitles
 let objUrl=''; let videoDur=0, customFontFamily='';
 function getVideoFile(){return window.__ysStableFile||$('video').files[0];}
 async function awaitStableFile(){if(window.__ysStablePromise){try{await window.__ysStablePromise;}catch(e){}}return getVideoFile();}
@@ -1009,7 +1013,7 @@ el.style.left=(state.sub_pos.x*100)+'%';el.style.top=(state.sub_pos.y*100)+'%';e
 el.style.transform='translate('+(state.sub_align==='left'?'0':state.sub_align==='right'?'-100%':'-50%')+',-100%)';
 el.style.minHeight='auto';
 el.style.color=$('sub_color').value;
-el.style.fontSize=Math.max(11,Math.min(20,Math.round($('sub_size').value*0.34)))+'px';
+el.style.fontSize=Math.max(14,Math.min(27,Math.round($('sub_size').value*0.46)))+'px';
 const fontMap={a13:'"A13_WenYoe","Noto Sans Myanmar",sans-serif','myanmar-black':'"Myanmar Black","Noto Sans Myanmar",sans-serif','serif-regular':'"Noto Serif Myanmar",serif','serif-bold':'"Noto Serif Myanmar",serif'};
 el.style.fontFamily=customFontFamily?('"'+customFontFamily+'","Noto Sans Myanmar",sans-serif'):(fontMap[$('sub_font').value]||'"Noto Sans Myanmar",sans-serif');
 el.style.fontWeight=$('sub_font').value.endsWith('bold')?'800':'400';
@@ -1063,7 +1067,7 @@ $('customFontRemove').onclick=()=>{customFontFamily='';$('subtitle_font').value=
 $('customFontName').textContent='ကိုယ်ကြိုက်တဲ့ မြန်မာဖောင့် ထည့်ရင် စာတန်းမှာ အဲ့ဖောင့် သုံးမယ် (10MB အထိ)။';
 $('customFontRemove').style.display='none';syncSubPrev();};
 // video duration / limits (no time-trim UI: the full video is used)
-function setVideoDuration(d){videoDur=Number(d)||0;
+function setVideoDuration(d){videoDur=Number(d)||0;const _t=$('time');if(_t)_t.textContent=fmt($('pv').currentTime||0)+' / '+fmt(videoDur);
 const _dw=$('durationWarn');
 if(_dw){if(videoDur>660){_dw.style.display='block';
 _dw.textContent='⚠️ Video က '+fmt(videoDur)+' ရှိပါတယ် — 11 မိနစ် (10:59) ထက် ရှည်လို့ မရပါ။ 10:59 အတွင်း Video ရွေးပါ။';}
@@ -1072,7 +1076,7 @@ _dw.textContent='ℹ️ Video က 10 မိနစ်ကျော် ('+fmt(video
 else _dw.style.display='none';}
 updateEta();}
 // play bar
-const pv=$('pv');pv.onloadedmetadata=()=>{setVideoDuration(pv.duration||0);setSrcDims(pv.videoWidth,pv.videoHeight);if(window.__ysHideToast)window.__ysHideToast();if(state.cropMode&&!state.crop)defaultCrop();applyPreviewMode();renderCrop();syncBlurPrev();};
+const pv=$('pv');pv.onloadedmetadata=()=>{setVideoDuration(pv.duration||0);$('time').textContent='0:00 / '+fmt(pv.duration);try{if(pv.currentTime<0.05&&pv.duration>0.2)pv.currentTime=0.1;}catch(e){}setSrcDims(pv.videoWidth,pv.videoHeight);if(window.__ysHideToast)window.__ysHideToast();if(state.cropMode&&!state.crop)defaultCrop();applyPreviewMode();renderCrop();syncBlurPrev();};
 function fmt(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
 $('playBtn').onclick=()=>{if(pv.paused){pv.play();$('playBtn').textContent='⏸';}else{pv.pause();$('playBtn').textContent='▶';}};
 pv.ontimeupdate=()=>{if(pv.duration)$('seek').value=pv.currentTime/pv.duration*100;
@@ -1551,7 +1555,8 @@ const HIST_KEY='ys_job_history';
 const STEP_NAMES=['Upload','Transcript','ဘာသာပြန် စောင့်ဆိုင်း','အသံထုတ်','Sync / Render','ပြီးဆုံး'];
 let curFileName='',curFileDur=0;
 function loadHistory(){try{return JSON.parse(localStorage.getItem(HIST_KEY)||'[]');}catch(e){return[];}}
-function saveHistory(h){localStorage.setItem(HIST_KEY,JSON.stringify(h.slice(0,30)));}
+function saveHistory(h){localStorage.setItem(HIST_KEY,JSON.stringify(h.slice(0,30)));syncHistBadge();}
+function syncHistBadge(){const b=$('historyBtn');if(b)b.textContent=String(loadHistory().length);}
 function histUpsert(id,patch){const h=loadHistory();const i=h.findIndex(x=>x.id===id);
 if(i>=0)h[i]={...h[i],...patch};else h.unshift({id,name:curFileName||'Video',time:Date.now(),status:'running',duration:curFileDur||0,...patch});
 saveHistory(h);}
@@ -1575,6 +1580,7 @@ $('ringPct').textContent=pct+'%';
 $('ringFill').style.strokeDashoffset=String(465*(1-pct/100));
 $('pct').textContent=pct+'%';$('fill').style.width=pct+'%';}
 function updateProcessing(job){
+if(!job||!['error','cancelled'].includes(job.status))$('progAmber').style.display='block';
 const pct=job?job.percent||0:0,cur=stepIndex(job);
 setRing(pct);renderDots(cur,false);
 $('darkTitle').textContent=job&&job.status==='done'?'ပြီးပါပြီ 🎉':'Video လုပ်နေပါသည်...';
@@ -1584,12 +1590,14 @@ $('stepSpin').style.display=job&&job.status==='done'?'none':'inline-block';
 $('stopBtn').style.display=job&&['done','error','cancelled'].includes(job.status)?'none':'block';
 $('failBtns').style.display='none';$('err').style.display='none';
 if(curFileName)$('fiName').textContent=curFileName;
-if(curFileDur)$('fiDur').textContent=fmt(curFileDur);
+$('fiDur').textContent=fmt(curFileDur||videoDur||0);
 const _up=job&&(job.step==='upload'||cur===1&&job.status==='running'&&!job.step);
 $('progAmber').textContent=_up?
 '⚠️ ဒီစာမျက်နှာကို မပိတ်ပါနဲ့၊ တခြား app ကို မပြောင်းပါနဲ့၊ ဖုန်းကို lock မလုပ်ပါနဲ့ — Upload လုပ်နေပါတယ်။ အင်တာနက် ပြတ်ရင် Upload အစက ပြန်စရနိုင်ပါတယ်။':
 'ℹ️ Page ပိတ်ထားလည်း Server မှာ ဆက်လုပ်နေပါမည် (Server အိပ်မပျော်သရွေ့)။ ပြီးရင် Job History မှာ ပြန်ကြည့်နိုင်ပါတယ်။ 📱 ဖုန်း Render အဆင့်ရောက်ရင်တော့ Page မပိတ်ပါနဲ့။';}
 function showFailure(msg){
+if(window.__pfStopTimer)window.__pfStopTimer();
+$('progWarn').style.display='none';$('progAmber').style.display='none';
 $('prog').style.display='block';setRing(0);renderDots(1,true);
 $('darkTitle').textContent='မအောင်မြင်ပါ';$('darkSub').textContent='အမှား ဖြစ်သွားပါတယ်';
 $('step').textContent='မအောင်မြင်ပါ';$('stepSpin').style.display='none';
@@ -1597,7 +1605,7 @@ $('stopBtn').style.display='none';
 $('err').textContent='⚠️ '+msg;$('err').style.display='block';
 $('failBtns').style.display='flex';$('go').disabled=false;
 if(curFileName)$('fiName').textContent=curFileName;
-if(curFileDur)$('fiDur').textContent=fmt(curFileDur);
+$('fiDur').textContent=fmt(curFileDur||videoDur||0);
 $('prog').scrollIntoView({behavior:'smooth'});}
 $('stopBtn').onclick=async()=>{
 phoneRenderCancel=true;
@@ -1635,7 +1643,7 @@ $('historyView').style.display='block';window.scrollTo(0,0);};
 $('historyBack').onclick=()=>{$('historyView').style.display='none';
 $('mainWrap').style.display='block';document.querySelector('.bottom').style.display='flex';};
 // Restore running job after page reopen
-(function(){const h=loadHistory();
+(function(){syncHistBadge();const h=loadHistory();
 const x=h.find(y=>['running','awaiting_translation','queued','phone_ready'].includes(y.status));
 if(x){currentJob=x.id;curFileName=x.name||'';curFileDur=x.duration||0;
 $('prog').style.display='block';
@@ -2107,10 +2115,12 @@ $('phoneFallbackBtn').onclick=async()=>{
 function fmtClock(s){s=Math.max(0,Math.floor(s||0));
   return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
 function showResult(job,blobUrl){
+  if(window.__pfStopTimer)window.__pfStopTimer();
+  $('progWarn').style.display='none';$('progAmber').style.display='none';
   resultJob=job;
   const base='/api/jobs/'+currentJob+'/download/';
   const v=$('resultVideo');
-  v.src=blobUrl||(base+'recap.mp4');
+  v.poster='';v.src=blobUrl||(base+'recap.mp4');v.onloadedmetadata=()=>{try{if(v.currentTime<0.05&&v.duration>0.2)v.currentTime=0.1;}catch(e){}$('resultTime').textContent='0:00 / '+fmtClock(v.duration||job.duration||0);};
   $('dlVideo').href=blobUrl||(base+'recap.mp4');
   $('dlVideo').setAttribute('download','recap.mp4');
   $('dlAudio').href=base+'narration.mp3';
@@ -2325,15 +2335,25 @@ document.querySelectorAll('#tabs button').forEach(b=>{
 // AssemblyAI/Gemini from browser, Thiha TTS batch, browser sync plan,
 // phone WebCodecs render. Server full-upload flow kept as fallback.
 /*PHONE_FIRST_PURE_START*/
+function ysSplitLong(start,end,text){
+  const dur=end-start;if(dur<=8)return [{start:start,end:end,text:text}];
+  const n=Math.ceil(dur/8),out=[];const chars=[...text];
+  for(let i=0;i<n;i++){const cs=Math.floor(chars.length*i/n),ce=Math.floor(chars.length*(i+1)/n);
+    out.push({start:start+dur*i/n,end:start+dur*(i+1)/n,text:chars.slice(cs,ce).join('').trim()||text});}
+  return out;
+}
 function ysMergeLines(transcript){
   const lines=[];
   for(const s of [...transcript].sort((a,b)=>a.start-b.start)){
     const start=+s.start,end=+s.end,text=String(s.text||'').trim();
     if(!text||end<=start)continue;
-    const last=lines[lines.length-1];
-    if(last&&last.end-last.start<2&&start-last.end<1&&end-last.start<=8){
-      last.end=end;last.text+=text;
-    }else lines.push({start:start,end:end,text:text});
+    for(const part of ysSplitLong(start,end,text)){
+      const last=lines[lines.length-1];
+      const gap=last?part.start-last.end:99;
+      if(last&&last.end-last.start<2&&gap>=0&&gap<0.8&&part.end-last.start<=8){
+        last.end=part.end;last.text+=part.text;
+      }else lines.push({start:part.start,end:part.end,text:part.text});
+    }
   }
   lines.forEach((l,i)=>{l.id=i+1;l.duration=Math.round((l.end-l.start)*10)/10;});
   return lines;
@@ -2436,13 +2456,34 @@ function ysAudioBytes(durationSec,kbps){return Math.round(durationSec*kbps*1000/
 function ysResampleCount(durationSec,rate){return Math.ceil(durationSec*rate);}
 /*PHONE_FIRST_PURE_END*/
 let phoneManualResolve=null;
+let pfTimer=null,pfLast=null;
+function pfDiag(stage,status,detail){
+  const d=String(detail||'').slice(0,240);
+  let why='မသိရတဲ့ အမှား';
+  if(status===401||status===403)why='Key မှားနေတာ/ခွင့်မရှိတာ ဖြစ်နိုင်ပါတယ် — ⚙️ ဆက်တင်မှာ Key ပြန်စစ်ပါ';
+  else if(status===429)why='Limit/Quota ကုန်နေပါတယ် — ခဏစောင့်ပြီး ↻ ပြန်စမည် နှိပ်ပါ';
+  else if(status>=500)why='Server ဘက်က အမှားပါ — ခဏနေမှ ↻ ပြန်စမည် နှိပ်ပါ';
+  else if(status===0||/failed to fetch|network|load failed/i.test(d))why='အင်တာနက်/VPN ပြတ်သွားပါတယ် — VPN ပိတ်ပြီး ↻ ပြန်စမည် နှိပ်ပါ';
+  else if(/no speech|စကားပြောသံ မတွေ့|စာသား မရ�/i.test(d))why='စကားပြောသံ မတွေ့ပါ — မူရင်းဘာသာ (တရုတ်/English) ရွေးထားတာ စစ်ပြီး အသံပါတဲ့ Video နဲ့ ပြန်စမ်းပါ';
+  else if(/timeout|ကျော်/i.test(d))why='အချိန်အရမ်းကြာသွားပါတယ် — အင်တာနက် ကောင်းချိန် ↻ ပြန်စမည် နှိပ်ပါ';
+  return stage+' မအောင်မြင်ပါ'+(status?' (HTTP '+status+')':'')+' — '+why+(d?'\nအသေးစိတ်: '+d:'');
+}
+async function pfHttpError(stage,r){
+  let detail='';try{const j=await r.clone().json();detail=j.detail||j.error||JSON.stringify(j);}catch(e){try{detail=await r.text();}catch(e2){}}
+  const err=new Error(pfDiag(stage,r.status,detail));err.status=r.status;return err;
+}
 function pfStep(pct,step,label,t0,extra){
   updateProcessing({status:'running',step:step,percent:pct,step_label:label});
-  const el=$('progNote');
-  if(el)el.textContent='⏱ ကြာချိန် '+fmtDur((Date.now()-t0)/1000)+
-    (extra?' · '+extra:'')+
-    ' · 📱 Phone-first: Video မတင်ဘူး၊ အသံသေးသေးပဲ တင်တယ်။ Page မပိတ်ပါနဲ့။';
+  pfLast={t0:t0,extra:extra};
+  const draw=()=>{const el=$('progNote');if(!el||!pfLast)return;
+    el.textContent='⏱ ကြာချိန် '+fmtDur((Date.now()-pfLast.t0)/1000)+
+      (pfLast.extra?' · '+pfLast.extra:'')+
+      ' · 📱 Phone-first: Video မတင်ဘူး၊ အသံသေးသေးပဲ တင်တယ်။ Page မပိတ်ပါနဲ့။';};
+  draw();
+  if(pfTimer)clearInterval(pfTimer);
+  pfTimer=setInterval(draw,1000);
 }
+window.__pfStopTimer=()=>{if(pfTimer)clearInterval(pfTimer);pfTimer=null;};
 function pfOptions(){
   const o={mode:state.mode,ratio:state.ratio,fit:$('fit').value,
     source_language:settings.source_lang||'auto',
@@ -2521,7 +2562,7 @@ async function pfExtractAudio(file,t0){
 async function pfAssemblyDirect(blob,key,t0){
   const up=await fetch('https://api.assemblyai.com/v2/upload',{
     method:'POST',headers:{authorization:key},body:blob});
-  if(!up.ok)throw new Error('AssemblyAI upload '+up.status);
+  if(!up.ok)throw await pfHttpError('AssemblyAI အသံတင်',up);
   const audioUrl=(await up.json()).upload_url;
   const payload={audio_url:audioUrl,punctuate:true,format_text:true,
     speaker_labels:true};
@@ -2531,7 +2572,7 @@ async function pfAssemblyDirect(blob,key,t0){
   const sub=await fetch('https://api.assemblyai.com/v2/transcript',{
     method:'POST',headers:{authorization:key,
       'content-type':'application/json'},body:JSON.stringify(payload)});
-  if(!sub.ok)throw new Error('AssemblyAI submit '+sub.status);
+  if(!sub.ok)throw await pfHttpError('AssemblyAI စာသားတောင်း',sub);
   const tid=(await sub.json()).id;
   for(let n=0;n<400;n++){
     await new Promise(r=>setTimeout(r,3000));
@@ -2539,16 +2580,16 @@ async function pfAssemblyDirect(blob,key,t0){
       '📝 AssemblyAI စာသား ထုတ်နေဆဲ…',t0);
     const r=await fetch('https://api.assemblyai.com/v2/transcript/'+tid,
       {headers:{authorization:key}});
-    if(!r.ok)throw new Error('AssemblyAI poll '+r.status);
+    if(!r.ok){if(r.status>=500&&n<398)continue;throw await pfHttpError('AssemblyAI စာသားစောင့်',r);}
     const d=await r.json();
     if(d.status==='completed'){
       const segs=ysAssemblySegments(d);
       if(!segs.length)throw new Error('စကားပြောသံ မတွေ့ပါ');
       return segs;
     }
-    if(d.status==='error')throw new Error('AssemblyAI: '+(d.error||'error'));
+    if(d.status==='error')throw new Error(pfDiag('AssemblyAI စာသားထုတ်',0,d.error||'error'));
   }
-  throw new Error('AssemblyAI စောင့်ချိန် ကျော်သွားပါတယ်');
+  throw new Error(pfDiag('AssemblyAI စာသားထုတ်',0,'timeout'));
 }
 async function pfGeminiDirect(prompt,key,lines){
   const call=async p=>{
@@ -2602,18 +2643,32 @@ async function phoneFirstFlow(file){
     }
   }
   if(!lines){
-    const fd=new FormData();
-    fd.append('audio',audio.blob,'audio.'+audio.ext);
-    fd.append('source_language',settings.source_lang||'auto');
-    fd.append('mode',state.mode);
-    const headers={};if(aKey)headers['X-AssemblyAI-Key']=aKey;
-    const r=await fetch('/api/phone/transcribe',
-      {method:'POST',headers:headers,body:fd});
-    const d=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(d.detail||'Transcript မရပါ');
-    lines=d.lines;
+    let lastErr=null;
+    for(let attempt=1;attempt<=2&&!lines;attempt++){
+      try{
+        pfStep(18,'transcribe','📝 Server Transcript လုပ်နေဆဲ… (ကြိုးစားမှု '+attempt+'/2)',t0);
+        const fd=new FormData();
+        fd.append('audio',audio.blob,'audio.'+audio.ext);
+        fd.append('source_language',settings.source_lang||'auto');
+        fd.append('mode',state.mode);
+        const headers={};if(aKey)headers['X-AssemblyAI-Key']=aKey;
+        let r;
+        try{r=await fetch('/api/phone/transcribe',{method:'POST',headers:headers,body:fd});}
+        catch(e){throw new Error(pfDiag('Server Transcript',0,e.message));}
+        if(!r.ok)throw await pfHttpError('Server Transcript',r);
+        const d=await r.json().catch(()=>({}));
+        lines=d.lines;
+        if(d.total)curFileDur=d.total;
+      }catch(e){lastErr=e;
+        if(attempt<2){pfStep(18,'transcribe','📝 Transcript ပြန်ကြိုးစားနေဆဲ…',t0,e.message);
+          await new Promise(r=>setTimeout(r,2500));}}
+    }
+    if(!lines)throw lastErr||new Error(pfDiag('Transcript',0,''));
   }
-  if(!lines.length)throw new Error('စာသား မရပါ — စကားပြောသံ စစ်ပါ');
+  if(!lines.length)throw new Error(pfDiag('Transcript',0,'စာသား မရပါ'));
+  const speechDur=lines.reduce((s,l)=>s+Math.max(0,l.end-l.start),0);
+  pfStep(35,'transcribe','📝 စာသား ရပြီ — '+lines.length+' ကြောင်း',t0,
+    'Video '+fmt(total)+' · စကားပြော '+fmt(speechDur));
   // 3/6 Gemini direct or manual
   const prompt=ysBuildPrompt(lines,state.mode,settings.source_lang||'auto');
   let narration;
@@ -2808,7 +2863,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-24-2350 */
+/* DeepClip studio controls sync v2026-12-25-0100 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
