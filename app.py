@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-24-2330"
+VERSION = "v2026-12-24-2325"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -71,13 +71,14 @@ VOICE_LABELS = {"thiha": "သီဟ (Thiha) အမျိုးသားအသံ
                 "nilar": "နီလာ (Nilar) အမျိုးသမီးအသံ",
                 "gtts": "Google အမျိုးသမီး AI အသံ (gTTS)"}
 RATIOS = {"9:16": (1080, 1920), "3:4": (1080, 1440), "16:9": (1920, 1080), "1:1": (1080, 1080), "4:5": (1080, 1350)}
-# Output quality: ⚡ fast (720-class, ultrafast, default — speed target:
-# 6-min video in ~10-15 min total) vs 🎬 hd (1080-class, veryfast).
-RATIOS_FAST = {"9:16": (720, 1280), "3:4": (720, 960), "16:9": (1280, 720),
-               "1:1": (720, 720), "4:5": (720, 900)}
+# Output quality: ⚡ fast = DeepClip Fast render size (540x960 for 9:16,
+# other ratios proportional 540-class, ultrafast, default) vs 🎬 hd
+# (TikTok HD 1080 toggle, 1080-class, veryfast).
+RATIOS_FAST = {"9:16": (540, 960), "3:4": (540, 720), "16:9": (960, 540),
+               "1:1": (540, 540), "4:5": (540, 676)}
 OUTPUT_QUALITIES = {
-    "fast": {"label": "⚡ မြန် (720)", "preset": "ultrafast", "crf": 26,
-             "ratios": RATIOS_FAST, "max_long_side": 1280},
+    "fast": {"label": "⚡ မြန် (540)", "preset": "ultrafast", "crf": 26,
+             "ratios": RATIOS_FAST, "max_long_side": 960},
     "hd": {"label": "🎬 HD (1080)", "preset": "veryfast", "crf": 23,
            "ratios": RATIOS, "max_long_side": 1920},
 }
@@ -998,7 +999,8 @@ def _synth_one(text: str, opts: dict, mp3: Path, force_gtts: bool) -> str:
 
 
 def synthesize_segments(segments: list[dict], work: Path,
-                        opts: dict) -> tuple[list[dict], str, list[str]]:
+                        opts: dict, offset: int = 0,
+                        progress_cb=None) -> tuple[list[dict], str, list[str]]:
     """Per-segment voice with speed/clarity, 4 lines in parallel (network
     TTS is the bottleneck; sequential lines wasted most of the wait).
     Fallback to gTTS is reported in the returned log + voice label,
@@ -1011,8 +1013,8 @@ def synthesize_segments(segments: list[dict], work: Path,
     log_lock = threading.Lock()
 
     def one(i: int, seg: dict) -> dict:
-        mp3 = work / f"voice_{i:03d}.mp3"
-        wav = work / f"voice_{i:03d}.wav"
+        mp3 = work / f"voice_{offset + i:03d}.mp3"
+        wav = work / f"voice_{offset + i:03d}.wav"
         try:
             used_voice = _synth_one(seg["text"], opts, mp3,
                                     edge_failed.is_set())
@@ -1050,8 +1052,12 @@ def synthesize_segments(segments: list[dict], work: Path,
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futs = {pool.submit(one, i, seg): i
                 for i, seg in enumerate(segments)}
+        done_count = 0
         for fut in as_completed(futs):
             out[futs[fut]] = fut.result()  # raises on hard failure
+            done_count += 1
+            if progress_cb:
+                progress_cb(done_count, len(segments))
     out = [o for o in out if o is not None]
     if used == {opts["voice"]}:
         label = VOICE_LABELS[opts["voice"]]
@@ -1477,7 +1483,7 @@ def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
     return {
         "job_id": job_id, "title": narration["title"],
         "width": w, "height": h, "fps": 30, "quality": quality,
-        "bitrate": 8000000 if quality == "hd" else 5000000,
+        "bitrate": 8000000 if quality == "hd" else 3000000,
         "total_out": round(t, 3), "source_width": src_w,
         "source_height": src_h, "pieces": plan_pieces, "options": safe_opts,
         "source_url": f"/api/jobs/{job_id}/source",
@@ -1550,8 +1556,24 @@ def _finish_job(job_id: str, narration: dict) -> None:
         caption_full = (narration["caption"] + "\n"
                         + " ".join(narration.get("hashtags") or []))
         step(3)
+        _voice_t0 = time.time()
+        _voice_total = len(narration["segments"])
+        def _voice_progress(done: int, total_lines: int) -> None:
+            _check_cancel(job_id)
+            elapsed = time.time() - _voice_t0
+            eta = int(elapsed / done * (total_lines - done)) if done else 0
+            set_job(job_id, step="voice",
+                    percent=int(50 + (done / max(1, total_lines)) * 20),
+                    step_label=(f"🎙 အသံထုတ်နေဆဲ… {done}/{total_lines} ကြောင်း"
+                                f" · ကျန်ခန့်မှန်း ~{eta} စက္ကန့်"),
+                    voice_done=done, voice_total=total_lines,
+                    voice_eta_sec=eta, log=log)
+        set_job(job_id, step="voice", percent=50,
+                step_label=f"🎙 အသံထုတ်နေဆဲ… 0/{_voice_total} ကြောင်း",
+                voice_done=0, voice_total=_voice_total, log=log)
         segments, voice_label, voice_log = synthesize_segments(
-            narration["segments"], work, opts)
+            narration["segments"], work, opts,
+            progress_cb=_voice_progress)
         log.extend(voice_log)
         log.append(f"အသံ: {voice_label} (အမြန်နှုန်း {opts['voice_speed_60']}၊ "
                    f"ပီသမှု {opts['clarity']})")
@@ -2804,23 +2826,36 @@ async def phone_tts_batch(payload: dict):
     if not segs:
         raise HTTPException(400, "အသံထုတ်ဖို့ စာသား မရှိပါ။")
     opts = clean_options(payload.get("options") or {})
-    job_id = uuid.uuid4().hex[:12]
+    # Client sends lines in small batches so it can show a live
+    # "66/86 ကြောင်း" counter + ETA; job_id appends to the same job.
+    job_id = str(payload.get("job_id") or "")
+    ctx = job_contexts.get(job_id) if job_id else None
+    if job_id and not (ctx and ctx.get("phone_first")):
+        raise HTTPException(404, "Job မတွေ့ပါ — အစက ပြန်စပါ။")
+    if not job_id:
+        job_id = uuid.uuid4().hex[:12]
     work = JOBS_DIR / job_id
     work.mkdir(parents=True, exist_ok=True)
+    prev = list(ctx["segments"]) if ctx else []
+    if len(prev) + len(segs) > 400:
+        raise HTTPException(400, "စာကြောင်း အရေအတွက် မှားနေပါတယ်။")
     set_job(job_id, status="running", step="voice", percent=60,
-            step_label="Thiha အသံ ထုတ်နေဆဲ…", created=time.time(),
-            updated_at=time.time(), log=[])
+            step_label=(f"Thiha အသံ ထုတ်နေဆဲ… {len(prev)} ကြောင်း ပြီးပြီ"),
+            created=time.time(), updated_at=time.time(), log=[])
     try:
         done, voice_label, vlog = await asyncio.to_thread(
-            synthesize_segments, segs, work, opts)
+            synthesize_segments, segs, work, opts, len(prev))
     except Exception as e:
         set_job(job_id, status="error", error=str(e))
         raise HTTPException(502, f"အသံထုတ်လို့ မရပါ: {e}")
-    job_contexts[job_id] = {"opts": opts, "segments": done,
-                            "voice_label": voice_label, "log": vlog,
+    all_done = prev + done
+    job_contexts[job_id] = {"opts": opts, "segments": all_done,
+                            "voice_label": voice_label,
+                            "log": list(ctx.get("log") or []) + vlog
+                            if ctx else vlog,
                             "phone_first": True}
     return {"ok": True, "job_id": job_id, "voice_label": voice_label,
-            "log": vlog,
+            "voice_done": len(all_done), "log": vlog,
             "lines": [{"id": d.get("id"), "start": d["start"],
                        "end": d["end"], "text": d["text"],
                        "audio_dur": round(d["audio_dur"], 3),
@@ -2898,7 +2933,7 @@ async def phone_plan(payload: dict):
         "trim_start", "trim_end")}
     plan = {"job_id": job_id, "title": title, "width": w, "height": h,
             "fps": 30, "quality": quality,
-            "bitrate": 8000000 if quality == "hd" else 5000000,
+            "bitrate": 8000000 if quality == "hd" else 3000000,
             "total_out": total_out, "source_width": src_w,
             "source_height": src_h,
             "pieces": [{k: p[k] for k in ("kind", "start", "end",
