@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-24-2300"
+VERSION = "v2026-12-24-2330"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1777,7 +1777,7 @@ def health():
             "heavy_busy": _heavy_lock.locked(),
             "whisper_loaded": _whisper_model is not None,
             "whisper_model": WHISPER_MODEL,
-            "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS, "settings": True, "assemblyai": True, "brand_logo": True, "phone_render": True, "result_page": True,
+            "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS, "settings": True, "assemblyai": True, "brand_logo": True, "phone_render": True, "phone_first": True, "result_page": True,
             "voices": VOICE_LABELS, "ratios": list(RATIOS) + ["original"],
             "fits": FITS, "modes": MODES,
             "output_qualities": {k: {"label": v["label"], "preset": v["preset"], "crf": v["crf"], "ratios": v["ratios"]} for k, v in OUTPUT_QUALITIES.items()}, "sub_fonts": list(SUB_FONTS), "encoder": detect_encoder()}
@@ -2730,6 +2730,199 @@ def download(job_id: str, name: str):
     if not path.exists():
         raise HTTPException(404, "ဖိုင် မတွေ့ပါ — Job မပြီးသေးနိုင်ပါတယ်။")
     return FileResponse(path, filename=name)
+
+
+
+# ------------------------------------------------- phone-first (DeepClip-style)
+# Browser extracts small audio, calls AssemblyAI/Gemini directly when keys
+# exist (CORS verified 2026-12-24: AssemblyAI ACAO *, Gemini reflects origin),
+# server only does tiny-audio Whisper fallback + Thiha TTS + narration mix.
+# Full video never uploads in this flow; render is phone WebCodecs.
+
+@app.post("/api/phone/transcribe")
+async def phone_transcribe(audio: UploadFile = File(...),
+                           source_language: str = Form("auto"),
+                           mode: str = Form("ai"),
+                           x_assemblyai_key: str = Header("")):
+    """Audio-only transcript fallback (no AssemblyAI key / direct call failed).
+    Accepts MP3/WAV extracted on the phone (~2MB for 10 min)."""
+    data = await audio.read()
+    if len(data) > 30 * 1024 * 1024:
+        raise HTTPException(400, "အသံဖိုင် ကြီးလွန်းပါတယ်။")
+    if len(data) < 1000:
+        raise HTTPException(400, "အသံဖိုင် မရပါ — Video ထဲ အသံ ပါမပါ စစ်ပါ။")
+    work = JOBS_DIR / ("phone_tx_" + uuid.uuid4().hex[:10])
+    work.mkdir(parents=True, exist_ok=True)
+    src = work / ("audio" + (Path(audio.filename or "a.mp3").suffix or ".mp3"))
+    src.write_bytes(data)
+    wav = work / "audio.wav"
+    log = []
+    try:
+        r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                 "-threads", "1", "-i", str(src), "-ac", "1", "-ar", "16000",
+                 "-c:a", "pcm_s16le", str(wav)])
+        if r.returncode != 0:
+            raise HTTPException(400, "အသံဖိုင် ဖတ်လို့ မရပါ။")
+        total = probe_duration(wav)
+        key = x_assemblyai_key.strip()
+        if key:
+            try:
+                transcript = transcribe_assemblyai(wav, key, source_language)
+                log.append("Transcript: AssemblyAI (server proxy)")
+            except RuntimeError as e:
+                log.append(f"⚠️ AssemblyAI မရလို့ Whisper သုံးပါတယ်: {e}")
+                transcript = transcribe(wav)
+        else:
+            transcript = transcribe(wav)
+            log.append("Transcript: Whisper (server, audio only)")
+        lines = merge_transcript_lines(transcript)
+        if not lines:
+            raise HTTPException(400, "စာသား မရပါ — စကားပြောသံ စစ်ပါ။")
+        return {"ok": True, "lines": lines, "total": round(total, 2),
+                "prompt_text": build_translation_prompt(
+                    lines, mode if mode in MODES else "ai", source_language),
+                "log": log}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+@app.post("/api/phone/tts-batch")
+async def phone_tts_batch(payload: dict):
+    """Thiha TTS per line, parallel. Returns durations + per-line audio URLs;
+    the phone computes the sync plan itself."""
+    payload = payload or {}
+    segments = payload.get("segments") or []
+    if not segments or len(segments) > 400:
+        raise HTTPException(400, "စာကြောင်း အရေအတွက် မှားနေပါတယ်။")
+    segs = []
+    for sg in segments:
+        text = str(sg.get("text") or "").strip()[:600]
+        if text:
+            segs.append({"start": float(sg.get("start") or 0),
+                         "end": float(sg.get("end") or 0), "text": text,
+                         "id": sg.get("id")})
+    if not segs:
+        raise HTTPException(400, "အသံထုတ်ဖို့ စာသား မရှိပါ။")
+    opts = clean_options(payload.get("options") or {})
+    job_id = uuid.uuid4().hex[:12]
+    work = JOBS_DIR / job_id
+    work.mkdir(parents=True, exist_ok=True)
+    set_job(job_id, status="running", step="voice", percent=60,
+            step_label="Thiha အသံ ထုတ်နေဆဲ…", created=time.time(),
+            updated_at=time.time(), log=[])
+    try:
+        done, voice_label, vlog = await asyncio.to_thread(
+            synthesize_segments, segs, work, opts)
+    except Exception as e:
+        set_job(job_id, status="error", error=str(e))
+        raise HTTPException(502, f"အသံထုတ်လို့ မရပါ: {e}")
+    job_contexts[job_id] = {"opts": opts, "segments": done,
+                            "voice_label": voice_label, "log": vlog,
+                            "phone_first": True}
+    return {"ok": True, "job_id": job_id, "voice_label": voice_label,
+            "log": vlog,
+            "lines": [{"id": d.get("id"), "start": d["start"],
+                       "end": d["end"], "text": d["text"],
+                       "audio_dur": round(d["audio_dur"], 3),
+                       "voice_used": d.get("voice_used")} for d in done]}
+
+
+@app.post("/api/phone/plan")
+async def phone_plan(payload: dict):
+    """Phone computed pieces -> server mixes narration audio only and
+    returns the WebCodecs render plan. Source video stays on the phone."""
+    payload = payload or {}
+    job_id = str(payload.get("job_id") or "")
+    ctx = job_contexts.get(job_id)
+    if not ctx or not ctx.get("phone_first"):
+        raise HTTPException(404, "Job မတွေ့ပါ — အစက ပြန်စပါ။")
+    pieces_in = payload.get("pieces") or []
+    if not pieces_in or len(pieces_in) > 800:
+        raise HTTPException(400, "Sync plan မှားနေပါတယ်။")
+    opts = clean_options({**(payload.get("options") or {}),
+                          "render_mode": "phone"})
+    segs = ctx["segments"]
+    pieces, speak_i = [], 0
+    for pc in pieces_in:
+        kind = "speak" if pc.get("kind") == "speak" else "gap"
+        piece = {"kind": kind, "start": float(pc.get("start") or 0),
+                 "end": float(pc.get("end") or 0),
+                 "out_start": float(pc.get("out_start") or 0),
+                 "out_dur": max(0.3, float(pc.get("out_dur") or 0.3)),
+                 "speed": float(pc.get("speed") or 1),
+                 "text": str(pc.get("text") or "")}
+        if kind == "speak":
+            if speak_i >= len(segs):
+                raise HTTPException(400, "Sync plan စာကြောင်း မကိုက်ပါ။")
+            piece["audio"] = segs[speak_i]["audio"]
+            piece["audio_dur"] = segs[speak_i]["audio_dur"]
+            speak_i += 1
+        pieces.append(piece)
+    title = str(payload.get("title") or "ဇာတ်လမ်း Recap")[:60]
+    caption = str(payload.get("caption") or "")
+    hashtags = [str(t) for t in (payload.get("hashtags") or [])][:6]
+    caption_full = caption + ("\n" + " ".join(hashtags) if hashtags else "")
+    work = JOBS_DIR / job_id
+    log = list(ctx.get("log") or [])
+    await asyncio.to_thread(_build_audio_mix, pieces, work)
+    _write_srt_mp3(work, pieces)
+    (work / "narration.txt").write_text(
+        "\n\n".join(sg["text"] for sg in segs) + "\n\n--- Timeline ---\n"
+        + timeline_text(pieces), encoding="utf-8")
+    (work / "caption.txt").write_text(f"{title}\n\n{caption_full}",
+                                      encoding="utf-8")
+    src_w = int(payload.get("src_w") or 720)
+    src_h = int(payload.get("src_h") or 1280)
+    quality = opts.get("output_quality") or "fast"
+    w, h = output_dims(opts["ratio"], src_w, src_h, quality)
+    crop_px = crop_pixels(opts, src_w, src_h)
+    if crop_px and opts["ratio"] == "original":
+        w, h = scaled_dims(crop_px[0], crop_px[1], quality)
+    total_out = round(sum(p["out_dur"] for p in pieces), 3)
+    sy = sync_report(pieces, work / "narration_mix.wav")
+    log.append(f"🎯 Sync: max drift {sy['max_drift_ms']}ms, timeline "
+               f"{sy['total_out']}s, narration {sy.get('narration_dur','?')}s "
+               f"(diff {sy.get('narration_diff_ms','?')}ms)")
+    log.append("📱 Phone-first: Video မတင်ဘဲ အသံသေးသေးပဲ တင်ပြီး "
+               "ဖုန်းမှာ Fast render လုပ်မယ်။")
+    safe_opts = {k: opts.get(k) for k in (
+        "ratio", "fit", "output_quality", "crop_x", "crop_y", "crop_w",
+        "crop_h", "zoom", "hflip", "video_speed_pct", "brightness",
+        "contrast", "saturation", "hue", "border_on", "border_color",
+        "blur_enabled", "blur_x", "blur_y", "blur_w", "blur_h",
+        "blur_width_pct", "blur_left_pct", "blur_height_pct",
+        "blur_bottom_pct", "watermark_on", "watermark_text",
+        "watermark_size", "watermark_opacity", "logo_on", "sub_font",
+        "sub_size", "sub_color", "sub_outline", "sub_outline_color",
+        "sub_bottom_pct", "sub_align", "sub_pos_x", "sub_pos_y",
+        "trim_start", "trim_end")}
+    plan = {"job_id": job_id, "title": title, "width": w, "height": h,
+            "fps": 30, "quality": quality,
+            "bitrate": 8000000 if quality == "hd" else 5000000,
+            "total_out": total_out, "source_width": src_w,
+            "source_height": src_h,
+            "pieces": [{k: p[k] for k in ("kind", "start", "end",
+                        "out_start", "out_dur", "speed", "text")}
+                       for p in pieces],
+            "options": safe_opts, "source_url": "", "phone_first": True,
+            "audio_url": f"/api/jobs/{job_id}/download/narration.mp3",
+            "logo_url": "",
+            "font_url": f"/fonts/{FONT_FILES.get(opts.get('sub_font','a13'), 'A13-WenYoe.ttf')}",
+            "font_family": ""}
+    ctx.update({"pieces": pieces, "opts": opts, "log": log,
+                "narration": {"title": title, "caption": caption,
+                              "hashtags": hashtags}})
+    set_job(job_id, status="phone_ready", percent=83, step="render",
+            step_label="📱 ဖုန်းမှာ Fast render လုပ်ဖို့ အဆင်သင့်",
+            title=title, caption=caption_full, hashtags=hashtags,
+            duration=total_out, log=log, plan=plan,
+            voice_used=ctx.get("voice_label"),
+            encoder="phone-hardware", output_width=w, output_height=h,
+            output_fps=30, output_quality=quality,
+            output_size=f"{w}x{h}", updated_at=time.time())
+    with jobs_lock:
+        job = dict(jobs.get(job_id) or {})
+    return {"ok": True, "job": job}
 
 
 NO_CACHE = {"Cache-Control": "no-cache, no-store, must-revalidate",
