@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-24-2350"
+VERSION = "v2026-12-25-0100"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -77,7 +77,7 @@ RATIOS = {"9:16": (1080, 1920), "3:4": (1080, 1440), "16:9": (1920, 1080), "1:1"
 RATIOS_FAST = {"9:16": (540, 960), "3:4": (540, 720), "16:9": (960, 540),
                "1:1": (540, 540), "4:5": (540, 676)}
 OUTPUT_QUALITIES = {
-    "fast": {"label": "⚡ မြန် (540)", "preset": "ultrafast", "crf": 26,
+    "fast": {"label": "⚡ မြန် (540)", "preset": "ultrafast", "crf": 28, "maxrate": "2500k", "bufsize": "5000k",
              "ratios": RATIOS_FAST, "max_long_side": 960},
     "hd": {"label": "🎬 HD (1080)", "preset": "veryfast", "crf": 23,
            "ratios": RATIOS, "max_long_side": 1920},
@@ -294,26 +294,25 @@ def clean_options(raw: dict) -> dict:
         # blur_enabled absent (old clients) -> legacy blur_full/blur_count rule.
         "blur_enabled": (str(raw.get("blur_enabled")).lower() in ("1","true","on","yes")
                          if raw.get("blur_enabled") not in (None, "")
-                         else str(raw.get("blur_full", "1")).lower() in ("1","true","on","yes")
-                         or int(num("blur_count", 0, 0, 5)) > 0),
+                         else True),  # default ON: cover hard subs
         "blur_x": num("blur_x", -1, -1, 1),
         "blur_y": num("blur_y", -1, -1, 1),
         "blur_w": num("blur_w", -1, -1, 1),
         "blur_h": num("blur_h", -1, -1, 1),
         "blur_width_pct": num("blur_width_pct", 100, 10, 100),
         "blur_left_pct": num("blur_left_pct", 0, 0, 90),
-        "blur_height_pct": num("blur_height_pct", 10, 3, 40),
-        "blur_bottom_pct": num("blur_bottom_pct", 31, 0, 80),
+        "blur_height_pct": num("blur_height_pct", 12, 3, 40),
+        "blur_bottom_pct": num("blur_bottom_pct", 18, 0, 80),
         "watermark_on": str(raw.get("watermark_on", "1")).lower() in ("1","true","on","yes"),
         "watermark_text": re.sub(r"[^A-Za-z0-9 &._-]", "", str(raw.get("watermark_text") or "Y&SRECAP"))[:30] or "Y&SRECAP",
         "watermark_size": int(num("watermark_size", 30, 12, 80)),
         "watermark_opacity": num("watermark_opacity", 25, 0, 100),
         "sub_font": pick("sub_font", tuple(SUB_FONTS), "a13"),
-        "sub_size": int(num("sub_size", 40, 24, 72)),
+        "sub_size": int(num("sub_size", 52, 24, 84)),
         "sub_color": _hex_color(raw.get("sub_color"), "#ffffff"),
         "sub_outline": num("sub_outline", 3, 0, 6),
         "sub_outline_color": _hex_color(raw.get("sub_outline_color"), "#000000"),
-        "sub_bottom_pct": num("sub_bottom_pct", 31, 2, 92),
+        "sub_bottom_pct": num("sub_bottom_pct", 20, 2, 92),
         "sub_align": pick("sub_align", tuple(SUB_ALIGNS), "center"),
         # Dragged subtitle anchor as fractions of output frame (-1 = unset,
         # fall back to sub_bottom_pct + sub_align margins).
@@ -528,8 +527,10 @@ def encoder_args(encoder: str, preset_name: str) -> list[str]:
     if encoder == "h264_videotoolbox":
         return ["-c:v", encoder, "-q:v", str(max(1, 100 - crf * 3)),
                 "-pix_fmt", "yuv420p"]
-    return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf),
-            "-threads", str(FFMPEG_THREADS), "-pix_fmt", "yuv420p"]
+    args = ["-c:v", "libx264", "-preset", preset, "-crf", str(crf)]
+    if preset_name == "fast":
+        args += ["-maxrate", "2500k", "-bufsize", "5000k"]
+    return args + ["-threads", str(FFMPEG_THREADS), "-pix_fmt", "yuv420p"]
 
 
 # ---------------------------------------------------------------- pipeline
@@ -756,13 +757,25 @@ def merge_transcript_lines(transcript: list[dict]) -> list[dict]:
         start, end, text = float(s["start"]), float(s["end"]), s["text"].strip()
         if not text or end <= start:
             continue
-        if (lines and lines[-1]["end"] - lines[-1]["start"] < 2.0
-                and start - lines[-1]["end"] < 1.0
-                and end - lines[-1]["start"] <= 8.0):
-            lines[-1]["end"] = end
-            lines[-1]["text"] += text
-        else:
-            lines.append({"start": start, "end": end, "text": text})
+        # Split cues longer than 8s proportionally; silence gaps >=0.8s
+        # stay separate lines (never folded into speech).
+        parts = [(start, end, text)]
+        if end - start > 8.0:
+            import math
+            n = math.ceil((end - start) / 8.0)
+            parts = [(start + (end - start) * i / n,
+                      start + (end - start) * (i + 1) / n,
+                      text[len(text) * i // n:len(text) * (i + 1) // n].strip() or text)
+                     for i in range(n)]
+        for ps, pe, pt in parts:
+            gap = ps - lines[-1]["end"] if lines else 99.0
+            if (lines and lines[-1]["end"] - lines[-1]["start"] < 2.0
+                    and 0 <= gap < 0.8
+                    and pe - lines[-1]["start"] <= 8.0):
+                lines[-1]["end"] = pe
+                lines[-1]["text"] += pt
+            else:
+                lines.append({"start": ps, "end": pe, "text": pt})
     for i, line in enumerate(lines, 1):
         line["id"] = i
         line["duration"] = round(line["end"] - line["start"], 1)
@@ -1483,7 +1496,7 @@ def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
     return {
         "job_id": job_id, "title": narration["title"],
         "width": w, "height": h, "fps": 30, "quality": quality,
-        "bitrate": 8000000 if quality == "hd" else 3000000,
+        "bitrate": 8000000 if quality == "hd" else 2500000,
         "total_out": round(t, 3), "source_width": src_w,
         "source_height": src_h, "pieces": plan_pieces, "options": safe_opts,
         "source_url": f"/api/jobs/{job_id}/source",
@@ -2353,7 +2366,7 @@ async def create_job(video: UploadFile | None = File(None),
                      watermark_size: str = Form("30"),
                      watermark_opacity: str = Form("25"),
                      sub_font: str = Form("a13"),
-                     sub_size: str = Form("40"),
+                     sub_size: str = Form("52"),
                      sub_color: str = Form("#ffffff"),
                      sub_outline: str = Form("3"),
                      sub_outline_color: str = Form("#000000"),
@@ -2801,6 +2814,8 @@ async def phone_transcribe(audio: UploadFile = File(...),
         if not lines:
             raise HTTPException(400, "စာသား မရပါ — စကားပြောသံ စစ်ပါ။")
         return {"ok": True, "lines": lines, "total": round(total, 2),
+                "speech_duration": round(sum(l["end"] - l["start"] for l in lines), 2),
+                "line_count": len(lines),
                 "prompt_text": build_translation_prompt(
                     lines, mode if mode in MODES else "ai", source_language),
                 "log": log}
@@ -2933,7 +2948,7 @@ async def phone_plan(payload: dict):
         "trim_start", "trim_end")}
     plan = {"job_id": job_id, "title": title, "width": w, "height": h,
             "fps": 30, "quality": quality,
-            "bitrate": 8000000 if quality == "hd" else 3000000,
+            "bitrate": 8000000 if quality == "hd" else 2500000,
             "total_out": total_out, "source_width": src_w,
             "source_height": src_h,
             "pieces": [{k: p[k] for k in ("kind", "start", "end",
