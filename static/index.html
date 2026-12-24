@@ -142,7 +142,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-24-2325 */
+/* DeepClip exact-match palette v2026-12-24-2345 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -195,7 +195,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-24-2325 */
+/* DeepClip studio exact match v2026-12-24-2345 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -261,6 +261,31 @@ input[type=range]{accent-color:#4f46e5}
 #go{background:#4f46e5;color:#fff;border-radius:14px;box-shadow:0 6px 16px rgba(79,70,229,.3)}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
+
+/* Editor preview compact DeepClip match v2026-12-24-2345 */
+body{padding-bottom:96px}
+#previewCard{padding:14px 14px 16px}
+#editorName{font-size:16px!important}
+.preview{justify-content:center}
+.phone{width:min(78vw,315px,34.9vh);max-height:62vh;border-radius:20px;margin:0 auto}
+.phone.cropfull{max-height:62vh}
+.side{top:10px;gap:10px}
+.side label{display:none}
+.round{width:44px;height:44px;background:rgba(13,20,38,.88);font-size:17px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1.05;padding:0}
+.round small{font-size:8px;font-weight:700;letter-spacing:.2px}
+.wm{font-size:14px;letter-spacing:1px;color:rgba(255,255,255,.5)}
+.subbox{width:auto;max-width:82%;border:1.5px solid rgba(255,255,255,.85);border-radius:999px;background:rgba(0,0,0,.45);color:#fff;padding:4px 12px;font-size:13px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blurprev{border:1.5px dashed #818cf8;border-radius:6px}
+.blurprev .blab{left:4px;top:3px;font-size:10px;padding:1px 7px}
+.blurprev .bhd{right:-13px;bottom:-13px;width:26px;height:26px;border-width:2px}
+.playbar{margin-top:10px;padding:8px 12px;gap:10px;font-size:13px}
+#toast{top:76px;bottom:auto;left:14px;right:14px;padding:10px 12px;font-size:13.5px;line-height:1.5;border-radius:12px;z-index:60}
+.bottom{padding:10px 14px calc(10px + env(safe-area-inset-bottom));gap:10px}
+.bottom .sum{font-size:12.5px;line-height:1.45}
+.bottom .sum b{font-size:15px}
+#go{padding:13px 18px;font-size:16px;border-radius:14px;flex:none}
+.cropbox .hd{width:26px;height:26px}
+.hd.tl{left:-13px;top:-13px}.hd.tr{right:-13px;top:-13px}.hd.bl{left:-13px;bottom:-13px}.hd.br{right:-13px;bottom:-13px}
 </style></head><body>
 <div class="top"><div class="topl"><span class="burger">☰</span><span class="logobox">D▶</span><span class="logo">Y&amp;S Recap</span></div><span class="topr"><button class="setlink" id="settingsBtn" title="ဆက်တင်">Auto Recap</button><button class="histcircle" id="historyBtn" title="Job History">0</button></span></div>
 <div class="wrap" id="mainWrap">
@@ -299,10 +324,10 @@ input[type=range]{accent-color:#4f46e5}
       <div class="wm" id="wmPrev">Y&amp;SRECAP</div>
       <div class="blurprev" id="blurPrev"><span class="blab">Blur ဖုံး</span><div class="bhd" id="blurHandle"></div></div><div class="subbox" id="subPrev">ဒီနေရာမှာ စာတန်းထိုး ပေါ်မယ်</div></div>
     <div class="side">
-      <button class="round" id="blurBtn">＋</button><label>Blur</label>
+      <button class="round" id="blurBtn" title="Blur">＋<small>Blur</small></button><label>Blur</label>
       <button class="round on" id="editBtn">✎</button><label>ပြင်မယ်</label>
-      <button class="round" id="cropBtn">⛶</button><label>Crop</label>
-      <button class="round on" id="doneBtn">✓</button><label>ပြီးပြီ</label>
+      <button class="round" id="cropBtn" title="Crop">⛶<small>Crop</small></button><label>Crop</label>
+      <button class="round on" id="doneBtn" title="ပြီးပြီ">✓<small>ပြီးပြီ</small></button><label>ပြီးပြီ</label>
     </div>
   </div>
   <div class="playbar" id="playbar"><button class="btn" id="playBtn">▶</button>
@@ -427,9 +452,9 @@ input[type=range]{accent-color:#4f46e5}
       <button data-c="#1e3a8a" style="background:#1e3a8a" title="အပြာရင့်"></button>
       <input type="color" id="sub_outline_color" value="#000000">
     </div>
-    <label class="lab">နေရာ (အောက်ခြေမှ အကွာ) <span id="subBottomVal" style="float:right;color:#4f46e5">31%</span></label>
+    <label class="lab">နေရာ (အောက်ခြေမှ အကွာ) <span id="subBottomVal" style="float:right;color:#4f46e5">12%</span></label>
     <div class="sl"><button data-t="sub_bottom_pct" data-d="-1">−</button>
-    <input type="range" id="sub_bottom_pct" min="2" max="92" step="1" value="31">
+    <input type="range" id="sub_bottom_pct" min="2" max="92" step="1" value="12">
     <button data-t="sub_bottom_pct" data-d="1">＋</button></div>
     <label class="lab">ညှိပုံ</label>
     <div class="seg" id="subAlignSeg">
@@ -439,8 +464,8 @@ input[type=range]{accent-color:#4f46e5}
     <hr style="border:0;border-top:1px solid #e5e7eb;margin:16px 0">
     <div class="rowline"><div><b>Blur အကွက် (မူရင်းစာတန်း ဖုံး)</b>
     <div class="note">Preview မှာ အပြာဘောင် Blur အကွက် ပေါ်မယ် — လက်နဲ့ ဖိဆွဲပြီး နေရာရွှေ့ပါ၊ အောက်ညာထောင့် အဝိုင်းကို ဆွဲပြီး အရွယ်ချိန်ပါ</div></div>
-    <button class="switch on" id="blurOn" aria-label="Blur အကွက် ဖွင့်/ပိတ်"></button></div>
-    <div class="rowline"><b>အကွက်အပြည့် (အကျယ် 100%)</b><button class="switch on" id="blurFull"></button></div>
+    <button class="switch" id="blurOn" aria-label="Blur အကွက် ဖွင့်/ပိတ်"></button></div>
+    <div class="rowline"><b>အကွက်အပြည့် (အကျယ် 100%)</b><button class="switch" id="blurFull"></button></div>
     <label class="lab">အကျယ် <span id="bwVal" style="float:right;color:#4f46e5">100%</span></label>
     <div class="sl"><button data-t="blur_width_pct" data-d="-1">−</button>
     <input type="range" id="blur_width_pct" min="10" max="100" step="1" value="100">
@@ -753,7 +778,7 @@ input[type=range]{accent-color:#4f46e5}
 </div>
 
 <div id="toast" role="alert"></div>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-24-2325</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-24-2345</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -838,8 +863,8 @@ if(v){
 <script>
 const $=id=>document.getElementById(id);
 let downloadId='', blurCount=0, currentJob='';
-const state={mode:'ai',ratio:'9:16',sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.69},
-blurBox:{enabled:true,x:0,y:0.59,w:1,h:0.10}}; // full-width default over original subtitles
+const state={mode:'ai',ratio:'9:16',sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.88},
+blurBox:{enabled:false,x:0,y:0.59,w:1,h:0.10}}; // full-width default over original subtitles
 let objUrl=''; let videoDur=0, customFontFamily='';
 let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',previewPoll=null,previewXhr=null,previewReady=false,previewAbort=false; // translation: manual Copy/Paste via Gemini only
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
@@ -929,7 +954,7 @@ el.style.left=(state.sub_pos.x*100)+'%';el.style.top=(state.sub_pos.y*100)+'%';e
 el.style.transform='translate('+(state.sub_align==='left'?'0':state.sub_align==='right'?'-100%':'-50%')+',-100%)';
 el.style.minHeight='auto';
 el.style.color=$('sub_color').value;
-el.style.fontSize=Math.round($('sub_size').value*0.45)+'px';
+el.style.fontSize=Math.max(11,Math.min(20,Math.round($('sub_size').value*0.34)))+'px';
 const fontMap={a13:'"A13_WenYoe","Noto Sans Myanmar",sans-serif','myanmar-black':'"Myanmar Black","Noto Sans Myanmar",sans-serif','serif-regular':'"Noto Serif Myanmar",serif','serif-bold':'"Noto Serif Myanmar",serif'};
 el.style.fontFamily=customFontFamily?('"'+customFontFamily+'","Noto Sans Myanmar",sans-serif'):(fontMap[$('sub_font').value]||'"Noto Sans Myanmar",sans-serif');
 el.style.fontWeight=$('sub_font').value.endsWith('bold')?'800':'400';
@@ -937,7 +962,7 @@ el.style.textAlign=state.sub_align;
 const ow=Number($('sub_outline').value),oc=$('sub_outline_color').value;
 el.style.webkitTextStroke=ow?Math.max(0.5,ow*0.35)+'px '+oc:'0';
 el.style.textShadow=ow?('2px 2px 0 '+oc+',-1px -1px 0 '+oc+',1px -1px 0 '+oc+',-1px 1px 0 '+oc):'none';
-el.style.border='2px dashed #facc15';el.style.background='transparent';
+el.style.border='1.5px solid rgba(255,255,255,.85)';el.style.background='rgba(0,0,0,.45)';el.style.borderRadius='999px';
 syncBlurPrev();}
 function syncBlurPrev(){const b=state.blurBox,el=$('blurPrev');
 // keep sliders/labels/toggles in sync with the box (drag, resize, +/−, sliders)
@@ -947,7 +972,7 @@ $('blur_bottom_pct').value=Math.round(Math.max(0,1-b.y-b.h)*100);
 $('bwVal').textContent=$('blur_width_pct').value+'%';$('bhVal').textContent=$('blur_height_pct').value+'%';
 $('blVal').textContent=$('blur_left_pct').value+'%';$('bbVal').textContent=$('blur_bottom_pct').value+'%';
 $('blurOn').classList.toggle('on',b.enabled);
-$('blurFull').classList.toggle('on',b.w>=0.999&&b.x<=0.001);
+$('blurFull').classList.toggle('on',b.enabled&&b.w>=0.999&&b.x<=0.001);
 if(!b.enabled){el.style.display='none';return;}
 const vr=videoRect();el.style.display='block';
 el.style.left=(vr.x+b.x*vr.w)+'px';el.style.top=(vr.y+b.y*vr.h)+'px';
@@ -955,7 +980,7 @@ el.style.right='auto';el.style.bottom='auto';
 el.style.width=(b.w*vr.w)+'px';el.style.height=(b.h*vr.h)+'px';}
 function syncWm(){$('wmPrev').style.display=$('wmOn').classList.contains('on')?'flex':'none';
 $('wmPrev').textContent=$('watermark_text').value||'Y&SRECAP';
-$('wmPrev').style.fontSize=$('watermark_size').value+'px';
+$('wmPrev').style.fontSize=Math.max(10,Math.round($('watermark_size').value*0.5))+'px';
 $('wmPrev').style.opacity=$('watermark_opacity').value/100;}
 $('watermark_text').oninput=syncWm;
 // subtitle swatches
@@ -1027,12 +1052,13 @@ function setSrcDims(w,h){w=Number(w)||0;h=Number(h)||0;if(!w||!h)return;
 srcW=w;srcH=h;$('phone').style.setProperty('--src-aspect',w+'/'+h);}
 function applyPreviewMode(){const ph=$('phone'),v=$('pv'),im=$('pvFrame');
 ph.classList.toggle('cropfull',!!state.cropMode);
-ph.style.width=state.cropMode?'100%':(state.ratio==='16:9'?'100%':state.ratio==='1:1'||state.ratio==='4:5'?'min(100%,460px)':'min(100%,315px)');
+const _ar=state.cropMode?(srcW&&srcH?srcW/srcH:16/9):({'9:16':9/16,'3:4':3/4,'1:1':1,'4:5':4/5,'16:9':16/9}[state.ratio]||(srcW&&srcH?srcW/srcH:9/16));
+ph.style.width='min(100%,'+Math.round(62*_ar*10)/10+'vh,'+(state.ratio==='16:9'?'620px':'360px')+')';
 if(state.cropMode){ // ENTIRE original frame, contain, no clipping
 ph.style.aspectRatio=''; // CSS var --src-aspect takes over
 v.style.objectFit='contain';im.style.objectFit='contain';
 v.style.objectPosition='center';im.style.objectPosition='center';}
-else{const m={'9:16':'9/16','1:1':'1/1','4:5':'4/5','16:9':'16/9'};
+else{const m={'9:16':'9/16','3:4':'3/4','1:1':'1/1','4:5':'4/5','16:9':'16/9'};
 ph.style.aspectRatio=state.ratio==='original'?(srcW&&srcH?srcW+'/'+srcH:'9/16'):(m[state.ratio]||'9/16');
 v.style.objectFit='cover';im.style.objectFit='cover';
 let pos='50% 50%';
@@ -2727,7 +2753,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-24-2325 */
+/* DeepClip studio controls sync v2026-12-24-2345 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
