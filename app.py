@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-24-2250"
+VERSION = "v2026-12-24-2300"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1028,7 +1028,12 @@ def synthesize_segments(segments: list[dict], work: Path,
             used_voice = _synth_one(seg["text"], opts, mp3, True)
         with log_lock:
             used.add(used_voice)
-        af = clarity_chain(opts["clarity"])
+        # Trim head/tail silence so measured duration = actual speech;
+        # segment out_dur then matches narration exactly (no drift).
+        af = ("silenceremove=start_periods=1:start_threshold=-45dB:"
+              "start_silence=0.03,areverse,"
+              "silenceremove=start_periods=1:start_threshold=-45dB:"
+              "start_silence=0.03,areverse," + clarity_chain(opts["clarity"]))
         if used_voice == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
             af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
         with _audio_ffmpeg_sem:
@@ -1084,12 +1089,35 @@ def build_timeline(segments: list[dict], total: float,
             add_gap(cursor, start)
         pieces.append({"kind": "speak", "start": round(start, 2),
                        "end": round(end, 2),
-                       "out_dur": round(max(0.5, seg["audio_dur"]), 3),
+                       "out_dur": round(max(0.3, seg["audio_dur"]), 3),
+                       "audio_dur": round(seg["audio_dur"], 3),
                        "text": seg["text"], "audio": seg["audio"]})
         cursor = end
     if total > cursor:
         add_gap(cursor, total)
+    t = 0.0
+    for pc in pieces:  # cumulative timeline: no drift accumulation
+        pc["out_start"] = round(t, 3)
+        t += pc["out_dur"]
     return pieces
+
+
+def sync_report(pieces: list[dict], narration: Path | None = None,
+                out_path: Path | None = None) -> dict:
+    """Max per-line drift + total timeline vs narration/output duration."""
+    total = round(sum(pc["out_dur"] for pc in pieces), 3)
+    drifts = [abs(pc.get("audio_dur", pc["out_dur"]) - pc["out_dur"]) * 1000
+              for pc in pieces if pc["kind"] == "speak"]
+    rep = {"total_out": total,
+           "max_drift_ms": round(max(drifts) if drifts else 0.0, 1)}
+    if narration is not None and narration.exists():
+        rep["narration_dur"] = round(probe_duration(narration), 3)
+        rep["narration_diff_ms"] = round(
+            abs(rep["narration_dur"] - total) * 1000, 1)
+    if out_path is not None and out_path.exists():
+        rep["output_dur"] = round(probe_duration(out_path), 3)
+        rep["output_diff_ms"] = round(abs(rep["output_dur"] - total) * 1000, 1)
+    return rep
 
 
 def ass_time(sec: float) -> str:
@@ -1306,6 +1334,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
         progress_cb(len(pieces), len(pieces))
     # Concat video stream-copy (already fully rendered) + narration mix,
     # mux with video copy — no second video encode.
+    total_out = round(sum(pc["out_dur"] for pc in pieces), 3)
     vlist = work / "videos.txt"
     vlist.write_text("".join(f"file '{p.name}'\n" for p in piece_videos))
     silent = work / "silent.mp4"
@@ -1317,18 +1346,19 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     alist.write_text("".join(f"file '{p.name}'\n" for p in piece_audios))
     narration = work / "narration_mix.wav"
     r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-f", "concat", "-safe", "0", "-i", str(alist),
-             "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000",
-             str(narration)])
+             "-af", f"loudnorm=I=-14:TP=-1.5:LRA=11,apad,atrim=duration={total_out:.3f}",
+             "-ar", "48000", str(narration)])
     if r.returncode != 0:
         raise RuntimeError("Narration အသံ ဆက်လို့ မရပါ။")
     r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-i", str(silent), "-i", str(narration),
              "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-             "-c:a", "aac", "-b:a", "160k", "-shortest",
+             "-c:a", "aac", "-b:a", "160k", "-t", f"{total_out:.3f}",
              "-movflags", "+faststart", str(out_path)])
     if r.returncode != 0:
         raise RuntimeError("နောက်ဆုံး Render မအောင်မြင်ပါ။")
     return {"encoder": encoder, "width": w, "height": h,
-            "quality": quality}
+            "quality": quality,
+            "sync": sync_report(pieces, narration, out_path)}
 
 
 def timeline_text(pieces: list[dict]) -> str:
@@ -1389,13 +1419,14 @@ def _build_audio_mix(pieces: list[dict], work: Path) -> Path:
         if r.returncode != 0:
             raise RuntimeError(f"အသံအပိုင်း {i + 1} မအောင်မြင်ပါ။")
         audios.append(aud_out)
+    total_out = round(sum(pc["out_dur"] for pc in pieces), 3)
     alist = work / "audios.txt"
     alist.write_text("".join(f"file '{a.name}'\n" for a in audios))
     narration = work / "narration_mix.wav"
     r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1",
              "-f", "concat", "-safe", "0", "-i", str(alist),
-             "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000",
-             str(narration)])
+             "-af", f"loudnorm=I=-14:TP=-1.5:LRA=11,apad,atrim=duration={total_out:.3f}",
+             "-ar", "48000", str(narration)])
     if r.returncode != 0:
         raise RuntimeError("Narration အသံ ဆက်လို့ မရပါ။")
     return narration
@@ -1479,6 +1510,11 @@ def _do_server_render(job_id: str) -> None:
             job_id, step_label="အခြားအလုပ် ပြီးအောင် စောင့်နေဆဲ…", log=log)):
         info = render_video(video, narration["title"], pieces, work,
                             out, opts, progress_cb=_render_progress)
+    sy = info.get("sync") or {}
+    log.append(f"🎯 Sync: max drift {sy.get('max_drift_ms', '?')}ms, "
+               f"timeline {sy.get('total_out', '?')}s, "
+               f"output {sy.get('output_dur', '?')}s "
+               f"(diff {sy.get('output_diff_ms', '?')}ms)")
     log.append(f"Render: {info['width']}x{info['height']} "
                f"({opts['ratio']}, {opts['fit']}), encoder "
                f"{info['encoder']}, quality {opts.get('output_quality','fast')}")
@@ -1545,6 +1581,11 @@ def _finish_job(job_id: str, narration: dict) -> None:
             _build_audio_mix(pieces, work)
             _write_srt_mp3(work, pieces)
             plan = _phone_plan(job_id, video, opts, pieces, narration)
+            sy = sync_report(pieces, work / "narration_mix.wav")
+            log.append(f"🎯 Sync: max drift {sy['max_drift_ms']}ms, "
+                       f"timeline {sy['total_out']}s, narration "
+                       f"{sy.get('narration_dur', '?')}s "
+                       f"(diff {sy.get('narration_diff_ms', '?')}ms)")
             log.append("📱 Phone Hardware Render plan အဆင်သင့် — "
                        "ဖုန်းမှာ Render ဆက်လုပ်မယ်။")
             set_job(job_id, status="phone_ready", percent=83, step="render",
@@ -1815,7 +1856,12 @@ def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
                 502, f"{VOICE_LABELS[opts['voice']]} အစမ်းအသံ ထုတ်လို့ "
                      f"မရပါ — ဆက်သွယ်မှု ပြတ်နေနိုင်ပါတယ်။ "
                      f"ခဏနေမှ ထပ်နှိပ်ကြည့်ပါ။ ({e})")
-        af = clarity_chain(opts["clarity"])
+        # Trim head/tail silence so measured duration = actual speech;
+        # segment out_dur then matches narration exactly (no drift).
+        af = ("silenceremove=start_periods=1:start_threshold=-45dB:"
+              "start_silence=0.03,areverse,"
+              "silenceremove=start_periods=1:start_threshold=-45dB:"
+              "start_silence=0.03,areverse," + clarity_chain(opts["clarity"]))
         if opts["voice"] == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
             af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
         with _audio_ffmpeg_sem:
