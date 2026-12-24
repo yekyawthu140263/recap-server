@@ -26,7 +26,7 @@ import uuid
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-24-2218"
+VERSION = "v2026-12-24-2230"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -121,6 +121,8 @@ def _check_cancel(job_id: str) -> None:
         raise JobCancelled()
 jobs_lock = threading.Lock()
 preview_uploads: dict[str, dict] = {}
+chunk_uploads: dict[str, dict] = {}
+CHUNK_SIZE = 1024 * 1024  # 1 MB chunks: mobile/VPN drops lose <=1 MB
 
 # ONE heavy operation at a time (preview transcode / trim+extract+whisper /
 # render / frame extract / link download+merge). Solo use is unaffected;
@@ -1842,6 +1844,176 @@ def _check_duration(path: Path, opts: dict | None = None) -> None:
     raise HTTPException(
         400, f"Video က {int(dur // 60)} မိနစ် {int(dur % 60)} စက္ကန့် ရှိပါတယ် — "
              "11 မိနစ် (10:59) အထိပဲ ရပါတယ်။ Trim နဲ့ 11 မိနစ်အတွင်း ဖြတ်ပြီး စမ်းပါ။")
+
+
+# ------------------------------------------------- chunked resumable upload
+# Single 12 MB POSTs died at 0% on the user's VPN/mobile network even after
+# 3 whole-file retries. 1 MB chunks with per-chunk retry + resume mean a
+# dropped connection only re-sends the chunk in flight.
+
+def _chunk_dir(up_id: str) -> Path:
+    return JOBS_DIR / "_chunk_uploads" / re.sub(r"[^a-f0-9]", "", up_id)
+
+
+def _chunk_meta(up_id: str) -> dict | None:
+    with jobs_lock:
+        meta = dict(chunk_uploads.get(up_id) or {})
+    if meta:
+        return meta
+    mf = _chunk_dir(up_id) / "meta.json"
+    if mf.exists():
+        try:
+            return json.loads(mf.read_text())
+        except Exception:
+            return None
+    return None
+
+
+def _chunk_received(up_id: str, total: int) -> list[int]:
+    cdir = _chunk_dir(up_id) / "chunks"
+    if not cdir.exists():
+        return []
+    got = []
+    for f in cdir.glob("*.part"):
+        try:
+            idx = int(f.stem)
+        except ValueError:
+            continue
+        if 0 <= idx < total and f.stat().st_size > 0:
+            got.append(idx)
+    return sorted(got)
+
+
+@app.post("/api/upload-chunk/init")
+async def chunk_init(payload: dict):
+    filename = str((payload or {}).get("filename") or "")
+    try:
+        size = int((payload or {}).get("size") or 0)
+    except (TypeError, ValueError):
+        size = 0
+    if not filename.lower().endswith((".mp4", ".mov", ".mkv", ".m4v", ".webm")):
+        raise HTTPException(400, "MP4 / MOV / MKV Video ဖိုင်ပဲ တင်လို့ရပါတယ်။")
+    if size <= 0:
+        raise HTTPException(400, "Video ဖိုင် အရွယ် မမှန်ပါ။")
+    if size > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
+    up_id = uuid.uuid4().hex[:12]
+    total = (size + CHUNK_SIZE - 1) // CHUNK_SIZE
+    meta = {"upload_id": up_id, "filename": filename, "size": size,
+            "chunk_size": CHUNK_SIZE, "total_chunks": total,
+            "created": time.time()}
+    work = _chunk_dir(up_id)
+    (work / "chunks").mkdir(parents=True, exist_ok=True)
+    (work / "meta.json").write_text(json.dumps(meta))
+    with jobs_lock:
+        chunk_uploads[up_id] = meta
+    return {**meta, "received": []}
+
+
+@app.get("/api/upload-chunk/{up_id}")
+def chunk_status(up_id: str):
+    meta = _chunk_meta(up_id)
+    if not meta:
+        # already completed (assembled into preview dir)?
+        cands = sorted(_preview_dir(up_id).glob("source.*")) \
+            if _preview_dir(up_id).exists() else []
+        if cands:
+            return {"upload_id": up_id, "complete": True,
+                    "size": cands[0].stat().st_size}
+        raise HTTPException(404, "Upload မတွေ့ပါ — အစက ပြန်တင်ပါ။")
+    received = _chunk_received(up_id, meta["total_chunks"])
+    return {**meta, "received": received, "complete": False,
+            "received_bytes": sum(
+                min(CHUNK_SIZE, meta["size"] - i * CHUNK_SIZE)
+                for i in received)}
+
+
+@app.post("/api/upload-chunk/{up_id}/complete")
+async def chunk_complete(up_id: str, request: Request):
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+    want_preview = bool((payload or {}).get("preview"))
+    meta = _chunk_meta(up_id)
+    if not meta:
+        cands = sorted(_preview_dir(up_id).glob("source.*")) \
+            if _preview_dir(up_id).exists() else []
+        if cands:  # idempotent re-complete
+            return {"upload_id": up_id, "status": "ready",
+                    "size": cands[0].stat().st_size}
+        raise HTTPException(404, "Upload မတွေ့ပါ — အစက ပြန်တင်ပါ။")
+    total = meta["total_chunks"]
+    received = _chunk_received(up_id, total)
+    if len(received) != total:
+        missing = [i for i in range(total) if i not in set(received)]
+        raise HTTPException(400, f"Chunk {len(missing)} ခု လိုနေသေးတယ် — ဆက်တင်ပါ။")
+    # Assemble into the preview-upload dir so job creation reuses it via
+    # the existing upload_id path with no second upload.
+    work = _preview_dir(up_id)
+    work.mkdir(parents=True, exist_ok=True)
+    src = work / ("source" + Path(meta["filename"]).suffix.lower())
+    cdir = _chunk_dir(up_id) / "chunks"
+    written = 0
+    with src.open("wb") as out:
+        for i in range(total):
+            with (cdir / f"{i:06d}.part").open("rb") as cf:
+                shutil.copyfileobj(cf, out, 1024 * 1024)
+            written += (cdir / f"{i:06d}.part").stat().st_size
+    if written != meta["size"] or src.stat().st_size != meta["size"]:
+        raise HTTPException(400, "ဖိုင် ပေါင်းတာ မပြည့်စုံပါ — ပြန်တင်ပါ။")
+    if probe_duration(src) <= 0:
+        shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(_chunk_dir(up_id), ignore_errors=True)
+        raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
+    try:
+        _check_duration(src)
+    except HTTPException:
+        shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(_chunk_dir(up_id), ignore_errors=True)
+        raise
+    shutil.rmtree(_chunk_dir(up_id), ignore_errors=True)
+    with jobs_lock:
+        chunk_uploads.pop(up_id, None)
+    if want_preview:
+        _set_preview(up_id, status="queued", percent=0,
+                     filename=meta["filename"], size=meta["size"])
+        threading.Thread(target=_transcode_preview,
+                         args=(up_id, src, work), daemon=True).start()
+        return {"upload_id": up_id, "status": "queued",
+                "size": meta["size"]}
+    _set_preview(up_id, status="uploaded", percent=100,
+                 filename=meta["filename"], size=meta["size"])
+    return {"upload_id": up_id, "status": "ready", "size": meta["size"]}
+
+
+@app.post("/api/upload-chunk/{up_id}/{index}")
+async def chunk_put(up_id: str, index: int, request: Request):
+    meta = _chunk_meta(up_id)
+    if not meta:
+        raise HTTPException(404, "Upload မတွေ့ပါ — အစက ပြန်တင်ပါ။")
+    total = meta["total_chunks"]
+    if index < 0 or index >= total:
+        raise HTTPException(400, "Chunk နံပါတ် မမှန်ပါ။")
+    expected = min(CHUNK_SIZE, meta["size"] - index * CHUNK_SIZE)
+    cdir = _chunk_dir(up_id) / "chunks"
+    cdir.mkdir(parents=True, exist_ok=True)
+    tmp = cdir / f"{index:06d}.tmp"
+    got = 0
+    with tmp.open("wb") as f:
+        async for piece in request.stream():
+            got += len(piece)
+            if got > expected:
+                tmp.unlink(missing_ok=True)
+                raise HTTPException(400, "Chunk အရွယ် မမှန်ပါ။")
+            f.write(piece)
+    if got != expected:
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(400, f"Chunk မပြည့်စုံပါ ({got}/{expected}) — ပြန်တင်ပါ။")
+    tmp.replace(cdir / f"{index:06d}.part")
+    received = _chunk_received(up_id, total)
+    return {"ok": True, "index": index, "received_count": len(received),
+            "total_chunks": total}
 
 
 # ------------------------------------------------------- preview proxy
