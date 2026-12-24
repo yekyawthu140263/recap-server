@@ -142,7 +142,7 @@ input[type=range]{accent-color:#5b4ee6}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-24-2218 */
+/* DeepClip exact-match palette v2026-12-24-2230 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -666,7 +666,7 @@ label.lab{font-size:19px;font-weight:800}
 </div>
 
 <div id="toast" role="alert"></div>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-24-2218</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-24-2230</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -754,7 +754,7 @@ let downloadId='', blurCount=0, currentJob='';
 const state={mode:'ai',ratio:'9:16',sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.69},
 blurBox:{enabled:true,x:0,y:0.59,w:1,h:0.10}}; // full-width default over original subtitles
 let objUrl=''; let videoDur=0, customFontFamily='';
-let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',previewPoll=null,previewXhr=null,previewReady=false; // translation: manual Copy/Paste via Gemini only
+let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',previewPoll=null,previewXhr=null,previewReady=false,previewAbort=false; // translation: manual Copy/Paste via Gemini only
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
 segWire('subAlignSeg',v=>{state.sub_align=v;state.sub_pos.x=v==='left'?0.08:v==='right'?0.92:0.5;syncSubPrev();});
@@ -953,32 +953,97 @@ if($('fit').value==='crop'&&state.crop){const c=state.crop;
 pos=Math.round((c.x+c.w/2)*100)+'% '+Math.round((c.y+c.h/2)*100)+'%';}
 v.style.objectPosition=pos;im.style.objectPosition=pos;}
 requestAnimationFrame(()=>{renderCrop();syncBlurPrev();});}
-function resetPreviewFrame(){frameFor='';frameBusy=false;srcW=0;srcH=0;previewReady=false;if(previewXhr){try{previewXhr.abort();}catch(e){}previewXhr=null;}
+function resetPreviewFrame(){previewAbort=true;frameFor='';frameBusy=false;srcW=0;srcH=0;previewReady=false;if(previewXhr){try{previewXhr.abort();}catch(e){}previewXhr=null;}
 previewUploadId='';if(previewPoll){clearInterval(previewPoll);previewPoll=null;}
 const im=$('pvFrame');im.style.display='none';im.removeAttribute('src');
 if(frameUrl){URL.revokeObjectURL(frameUrl);frameUrl='';}
 if($('frameStatus'))$('frameStatus').textContent='';
 if($('frameBtn'))$('frameBtn').disabled=false;}
-function fetchPreviewFrame(manual){const f=$('video').files[0];
+
+// ---- Chunked resumable upload (1MB chunks, per-chunk retry) ----
+// A single big POST dies at 0% on VPN/mobile; chunks lose at most 1MB.
+const CHUNK_BYTES=1024*1024;
+function _chunkKey(f){return 'ysChunk:'+f.name+'|'+f.size+'|'+(f.lastModified||0);}
+async function chunkedUpload(file,opts){
+opts=opts||{};const onP=opts.onProgress||(()=>{});
+const shouldStop=opts.shouldStop||(()=>false);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let upId='',received=new Set(),total=Math.ceil(file.size/CHUNK_BYTES);
+try{const saved=JSON.parse(localStorage.getItem(_chunkKey(file))||'null');
+if(saved&&saved.upload_id){
+const r=await fetch('/api/upload-chunk/'+saved.upload_id,{cache:'no-store'});
+if(r.ok){const d=await r.json();
+if(d.complete){localStorage.removeItem(_chunkKey(file));return saved.upload_id;}
+if(d.size===file.size){upId=saved.upload_id;total=d.total_chunks;
+received=new Set(d.received||[]);}}}}catch(e){}
+if(!upId){
+const r=await fetch('/api/upload-chunk/init',{method:'POST',
+headers:{'Content-Type':'application/json'},
+body:JSON.stringify({filename:file.name,size:file.size})});
+if(r.status===404||r.status===405){const e=new Error('chunk unsupported');
+e.chunkUnsupported=true;throw e;}
+const d=await r.json().catch(()=>({}));
+if(!r.ok)throw new Error(d.detail||('Upload စလို့ မရပါ (HTTP '+r.status+')'));
+upId=d.upload_id;total=d.total_chunks;
+try{localStorage.setItem(_chunkKey(file),
+JSON.stringify({upload_id:upId,total:total}));}catch(e){}}
+let sentBytes=0;received.forEach(i=>
+sentBytes+=Math.min(CHUNK_BYTES,file.size-i*CHUNK_BYTES));
+onP(Math.round(sentBytes/file.size*100));
+for(let i=0;i<total;i++){
+if(received.has(i))continue;
+if(shouldStop()){const e=new Error('aborted');e.aborted=true;throw e;}
+const blob=file.slice(i*CHUNK_BYTES,Math.min(file.size,(i+1)*CHUNK_BYTES));
+let done=false,lastErr=null;
+for(let attempt=1;attempt<=5&&!done;attempt++){
+try{await new Promise((res,rej)=>{
+const xhr=new XMLHttpRequest();
+xhr.open('POST','/api/upload-chunk/'+upId+'/'+i);
+xhr.setRequestHeader('Content-Type','application/octet-stream');
+if(opts.trackXhr)opts.trackXhr(xhr);
+xhr.upload.onprogress=e=>{if(e.lengthComputable)
+onP(Math.min(99,Math.round((sentBytes+e.loaded)/file.size*100)));};
+xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300)res();
+else{const e=new Error('HTTP '+xhr.status);e.status=xhr.status;rej(e);}};
+xhr.onerror=()=>rej(new Error('network'));
+xhr.ontimeout=()=>rej(new Error('timeout'));
+xhr.timeout=120000;xhr.send(blob);});
+done=true;}
+catch(e){lastErr=e;
+if(shouldStop()){const er=new Error('aborted');er.aborted=true;throw er;}
+if(e.status&&e.status>=400&&e.status<500&&e.status!==408&&e.status!==429)throw e;
+if(attempt<5)await sleep(Math.min(8000,1000*Math.pow(2,attempt-1)));}}
+if(!done)throw new Error('Upload မအောင်မြင်ပါ — အပိုင်း '+(i+1)+'/'+total+
+' ကို ၅ ကြိမ် ကြိုးစားပြီးပါပြီ။ အင်တာနက် ပြန်ကောင်းရင် ↻ ပြန်စမည် နှိပ်ပါ၊ တင်ပြီးသားအပိုင်းတွေကနေ ဆက်တင်ပါမယ်။');
+sentBytes+=blob.size;onP(Math.round(sentBytes/file.size*100));}
+for(let attempt=1;attempt<=5;attempt++){
+try{const r=await fetch('/api/upload-chunk/'+upId+'/complete',
+{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({preview:!!opts.preview})});
+const d=await r.json().catch(()=>({}));
+if(r.ok&&d.upload_id){try{localStorage.removeItem(_chunkKey(file));}catch(e){}
+onP(100);return d.upload_id;}
+if(r.status>=400&&r.status<500)throw new Error(d.detail||('HTTP '+r.status));
+throw new Error('HTTP '+r.status);}
+catch(e){if(attempt===5)throw e;
+await sleep(Math.min(8000,1000*Math.pow(2,attempt-1)));}}
+throw new Error('Upload မအောင်မြင်ပါ');}
+async function fetchPreviewFrame(manual){const f=$('video').files[0];
 if(!f){if(manual)$('frameStatus').textContent='Video ဖိုင် အရင် ရွေးပါ။';return;}
 const key=f.name+'|'+f.size+'|'+(f.lastModified||0);
 if(frameBusy||(!manual&&frameFor===key))return;
-frameBusy=true;frameFor=key;$('frameBtn').disabled=true;
-const fd=new FormData();fd.append('video',f);
-const xhr=new XMLHttpRequest();previewXhr=xhr;xhr.open('POST','/api/preview-upload');
+frameBusy=true;frameFor=key;previewAbort=false;$('frameBtn').disabled=true;
 $('frameStatus').textContent='Preview တင်နေဆဲ… 0%';
-xhr.upload.onprogress=e=>{if(e.lengthComputable)
-$('frameStatus').textContent='Preview တင်နေဆဲ… '+Math.round(e.loaded/e.total*100)+'%';};
-xhr.onload=()=>{let d={};try{d=JSON.parse(xhr.responseText);}catch(e){}
-if(xhr.status>=200&&xhr.status<300&&d.upload_id){
-previewUploadId=d.upload_id; // Start reuses this upload, no re-upload
+try{
+previewUploadId=await chunkedUpload(f,{preview:true,
+shouldStop:()=>previewAbort,
+trackXhr:x=>{previewXhr=x;},
+onProgress:pc=>{$('frameStatus').textContent='Preview တင်နေဆဲ… '+pc+'%';}});
 $('frameStatus').textContent='Preview ပြင်နေဆဲ… 0%';
 pollPreviewProxy();}
-else{frameBusy=false;frameFor='';$('frameBtn').disabled=false;
-$('frameStatus').textContent='Preview ထုတ်လို့ မရပါ — ▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့ ရပါတယ်။';}};
-xhr.onerror=()=>{frameBusy=false;frameFor='';$('frameBtn').disabled=false;
-$('frameStatus').textContent='Preview ထုတ်လို့ မရပါ (ဆက်သွယ်မှု) — ▶ စတင်ထုတ်မယ် နှိပ်လို့ ရပါတယ်။';};
-xhr.send(fd);} // async only; Start button is never blocked
+catch(e){if(e.aborted)return;
+frameBusy=false;frameFor='';$('frameBtn').disabled=false;
+$('frameStatus').textContent='Preview ထုတ်လို့ မရပါ — ▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့ ရပါတယ်။';}}
 function pollPreviewProxy(){if(previewPoll)clearInterval(previewPoll);
 const tick=async()=>{if(!previewUploadId){clearInterval(previewPoll);return;}
 try{const r=await fetch('/api/preview-upload/'+previewUploadId);
@@ -1118,14 +1183,17 @@ if(!file&&!downloadId){alert('Video အရင် ရွေးပါ၊ ဒါမ
 // memory (512MB) and can reset the job upload. Reuse preview original
 // ONLY when its transcode already finished; otherwise upload file direct.
 if(previewPoll){clearInterval(previewPoll);previewPoll=null;}
+previewAbort=true;
 if(previewXhr&&!previewUploadId){try{previewXhr.abort();}catch(e){}previewXhr=null;frameBusy=false;}
 let usePreview=!!(previewUploadId&&previewReady);
 if(previewUploadId&&!previewReady)previewUploadId='';
 const _logoData=settings.brand_apply?localStorage.getItem(LOGO_KEY):null;
 let _logoBlob=null;
 if(_logoData){try{_logoBlob=await (await fetch(_logoData)).blob();}catch(e){}}
+let chunkUploadId='';
 const buildFd=()=>{const fd=new FormData();
-if(usePreview)fd.append('upload_id',previewUploadId);
+if(chunkUploadId)fd.append('upload_id',chunkUploadId);
+else if(usePreview)fd.append('upload_id',previewUploadId);
 else if(file)fd.append('video',file);
 if(downloadId)fd.append('download_id',downloadId);
 fd.append('translation_mode','manual');fd.append('mode',state.mode);
@@ -1165,7 +1233,7 @@ $('go').disabled=true;$('err').style.display='none';$('done').style.display='non
 resultBlobUrl='';thumbUrls={};$('phoneFallbackBtn').style.display='none';
 $('manualCard').style.display='none';$('prog').style.display='block';
 updateProcessing({status:'running',step:'upload',percent:0,step_label:'ဗီဒီယို upload လုပ်နေသည်...'});
-$('progNote').textContent='Upload လုပ်နေချိန် Page မပိတ်ပါနဲ့။ အင်တာနက် ပြတ်ရင် Upload အစက ပြန်စရနိုင်ပါတယ်။';
+$('progNote').textContent='Upload လုပ်နေချိန် Page မပိတ်ပါနဲ့။ အင်တာနက် ပြတ်ရင် တင်ပြီးသားအပိုင်းတွေကနေ ဆက်တင်ပါမယ်။';
 $('prog').scrollIntoView({behavior:'smooth'});
 try{
 const cleanKey=k=>{k=(k||'').replace(/\s+/g,'');return /^[\x21-\x7E]+$/.test(k)?k:'';};
@@ -1197,11 +1265,18 @@ xhr.ontimeout=()=>{const err=new Error('Upload အချိန်ကျော်
 err.status=0;rej(err);};
 xhr.send(buildFd());});
 let d=null,lastErr=null;
+// Chunked resumable upload first: 1MB pieces survive VPN/mobile drops.
+if(file&&!usePreview&&!downloadId){
+try{chunkUploadId=await chunkedUpload(file,{
+onProgress:pc=>updateProcessing({status:'running',step:'upload',
+percent:pc,step_label:'ဗီဒီယို upload လုပ်နေသည်... '+pc+'%'})});}
+catch(e){if(!e.chunkUnsupported)throw e;
+chunkUploadId=''; /* old server: fall through to direct upload */}}
 for(let attempt=1;attempt<=3;attempt++){
 try{d=await uploadOnce(attempt);break;}
 catch(e){lastErr=e;
 const stalePreview=usePreview&&e.status===400&&/Preview Upload/.test(e.detail||e.message);
-if(stalePreview){usePreview=false;previewUploadId='';previewReady=false;
+if(stalePreview){usePreview=false;chunkUploadId='';previewUploadId='';previewReady=false;
 updateProcessing({status:'running',step:'upload',percent:0,
 step_label:'Preview အဟောင်း မတွေ့လို့ Video ကို တိုက်ရိုက် ပြန်တင်နေသည်...'});
 continue;}
