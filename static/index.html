@@ -142,7 +142,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-24-2330 */
+/* DeepClip exact-match palette v2026-12-24-2325 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -195,7 +195,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-24-2330 */
+/* DeepClip studio exact match v2026-12-24-2325 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -347,7 +347,7 @@ input[type=range]{accent-color:#4f46e5}
     <label class="lab">စကားမပြောတဲ့အပိုင်း</label>
     <select id="gap_speed"><option value="2">2x မြန်ကျော်မယ်</option><option value="3" selected>3x မြန်ကျော်မယ်</option><option value="4">4x မြန်ကျော်မယ်</option><option value="trim">ဖြတ်ထုတ်မယ်</option></select>
     <label class="lab">Output Quality (အရည်အသွေး)</label>
-    <select id="output_quality"><option value="fast" selected>⚡ မြန် — 720 (9:16 ဆို 720x1280) အမြန်ဆုံး</option><option value="hd">🎬 HD — 1080 (9:16 ဆို 1080x1920) ပိုကြည်တယ်၊ ပိုကြာတယ်</option></select>
+    <select id="output_quality"><option value="fast" selected>⚡ Fast render — 540x960 (9:16) အမြန်ဆုံး</option><option value="hd">🎬 TikTok HD — 1080x1920 (9:16) ပိုကြည်တယ်၊ ပိုကြာတယ်</option></select>
     <label class="lab">Render လုပ်မည့်နေရာ</label>
     <div class="modes" id="renderModeSeg">
       <div class="mode" data-v="phone"><b>📱 ဖုန်း Hardware</b><small>Fast render — ဖုန်းထဲမှာပဲ မြန်မြန် ထုတ်မယ်</small><br><span class="badge2" id="phoneBadge">စစ်နေဆဲ…</span></div>
@@ -577,7 +577,8 @@ input[type=range]{accent-color:#4f46e5}
   <button class="btn primary" id="copyPrompt">📋 Copy ကူးမယ်</button>
   <label class="lab">ဘာသာပြန် JSON ပြန်ထည့်ပါ</label>
   <textarea id="jsonInput" placeholder='{"translations": ["..."], "title": "...", "caption": "... 😱", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}'></textarea>
-  <button class="btn primary" id="submitTrans" style="margin-top:10px;background:#16a34a">၃။ JSON ထည့်ပြီး ဆက်လုပ်မယ် ▶</button>
+  <div class="note" id="jsonCount" style="font-weight:700">0/0 ဘာသာပြန်ပြီး</div>
+  <button class="btn primary" id="submitTrans" disabled style="margin-top:10px;background:#16a34a">၃။ JSON ထည့်ပြီး ဆက်လုပ်မယ် ▶</button>
   <div class="err" id="manualErr"></div>
 </div>
 
@@ -676,7 +677,7 @@ input[type=range]{accent-color:#4f46e5}
 <select id="set_voice"><option value="thiha">Thiha — ကျား</option><option value="nilar">Nilar — မ</option><option value="gtts">Google အမျိုးသမီး AI</option></select>
 <label class="lab">မူလ Ratio</label>
 <select id="set_ratio"><option value="original">မူရင်း</option><option value="9:16">9:16</option><option value="3:4">3:4</option><option value="16:9">16:9</option><option value="1:1">1:1</option></select>
-<div class="rowline"><div><b>TikTok HD (1080p)</b><div class="note">ဖွင့်ရင် HD ပိုကြည်တယ်၊ Render နှေးမယ်။ ပိတ်ရင် ⚡ မြန် 720။</div></div>
+<div class="rowline"><div><b>TikTok HD (1080p)</b><div class="note">ဖွင့်ရင် TikTok HD 1080 ပိုကြည်တယ်၊ Render နှေးမယ်။ ပိတ်ရင် ⚡ Fast render 540x960။</div></div>
 <button class="switch" id="set_hd" aria-label="TikTok HD"></button></div>
 <label class="lab">မူလ Render နေရာ</label>
 <select id="set_render_mode"><option value="auto">အလိုအလျောက် (ဖုန်း Hardware ရရင် ဖုန်း)</option><option value="phone">📱 ဖုန်း Hardware (Fast render)</option><option value="server">☁️ Server</option></select>
@@ -752,7 +753,7 @@ input[type=range]{accent-color:#4f46e5}
 </div>
 
 <div id="toast" role="alert"></div>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-24-2330</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-24-2325</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1009,10 +1010,10 @@ const mins=dur/60;
 let lo,hi;
 if(q==='hd'){lo=Math.max(3,mins*3);hi=Math.max(5,mins*5);}
 else{lo=Math.max(2,mins*1.7);hi=Math.max(3,mins*2.5);}
-el.textContent='⏱ ခန့်မှန်းကြာချိန်: '+fmt(dur)+' Video ('+(q==='hd'?'🎬 HD 1080':'⚡ မြန် 720')+') ဆို Server လုပ်ချိန် ~'+Math.round(lo)+'–'+Math.round(hi)+' မိနစ်။ Upload + Gemini စောင့်ချိန် မပါဘူး၊ အခမဲ့ Server နှေးရင် ပိုကြာနိုင်တယ်။';}
+el.textContent='⏱ ခန့်မှန်းကြာချိန်: '+fmt(dur)+' Video ('+(q==='hd'?'🎬 HD 1080':'⚡ Fast render 540x960')+') ဆို Server လုပ်ချိန် ~'+Math.round(lo)+'–'+Math.round(hi)+' မိနစ်။ Upload + Gemini စောင့်ချိန် မပါဘူး၊ အခမဲ့ Server နှေးရင် ပိုကြာနိုင်တယ်။';}
 if($('output_quality'))$('output_quality').onchange=()=>{updateEta();summary();};
 function summary(){const fit=$('fit').value==='blur'?'Blur':$('fit').value==='crop'?'Crop':'အမည်း';
-$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · '+(($('output_quality')&&$('output_quality').value==='hd')?'🎬 HD 1080':'⚡ မြန် 720')+' · စာတန်းဖွင့် · မြန်မာ · Gemini Manual';}
+$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · '+(($('output_quality')&&$('output_quality').value==='hd')?'🎬 HD 1080':'⚡ Fast render 540x960')+' · စာတန်းဖွင့် · မြန်မာ · Gemini Manual';}
 try{syncSliders();summary();updateEta();}catch(e){console.warn(e);}
 
 
@@ -1395,6 +1396,8 @@ else $('progWarn').style.display='none';
 if(job.status==='cancelled'){showFailure(job.error||'အလုပ်ကို ရပ်လိုက်ပါပြီ။');return;}
 if(job.status==='awaiting_translation'){
 $('promptText').textContent=job.prompt_text||'';
+setExpectedTransCount((job.transcript_lines||[]).length||
+  ((job.prompt_text||'').match(/exactly (\d+) strings/)||[])[1]||0);
 $('manualCard').style.display='block';$('manualCard').scrollIntoView({behavior:'smooth'});return;}
 if(job.status==='phone_ready'){
 $('prog').style.display='block';
@@ -1404,19 +1407,39 @@ histUpsert(currentJob,{status:'done'});
 showResult(job,null);
 }else if(job.status==='error'){showFailure(job.error||'အမှား ဖြစ်သွားပါတယ်');}
 else setTimeout(poll,2000);}
+let expectedTransCount=0;
+function setExpectedTransCount(n){expectedTransCount=Number(n)||0;validateJsonInput();}
+function validateJsonInput(){
+  const want=expectedTransCount;let got=0,ok=false;
+  const t=$('jsonInput').value.trim();
+  if(t){try{const clean=t.replace(/^```(?:json)?|```$/gm,'').trim();
+    let data;try{data=JSON.parse(clean);}
+    catch(e){const m=clean.match(/\{[\s\S]*\}/);if(m)data=JSON.parse(m[0]);}
+    const tr=data&&data.translations;
+    if(Array.isArray(tr)){got=tr.filter(x=>String(x||'').trim()).length;
+      ok=want>0&&tr.length===want&&got===want;}
+  }catch(e){}}
+  const el=$('jsonCount');
+  if(el){el.textContent=got+'/'+want+' ဘာသာပြန်ပြီး'+
+    (ok?' ✅':(t?' — အရေအတွက် အတိအကျ ကိုက်မှ ဆက်လုပ်လို့ရမယ်':''));
+    el.style.color=ok?'#16a34a':'#6b7280';}
+  $('submitTrans').disabled=!ok;
+  return ok;
+}
+$('jsonInput').addEventListener('input',validateJsonInput);
 $('copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText($('promptText').textContent);
 $('copyPrompt').textContent='✅ Copy ကူးပြီးပြီ';setTimeout(()=>$('copyPrompt').textContent='📋 Copy ကူးမယ်',2500);}
 catch(e){const r=document.createRange();r.selectNodeContents($('promptText'));
 getSelection().removeAllRanges();getSelection().addRange(r);alert('စာသားကို ရွေးထားပေးပြီ — Copy နှိပ်ပါ');}};
 $('submitTrans').onclick=async()=>{const t=$('jsonInput').value.trim();
-if(!t){alert('ဘာသာပြန် JSON အရင် ထည့်ပါ');return;}
+if(!validateJsonInput()){alert('ဘာသာပြန် အရေအတွက် အတိအကျ ကိုက်အောင် ထည့်ပါ');return;}
 $('submitTrans').disabled=true;$('manualErr').style.display='none';
 try{const r=await fetch('/api/jobs/'+currentJob+'/translation',{method:'POST',
 headers:{'Content-Type':'application/json'},body:JSON.stringify({json_text:t})});
 const d=await r.json();if(!r.ok)throw new Error(d.detail||'ထည့်လို့ မရပါ');
 $('manualCard').style.display='none';poll();
 }catch(e){$('manualErr').textContent='⚠️ '+e.message;$('manualErr').style.display='block';}
-finally{$('submitTrans').disabled=false;}};
+finally{validateJsonInput();}};
 function showErr(m){showFailure(m);}
 // voice preview
 let previewAudio=null,previewUrl=null;
@@ -1568,8 +1591,8 @@ async function detectPhoneRender(){
   phoneSupported=false;phoneAudioSupported=false;
   try{
     if(window.VideoEncoder&&VideoEncoder.isConfigSupported){
-      const cfg={codec:ysCodecFor(720,1280),width:720,height:1280,
-        bitrate:5000000,framerate:30,hardwareAcceleration:'prefer-hardware'};
+      const cfg={codec:ysCodecFor(540,960),width:540,height:960,
+        bitrate:3000000,framerate:30,hardwareAcceleration:'prefer-hardware'};
       let r=await VideoEncoder.isConfigSupported(cfg);
       if(!r.supported){delete cfg.hardwareAcceleration;
         r=await VideoEncoder.isConfigSupported(cfg);}
@@ -1621,7 +1644,7 @@ detectPhoneRender().then(()=>resolveRenderMode());
 function phoneProgress(pct,label){
   updateProcessing({status:'running',step:'render',percent:pct,
     step_label:label});
-  $('progAmber').textContent='⚠️ ဒီစာမျက်နှာကို မပိတ်ပါနဲ့၊ တခြား app ကို မပြောင်းပါနဲ့၊ ဖုန်းကို lock မလုပ်ပါနဲ့ — 📱 ဖုန်း Hardware Fast render လုပ်နေပါတယ်။ ပြီးရင် စက်ထဲ Save လုပ်ပါ။';
+  $('progAmber').textContent='⚠️ ပိတ်ခြင်း/ပြောင်းခြင်း/Lock မလုပ်ပါနဲ့ — Video ကို သင့်ဖုန်းမှာပဲ ထုတ်နေတာပါ၊ Server မတင်ပါ';
 }
 async function loadMediabunny(){
   if(window.__mediabunny)return window.__mediabunny;
@@ -1672,7 +1695,7 @@ async function startPhoneRender(job){
     if(!plan)throw new Error('Render plan မရပါ။');
     if(!(await detectPhoneRender()))
       throw new Error('ဒီဖုန်းမှာ Hardware Encoder မရပါ။');
-    phoneProgress(84,'📱 ဖုန်း Hardware Fast render စတင်နေဆဲ…');
+    phoneProgress(84,'Fast render (hardware) — သင့် Hardware မှာ ထုတ်နေပါတယ်');
     // Source: local file first (no re-download), else server source,
     // else 360p preview proxy if the codec cannot decode locally.
     const _trimEnd=Number(plan.options.trim_end||0);
@@ -1884,7 +1907,7 @@ async function startPhoneRender(job){
       },
       error:e=>{encErr=e;}});
     const vCfg={codec:ysCodecFor(W,H),width:W,height:H,
-      bitrate:plan.bitrate||5000000,framerate:FPS,
+      bitrate:plan.bitrate||3000000,framerate:FPS,
       hardwareAcceleration:'prefer-hardware',
       avc:{format:'avc'}};
     try{
@@ -1910,7 +1933,7 @@ async function startPhoneRender(job){
         await new Promise(r=>setTimeout(r,10));
       if(i%15===0||i===totalFrames-1){
         const pct=86+Math.round(i/totalFrames*12);
-        phoneProgress(pct,'📱 ဖုန်း Hardware Fast render လုပ်နေပါတယ်... '+
+        phoneProgress(pct,'Fast render (hardware) — သင့် Hardware မှာ ထုတ်နေပါတယ် '+
           Math.round(i/totalFrames*100)+'%');
       }
     }
@@ -2013,10 +2036,12 @@ function showResult(job,blobUrl){
   $('dlSrt').href=base+'narration.srt';
   $('dlNarration').href=base+'narration.txt';
   $('dlCaption').href=base+'caption.txt';
-  const w=job.output_width||(job.plan&&job.plan.width)||720;
-  const h=job.output_height||(job.plan&&job.plan.height)||1280;
+  const w=job.output_width||(job.plan&&job.plan.width)||540;
+  const h=job.output_height||(job.plan&&job.plan.height)||960;
   const q=(job.output_quality==='hd')?'HD':'⚡ မြန်';
-  $('resultSpecs').textContent=w+'×'+h+' • '+(job.output_fps||30)+'fps • '+q;
+  $('resultSpecs').textContent=w+'×'+h+' • '+(job.output_fps||30)+'fps • '+q+
+    (job._blobSize?' • '+(job._blobSize/1048576).toFixed(1)+' MB':'')+
+    ' • '+fmtClock(job.duration||0);
   $('resultTime').textContent='0:00 / '+fmtClock(job.duration||0);
   document.querySelector('.resultwrap').style.aspectRatio=w+'/'+h;
   $('caption').textContent=(job.title||'')+'\n\n'+(job.caption||'');
@@ -2469,6 +2494,7 @@ async function pfGeminiDirect(prompt,key,lines){
   }
 }
 async function phoneFirstFlow(file){
+  currentJob='';
   const t0=Date.now();
   curFileName=file.name;curFileDur=videoDur||0;
   $('go').disabled=true;$('err').style.display='none';
@@ -2520,6 +2546,7 @@ async function phoneFirstFlow(file){
     updateProcessing({status:'awaiting_translation',percent:40,
       step_label:'📋 Prompt ကို Copy ကူးပြီး Gemini မှာ ဘာသာပြန်ပါ'});
     $('promptText').textContent=prompt;
+    setExpectedTransCount(lines.length);
     $('manualCard').style.display='block';
     $('manualCard').scrollIntoView({behavior:'smooth'});
     narration=await new Promise(res=>{phoneManualResolve=
@@ -2529,16 +2556,30 @@ async function phoneFirstFlow(file){
     phoneManualResolve=null;
     $('manualCard').style.display='none';
   }
-  // 4/6 Thiha TTS batch (server, small text only)
-  pfStep(55,'voice','🎙 Thiha အသံ ထုတ်နေဆဲ…',t0,
-    narration.segments.length+' ကြောင်း');
+  // 4/6 Thiha TTS in small batches: live per-line counter + ETA
   const opts=pfOptions();
-  const tr=await fetch('/api/phone/tts-batch',{method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({segments:narration.segments,options:opts})});
-  const td=await tr.json().catch(()=>({}));
-  if(!tr.ok)throw new Error(td.detail||'အသံထုတ်လို့ မရပါ');
-  currentJob=td.job_id;
+  const voiceTotal=narration.segments.length,voiceT0=Date.now();
+  let voiceDone=0;const ttsLines=[];let td=null;
+  pfStep(55,'voice','🎙 အသံထုတ်နေဆဲ… 0/'+voiceTotal+' ကြောင်း',t0);
+  for(let i=0;i<voiceTotal;i+=8){
+    const batch=narration.segments.slice(i,i+8);
+    const tr=await fetch('/api/phone/tts-batch',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({segments:batch,options:opts,
+        job_id:currentJob||undefined})});
+    td=await tr.json().catch(()=>({}));
+    if(!tr.ok)throw new Error(td.detail||'အသံထုတ်လို့ မရပါ');
+    currentJob=td.job_id;
+    ttsLines.push(...(td.lines||[]));
+    voiceDone=Math.min(voiceTotal,voiceDone+batch.length);
+    const elapsed=(Date.now()-voiceT0)/1000;
+    const eta=voiceDone?Math.round(elapsed/voiceDone*
+      (voiceTotal-voiceDone)):0;
+    pfStep(55+Math.round(voiceDone/voiceTotal*15),'voice',
+      '🎙 အသံထုတ်နေဆဲ… '+voiceDone+'/'+voiceTotal+' ကြောင်း'+
+      (voiceDone<voiceTotal?' · ကျန်ခန့်မှန်း ~'+eta+' စက္ကန့်':' ✅'),t0);
+  }
+  td={...td,lines:ttsLines};
   histUpsert(currentJob,{status:'running',name:curFileName,duration:total});
   // 5/6 sync plan in browser + narration mix
   pfStep(72,'sync','🎯 အသံနဲ့ Video ချိန်ညှိနေဆဲ…',t0);
@@ -2553,7 +2594,7 @@ async function phoneFirstFlow(file){
       src_w:dims.w,src_h:dims.h})});
   const pd=await pr.json().catch(()=>({}));
   if(!pr.ok)throw new Error(pd.detail||'Sync plan မရပါ');
-  pfStep(83,'render','📱 ဖုန်း Fast render စတင်နေဆဲ…',t0,
+  pfStep(83,'render','Fast render (hardware) — သင့် Hardware မှာ ထုတ်နေပါတယ်',t0,
     'အခုထိ '+fmtDur((Date.now()-t0)/1000));
   await startPhoneRender(pd.job);
 }
@@ -2561,7 +2602,7 @@ const _origSubmitTrans=$('submitTrans').onclick;
 $('submitTrans').onclick=async()=>{
   if(phoneManualResolve){
     const t=$('jsonInput').value.trim();
-    if(!t){alert('ဘာသာပြန် JSON အရင် ထည့်ပါ');return;}
+    if(!validateJsonInput()){alert('ဘာသာပြန် အရေအတွက် အတိအကျ ကိုက်အောင် ထည့်ပါ');return;}
     $('manualErr').style.display='none';
     phoneManualResolve(t);return;
   }
@@ -2686,7 +2727,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-24-2330 */
+/* DeepClip studio controls sync v2026-12-24-2325 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
