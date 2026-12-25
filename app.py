@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-25-2045"
+VERSION = "v2026-12-25-2055"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -387,9 +387,8 @@ def fit_filter(w: int, h: int, fit: str) -> str:
 
 def crop_pixels(opts: dict, src_w: int, src_h: int) -> tuple[int, int, int, int] | None:
     """User crop box (fractions of source frame) -> even pixel (w,h,x,y),
-    or None when no valid crop box / full frame. Only used in crop fit."""
-    if opts.get("fit") != "crop":
-        return None
+    or None when no valid crop box / full frame. Applies before any fit:
+    DeepClip flow is Crop first, then Blur background around the crop."""
     try:
         fx, fy = float(opts.get("crop_x") or 0), float(opts.get("crop_y") or 0)
         fw, fh = float(opts.get("crop_w") or 0), float(opts.get("crop_h") or 0)
