@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-25-2125"
+VERSION = "v2026-12-25-2135"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -149,7 +149,7 @@ def heavy_slot(on_wait=None):
         yield
     finally:
         _heavy_lock.release()
-        gc.collect()
+        gc.collect(); _malloc_trim()
 
 
 def _malloc_trim() -> None:
@@ -171,10 +171,79 @@ STEPS = [
 ]
 
 
+# ---- job persistence: survive Render restart/sleep-kill (502 job loss) ----
+def _jsonable(v):
+    if isinstance(v, Path): return {"__path__": str(v)}
+    if isinstance(v, dict):
+        return {k: _jsonable(x) for k, x in v.items()
+                if not (k.endswith("_key") or k in ("api_key", "key"))}
+    if isinstance(v, (list, tuple)): return [_jsonable(x) for x in v]
+    if isinstance(v, (str, int, float, bool)) or v is None: return v
+    return str(v)
+
+def _unjsonable(v):
+    if isinstance(v, dict):
+        if set(v) == {"__path__"}: return Path(v["__path__"])
+        return {k: _unjsonable(x) for k, x in v.items()}
+    if isinstance(v, list): return [_unjsonable(x) for x in v]
+    return v
+
+def _atomic_json(path: Path, data) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(_jsonable(data), ensure_ascii=False),
+                       encoding="utf-8")
+        tmp.replace(path)
+    except Exception:
+        pass
+
+def _persist_job(job_id: str) -> None:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{6,40}", job_id or ""): return
+    with jobs_lock:
+        snap = dict(jobs.get(job_id) or {})
+    if snap: _atomic_json(JOBS_DIR / job_id / "job.json", snap)
+
+def save_context(job_id: str) -> None:
+    ctx = job_contexts.get(job_id)
+    if ctx is not None:
+        _atomic_json(JOBS_DIR / job_id / "context.json", ctx)
+
+def _drop_context(job_id: str) -> None:
+    job_contexts.pop(job_id, None)
+    try: (JOBS_DIR / job_id / "context.json").unlink(missing_ok=True)
+    except Exception: pass
+
+def _load_persisted_jobs() -> None:
+    try: dirs = [d for d in JOBS_DIR.iterdir() if d.is_dir()]
+    except Exception: return
+    for d in dirs:
+        if d.name.startswith(("_", "phone_tx_")): continue
+        try:
+            job = _unjsonable(json.loads((d / "job.json").read_text(encoding="utf-8")))
+        except Exception:
+            continue
+        if not isinstance(job, dict) or not job: continue
+        ctx = None
+        try:
+            ctx = _unjsonable(json.loads((d / "context.json").read_text(encoding="utf-8")))
+            if isinstance(ctx, dict): job_contexts[d.name] = ctx
+        except Exception: pass
+        if job.get("status") in ("running", "queued"):
+            # Worker thread died with old process. Phone-TTS/plan and
+            # awaiting-translation contexts stay resumable via endpoints.
+            job.update(status="error", resumable=bool(ctx),
+                       error="Server ပြန်စသွားလို့ အလုပ် ရပ်သွားပါတယ် — ပြန်စပါ။",
+                       step_label="Server ပြန်စသွားပါတယ်")
+        if job.get("status") == "cancelled": cancelled_jobs.add(d.name)
+        jobs[d.name] = job
+
+
 def set_job(job_id: str, **kw) -> None:
     kw.setdefault("updated_at", time.time())
     with jobs_lock:
         jobs.setdefault(job_id, {}).update(kw)
+    _persist_job(job_id)
 
 
 def run(cmd: list[str], timeout: int = 7200) -> subprocess.CompletedProcess:  # long jobs: no 30-min kill
@@ -1484,6 +1553,7 @@ def timeline_text(pieces: list[dict]) -> str:
 
 
 job_contexts: dict[str, dict] = {}
+_load_persisted_jobs()
 
 
 def _srt_time(t: float) -> str:
@@ -1700,6 +1770,7 @@ def _finish_job(job_id: str, narration: dict) -> None:
         ctx["narration"] = narration
         ctx["pieces"] = pieces
         ctx["segments"] = segments
+        save_context(job_id)
         step(5)
         if opts.get("render_mode") == "phone":
             # Phone hardware render: server stops at plan + narration audio.
@@ -1739,7 +1810,7 @@ def _finish_job(job_id: str, narration: dict) -> None:
     finally:
         _stop_hb.set()
         if not keep_ctx:
-            job_contexts.pop(job_id, None)
+            _drop_context(job_id)
         gc.collect()
         _malloc_trim()
 
@@ -1859,6 +1930,7 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
                                 "log": log, "lines": lines,
                                 "transcript": transcript,
                                 "gemini_key": gemini_key.strip()}
+        save_context(job_id)
         if opts.get("translation_mode") == "manual":
             set_job(job_id, status="awaiting_translation", percent=33,
                     step="narration",
@@ -2625,7 +2697,8 @@ def cancel_job(job_id: str):
         cancelled_jobs.add(job_id)
         job.update(status="cancelled", percent=0, step_label="ရပ်လိုက်ပါပြီ",
                    error="အလုပ်ကို ရပ်လိုက်ပါပြီ။", updated_at=time.time())
-    job_contexts.pop(job_id, None)
+    _persist_job(job_id)
+    _drop_context(job_id)
     return {"ok": True, "status": "cancelled"}
 
 
@@ -2839,7 +2912,7 @@ def server_render_fallback(job_id: str):
         except Exception as e:
             set_job(job_id, status="error", error=str(e))
         finally:
-            job_contexts.pop(job_id, None)
+            _drop_context(job_id)
             gc.collect(); _malloc_trim()
     set_job(job_id, status="running", step="render",
             step_label="☁️ Server မှာ Fast render လုပ်နေပါတယ်...", percent=83)
@@ -2871,6 +2944,9 @@ def download(job_id: str, name: str):
 async def phone_transcribe(audio: UploadFile = File(...),
                            source_language: str = Form("auto"),
                            mode: str = Form("ai"),
+                           offset_sec: float = Form(0),
+                           chunk_index: int = Form(0),
+                           chunk_total: int = Form(1),
                            x_assemblyai_key: str = Header("")):
     """Audio-only transcript fallback (no AssemblyAI key / direct call failed).
     Accepts MP3/WAV extracted on the phone (~2MB for 10 min)."""
@@ -2893,37 +2969,49 @@ async def phone_transcribe(audio: UploadFile = File(...),
     if size < 1000:
         shutil.rmtree(work, ignore_errors=True)
         raise HTTPException(400, "အသံဖိုင် မရပါ — Video ထဲ အသံ ပါမပါ စစ်ပါ။")
-    wav = work / "audio.wav"
+    wav = work / "audio16.wav"  # not audio.wav: WAV upload would collide
     log = []
-    try:
-        r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
-                 "-threads", "1", "-i", str(src), "-ac", "1", "-ar", "16000",
-                 "-c:a", "pcm_s16le", str(wav)])
-        if r.returncode != 0:
-            raise HTTPException(400, "အသံဖိုင် ဖတ်လို့ မရပါ။")
-        total = probe_duration(wav)
-        key = x_assemblyai_key.strip()
-        if key:
-            try:
-                transcript = transcribe_assemblyai(wav, key, source_language)
-                log.append("Transcript: AssemblyAI (server proxy)")
-            except RuntimeError as e:
-                log.append(f"⚠️ AssemblyAI မရလို့ Whisper သုံးပါတယ်: {e}")
+    def _process():
+        # One 60s chunk per request, serialized + off event loop: short
+        # requests survive proxy timeouts, Whisper never stacks (502).
+        with heavy_slot():
+            r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                     "-threads", "1", "-i", str(src), "-ac", "1", "-ar", "16000",
+                     "-c:a", "pcm_s16le", str(wav)])
+            if r.returncode != 0:
+                raise HTTPException(400, "အသံဖိုင် ဖတ်လို့ မရပါ။")
+            total = probe_duration(wav)
+            key = x_assemblyai_key.strip()
+            if key:
+                try:
+                    transcript = transcribe_assemblyai(wav, key, source_language)
+                    log.append("Transcript: AssemblyAI (server proxy)")
+                except RuntimeError as e:
+                    log.append(f"⚠️ AssemblyAI မရလို့ Whisper သုံးပါတယ်: {e}")
+                    transcript = transcribe(wav)
+            else:
                 transcript = transcribe(wav)
-        else:
-            transcript = transcribe(wav)
-            log.append("Transcript: Whisper (server, audio only)")
-        lines = merge_transcript_lines(transcript)
-        if not lines:
-            raise HTTPException(400, "စာသား မရပါ — စကားပြောသံ စစ်ပါ။")
-        return {"ok": True, "lines": lines, "total": round(total, 2),
-                "speech_duration": round(sum(l["end"] - l["start"] for l in lines), 2),
-                "line_count": len(lines),
-                "prompt_text": build_translation_prompt(
-                    lines, mode if mode in MODES else "ai", source_language),
-                "log": log}
+                log.append("Transcript: Whisper (server, audio only)")
+            lines = merge_transcript_lines(transcript)
+            off = max(0.0, float(offset_sec or 0))
+            for l in lines:
+                l["start"] = round(l["start"] + off, 3)
+                l["end"] = round(l["end"] + off, 3)
+            if not lines and int(chunk_total or 1) <= 1:
+                raise HTTPException(400, "စာသား မရပါ — စကားပြောသံ စစ်ပါ။")
+            return {"ok": True, "lines": lines, "total": round(total, 2),
+                    "offset_sec": off, "chunk_index": int(chunk_index or 0),
+                    "chunk_total": int(chunk_total or 1),
+                    "speech_duration": round(sum(l["end"] - l["start"] for l in lines), 2),
+                    "line_count": len(lines),
+                    "prompt_text": build_translation_prompt(
+                        lines, mode if mode in MODES else "ai", source_language) if lines else "",
+                    "log": log}
+    try:
+        return await asyncio.to_thread(_process)
     finally:
         shutil.rmtree(work, ignore_errors=True)
+        gc.collect(); _malloc_trim()
 
 
 @app.post("/api/phone/tts-batch")
@@ -2982,6 +3070,7 @@ async def phone_tts_batch(payload: dict):
                             "log": list(ctx.get("log") or []) + vlog
                             if ctx else vlog,
                             "phone_first": True}
+    save_context(job_id)
     return {"ok": True, "job_id": job_id, "voice_label": voice_label,
             "voice_done": len(all_done), "failed": failed, "log": vlog,
             "lines": [{"id": d.get("id"), "index": d.get("_idx"),
@@ -3076,6 +3165,7 @@ async def phone_plan(payload: dict):
     ctx.update({"pieces": pieces, "opts": opts, "log": log,
                 "narration": {"title": title, "caption": caption,
                               "hashtags": hashtags}})
+    save_context(job_id)
     set_job(job_id, status="phone_ready", percent=83, step="render",
             step_label="📱 ဖုန်းမှာ Fast render လုပ်ဖို့ အဆင်သင့်",
             title=title, caption=caption_full, hashtags=hashtags,
