@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-25-0100"
+VERSION = "v2026-12-25-2045"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -993,7 +993,7 @@ async def _edge_tts_save(text: str, voice: str, rate_pct: int, pitch: int,
     import edge_tts
     comm = edge_tts.Communicate(text, voice, rate=f"{rate_pct:+d}%",
                                 pitch=f"{pitch:+d}Hz")
-    await asyncio.wait_for(comm.save(str(mp3)), timeout=90)
+    await asyncio.wait_for(comm.save(str(mp3)), timeout=20)
 
 
 def _synth_one(text: str, opts: dict, mp3: Path, force_gtts: bool) -> str:
@@ -1001,19 +1001,33 @@ def _synth_one(text: str, opts: dict, mp3: Path, force_gtts: bool) -> str:
     voice = opts["voice"]
     if voice in ("thiha", "nilar") and not force_gtts:
         rate_pct = round((opts["speed"] - 1.0) * 100)
-        asyncio.run(_edge_tts_save(text, VOICES[voice], rate_pct,
-                                   opts["pitch"], mp3))
-        if not mp3.exists() or mp3.stat().st_size < 500:
-            raise RuntimeError("edge-tts empty output")
-        return voice
+        last = None
+        for _attempt in range(2):  # 20s timeout each, retry once
+            try:
+                asyncio.run(_edge_tts_save(text, VOICES[voice], rate_pct,
+                                           opts["pitch"], mp3))
+                if not mp3.exists() or mp3.stat().st_size < 500:
+                    raise RuntimeError("edge-tts empty output")
+                return voice
+            except Exception as e:
+                last = e
+        raise RuntimeError(f"edge-tts timeout/fail: {last}")
     from gtts import gTTS
-    gTTS(text=text, lang="my").save(str(mp3))
+    import socket
+    _old_to = socket.getdefaulttimeout()
+    socket.setdefaulttimeout(20)
+    try:
+        gTTS(text=text, lang="my").save(str(mp3))
+    finally:
+        socket.setdefaulttimeout(_old_to)
+    if not mp3.exists() or mp3.stat().st_size < 500:
+        raise RuntimeError("gTTS empty output")
     return "gtts"
 
 
 def synthesize_segments(segments: list[dict], work: Path,
                         opts: dict, offset: int = 0,
-                        progress_cb=None) -> tuple[list[dict], str, list[str]]:
+                        progress_cb=None, allow_partial: bool = False) -> tuple[list[dict], str, list[str]]:
     """Per-segment voice with speed/clarity, 4 lines in parallel (network
     TTS is the bottleneck; sequential lines wasted most of the wait).
     Fallback to gTTS is reported in the returned log + voice label,
@@ -1026,8 +1040,9 @@ def synthesize_segments(segments: list[dict], work: Path,
     log_lock = threading.Lock()
 
     def one(i: int, seg: dict) -> dict:
-        mp3 = work / f"voice_{offset + i:03d}.mp3"
-        wav = work / f"voice_{offset + i:03d}.wav"
+        _idx = int(seg.get("_idx", offset + i))
+        mp3 = work / f"voice_{_idx:03d}.mp3"
+        wav = work / f"voice_{_idx:03d}.wav"
         try:
             used_voice = _synth_one(seg["text"], opts, mp3,
                                     edge_failed.is_set())
@@ -1057,7 +1072,7 @@ def synthesize_segments(segments: list[dict], work: Path,
                      "-ac", "1", "-ar", "48000", str(wav)])
         if r.returncode != 0:
             raise RuntimeError("အသံဖိုင် ပြောင်းလို့ မရပါ။")
-        return {**seg, "audio": wav, "audio_dur": probe_duration(wav),
+        return {**seg, "_idx": _idx, "audio": wav, "audio_dur": probe_duration(wav),
                 "voice_used": used_voice}
 
     out: list[dict | None] = [None] * len(segments)
@@ -1066,8 +1081,16 @@ def synthesize_segments(segments: list[dict], work: Path,
         futs = {pool.submit(one, i, seg): i
                 for i, seg in enumerate(segments)}
         done_count = 0
-        for fut in as_completed(futs):
-            out[futs[fut]] = fut.result()  # raises on hard failure
+        # Hard cap: per-line worst ~60s (20+20 edge + 20 gTTS); never hang batch
+        for fut in as_completed(futs, timeout=75 + 30 * ((len(segments) + workers - 1) // workers)):
+            try:
+                out[futs[fut]] = fut.result()
+            except Exception as e:
+                if not allow_partial:
+                    raise
+                seg = segments[futs[fut]]
+                with log_lock:
+                    log.append(f"⚠️ အသံကြောင်း {seg.get('_idx', futs[fut])} မရပါ: {e}")
             done_count += 1
             if progress_cb:
                 progress_cb(done_count, len(segments))
@@ -2837,7 +2860,8 @@ async def phone_tts_batch(payload: dict):
         if text:
             segs.append({"start": float(sg.get("start") or 0),
                          "end": float(sg.get("end") or 0), "text": text,
-                         "id": sg.get("id")})
+                         "id": sg.get("id"),
+                         "_idx": int(sg["index"]) if sg.get("index") is not None else None})
     if not segs:
         raise HTTPException(400, "အသံထုတ်ဖို့ စာသား မရှိပါ။")
     opts = clean_options(payload.get("options") or {})
@@ -2857,21 +2881,31 @@ async def phone_tts_batch(payload: dict):
     set_job(job_id, status="running", step="voice", percent=60,
             step_label=(f"Thiha အသံ ထုတ်နေဆဲ… {len(prev)} ကြောင်း ပြီးပြီ"),
             created=time.time(), updated_at=time.time(), log=[])
+    for _j, _sg in enumerate(segs):
+        if _sg.get("_idx") is None:
+            _sg["_idx"] = len(prev) + _j
     try:
-        done, voice_label, vlog = await asyncio.to_thread(
-            synthesize_segments, segs, work, opts, len(prev))
+        done, voice_label, vlog = await asyncio.wait_for(
+            asyncio.to_thread(synthesize_segments, segs, work, opts,
+                              len(prev), None, True), timeout=120)
     except Exception as e:
         set_job(job_id, status="error", error=str(e))
         raise HTTPException(502, f"အသံထုတ်လို့ မရပါ: {e}")
-    all_done = prev + done
+    _by_idx = {d.get("_idx"): d for d in prev}
+    for d in done:
+        _by_idx[d.get("_idx")] = d
+    all_done = [_by_idx[k] for k in sorted(_by_idx, key=lambda x: (x is None, x))]
+    _done_idx = {d.get("_idx") for d in done}
+    failed = [sg["_idx"] for sg in segs if sg["_idx"] not in _done_idx]
     job_contexts[job_id] = {"opts": opts, "segments": all_done,
                             "voice_label": voice_label,
                             "log": list(ctx.get("log") or []) + vlog
                             if ctx else vlog,
                             "phone_first": True}
     return {"ok": True, "job_id": job_id, "voice_label": voice_label,
-            "voice_done": len(all_done), "log": vlog,
-            "lines": [{"id": d.get("id"), "start": d["start"],
+            "voice_done": len(all_done), "failed": failed, "log": vlog,
+            "lines": [{"id": d.get("id"), "index": d.get("_idx"),
+                       "start": d["start"],
                        "end": d["end"], "text": d["text"],
                        "audio_dur": round(d["audio_dur"], 3),
                        "voice_used": d.get("voice_used")} for d in done]}
@@ -2891,7 +2925,7 @@ async def phone_plan(payload: dict):
         raise HTTPException(400, "Sync plan မှားနေပါတယ်။")
     opts = clean_options({**(payload.get("options") or {}),
                           "render_mode": "phone"})
-    segs = ctx["segments"]
+    segs = sorted(ctx["segments"], key=lambda x: x.get("_idx", 0))
     pieces, speak_i = [], 0
     for pc in pieces_in:
         kind = "speak" if pc.get("kind") == "speak" else "gap"
