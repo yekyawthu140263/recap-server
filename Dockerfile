@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Cache lives in /app/hf-cache (image layer), NOT /tmp.
 ARG WHISPER_MODEL=tiny
 ENV HOME=/tmp HF_HOME=/app/hf-cache WHISPER_MODEL=${WHISPER_MODEL} \
-    MALLOC_ARENA_MAX=2 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 MKL_NUM_THREADS=2
+    MALLOC_ARENA_MAX=2 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 RUN mkdir -p /app/hf-cache && python -c "\
 from faster_whisper import WhisperModel; \
 WhisperModel('${WHISPER_MODEL}', device='cpu', compute_type='int8')" \

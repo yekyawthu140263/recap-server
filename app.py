@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-25-2110"
+VERSION = "v2026-12-25-2125"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -562,9 +562,10 @@ def _get_whisper_model():
                     raise RuntimeError(
                         "faster-whisper မသွင်းရသေးပါ။ Server မှာ ဒီ command run ပါ: "
                         "pip install faster-whisper (Docker သုံးရင် အလိုအလျောက် ပါပြီးသားပါ)")
-                # Render free is a fraction of a CPU: 2 threads is the
-                # sweet spot; more threads just thrash the shared core.
-                threads = _env_int("WHISPER_THREADS", 2, 1, 4)
+                # 512 MB OOM guard: 1 thread only. Extra ctranslate2
+                # threads each allocate work buffers and pushed the
+                # phone-transcribe path over the limit (502 restart).
+                threads = _env_int("WHISPER_THREADS", 1, 1, 4)
                 _whisper_model = WhisperModel(
                     WHISPER_MODEL, device=WHISPER_DEVICE,
                     compute_type=WHISPER_COMPUTE, cpu_threads=threads,
@@ -580,12 +581,71 @@ def _release_whisper_model() -> None:
     _malloc_trim()
 
 
+WHISPER_CHUNK_SEC = 60.0  # OOM guard: never feed Whisper >60s at once
+
+
+def _split_wav_chunks(wav: Path, chunk_sec: float = WHISPER_CHUNK_SEC):
+    """Yield (offset_sec, chunk_path) for <=chunk_sec slices of a WAV.
+
+    Streams PCM frames with the stdlib wave module (no ffmpeg, no whole
+    file in RAM). Caller must delete each chunk after use. Non-PCM WAVs
+    fall back to a single chunk = the original file."""
+    import tempfile
+    import wave as wave_mod
+    try:
+        src = wave_mod.open(str(wav), "rb")
+    except Exception:
+        yield 0.0, wav
+        return
+    with src:
+        params = src.getparams()
+        rate = src.getframerate() or 16000
+        total_frames = src.getnframes()
+        frames_per_chunk = max(1, int(rate * chunk_sec))
+        if total_frames <= frames_per_chunk:
+            yield 0.0, wav
+            return
+        offset_frames = 0
+        while offset_frames < total_frames:
+            take = min(frames_per_chunk, total_frames - offset_frames)
+            frames = src.readframes(take)
+            if not frames:
+                break
+            fd, name = tempfile.mkstemp(
+                prefix="ys-whisper-", suffix=".wav", dir=str(wav.parent))
+            os.close(fd)
+            chunk = Path(name)
+            with wave_mod.open(str(chunk), "wb") as dst:
+                dst.setparams(params)
+                dst.writeframes(frames)
+            del frames
+            yield offset_frames / rate, chunk
+            offset_frames += take
+
+
+def _offset_segments(segments, offset: float) -> list[dict]:
+    """Shift chunk-local segment times to the full timeline."""
+    out = []
+    for s in segments:
+        text = str(s.get("text") or "").strip()
+        if not text:
+            continue
+        start = round(float(s["start"]) + offset, 2)
+        end = round(float(s["end"]) + offset, 2)
+        if end > start:
+            out.append({"start": start, "end": end, "text": text})
+    return out
+
+
 def transcribe(wav: Path, progress_cb=None) -> list[dict]:
     """Return [{start, end, text}] with timestamps (VAD-filtered).
 
-    Fastest settings (beam 1) and segments are consumed lazily so
-    progress_cb(count, last_end_seconds) fires as each line arrives —
-    the UI can show real movement instead of sitting at 16%."""
+    OOM-safe on Render free (512 MB): audio is split into 60s chunks and
+    transcribed SEQUENTIALLY (beam 1, VAD, 1 thread), each chunk file is
+    deleted and gc/malloc_trim run before the next, so peak memory is
+    one minute of audio + the tiny model — feeding a 4-10 min WAV in
+    one call OOM-killed the instance (502). Segment times are offset
+    back onto the full timeline and merged in order."""
     if MOCK_TRANSCRIPT:
         mock = [
             {"start": 0.0, "end": 12.0,
@@ -600,23 +660,34 @@ def transcribe(wav: Path, progress_cb=None) -> list[dict]:
                 progress_cb(i, m["end"])
         return mock
     model = _get_whisper_model()
+    out: list[dict] = []
     try:
-        segments, _info = model.transcribe(
-            str(wav), beam_size=1, best_of=1, vad_filter=True,
-            condition_on_previous_text=False, word_timestamps=False,
-            temperature=0.0)
-        out = []
-        for s in segments:
-            if s.text.strip():
-                out.append({"start": round(s.start, 2), "end": round(s.end, 2),
-                            "text": s.text.strip()})
-                if progress_cb:
-                    progress_cb(len(out), s.end)
+        for offset, chunk in _split_wav_chunks(wav):
+            try:
+                segments, _info = model.transcribe(
+                    str(chunk), beam_size=1, best_of=1, vad_filter=True,
+                    vad_parameters={"min_silence_duration_ms": 500},
+                    condition_on_previous_text=False,
+                    word_timestamps=False, temperature=0.0)
+                local = [{"start": s.start, "end": s.end, "text": s.text}
+                         for s in segments]
+                del segments, _info
+            finally:
+                if chunk != wav:
+                    chunk.unlink(missing_ok=True)
+            out.extend(_offset_segments(local, offset))
+            del local
+            if progress_cb and out:
+                progress_cb(len(out), out[-1]["end"])
+            # Free per-chunk arenas before the next minute loads.
+            gc.collect()
+            _malloc_trim()
     finally:
         # Free the model BEFORE the (long, manual) translation wait and
         # the render, so ffmpeg gets the full 512 MB.
         del model
         _release_whisper_model()
+    out.sort(key=lambda x: (x["start"], x["end"]))
     if not out:
         raise RuntimeError("စာသား ပြောင်းလို့ မရပါ — Video ထဲ စကားပြောသံ မကြားရပါ။")
     return out
@@ -2803,15 +2874,25 @@ async def phone_transcribe(audio: UploadFile = File(...),
                            x_assemblyai_key: str = Header("")):
     """Audio-only transcript fallback (no AssemblyAI key / direct call failed).
     Accepts MP3/WAV extracted on the phone (~2MB for 10 min)."""
-    data = await audio.read()
-    if len(data) > 30 * 1024 * 1024:
-        raise HTTPException(400, "အသံဖိုင် ကြီးလွန်းပါတယ်။")
-    if len(data) < 1000:
-        raise HTTPException(400, "အသံဖိုင် မရပါ — Video ထဲ အသံ ပါမပါ စစ်ပါ။")
     work = JOBS_DIR / ("phone_tx_" + uuid.uuid4().hex[:10])
     work.mkdir(parents=True, exist_ok=True)
     src = work / ("audio" + (Path(audio.filename or "a.mp3").suffix or ".mp3"))
-    src.write_bytes(data)
+    # Stream to disk in 1 MB pieces: holding the whole upload in RAM on
+    # top of Whisper was part of the 512 MB OOM (502) on this path.
+    size = 0
+    with open(src, "wb") as fh:
+        while True:
+            piece = await audio.read(1024 * 1024)
+            if not piece:
+                break
+            size += len(piece)
+            if size > 30 * 1024 * 1024:
+                shutil.rmtree(work, ignore_errors=True)
+                raise HTTPException(400, "အသံဖိုင် ကြီးလွန်းပါတယ်။")
+            fh.write(piece)
+    if size < 1000:
+        shutil.rmtree(work, ignore_errors=True)
+        raise HTTPException(400, "အသံဖိုင် မရပါ — Video ထဲ အသံ ပါမပါ စစ်ပါ။")
     wav = work / "audio.wav"
     log = []
     try:
