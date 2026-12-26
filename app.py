@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-26-2030"
+VERSION = "v2026-12-26-2200"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -3301,6 +3301,15 @@ def job_status(job_id: str):
         job["age_sec"] = int(now - job["created"])
     if job.get("updated_at"):
         job["since_update_sec"] = int(now - job["updated_at"])
+    # History download must know whether the file still exists on this
+    # (ephemeral) server instead of blindly linking to a 404 "Failed".
+    files = {}
+    for name in ("recap.mp4", "caption.txt", "narration.srt",
+                 "narration.txt", "narration.mp3"):
+        p = JOBS_DIR / job_id / name
+        files[name] = {"exists": p.exists(),
+                       "size": p.stat().st_size if p.exists() else 0}
+    job["files"] = files
     return JSONResponse(job)
 
 
@@ -3460,12 +3469,16 @@ def download(job_id: str, name: str):
     allowed = {"recap.mp4", "narration.txt", "caption.txt", "narration.srt",
                "narration.mp3", "thumb-9x16.jpg", "thumb-3x4.jpg",
                "thumb-16x9.jpg"}
-    if name not in allowed:
+    if name not in allowed or not re.fullmatch(r"[A-Za-z0-9_-]{6,40}", job_id):
         raise HTTPException(404, "ဖိုင် မတွေ့ပါ။")
     path = JOBS_DIR / job_id / name
-    if not path.exists():
-        raise HTTPException(404, "ဖိုင် မတွေ့ပါ — Job မပြီးသေးနိုင်ပါတယ်။")
-    return FileResponse(path, filename=name)
+    if not path.exists() or path.stat().st_size == 0:
+        raise HTTPException(404, "ဖိုင် Server မှာ မရှိတော့ပါ — Server Restart/Deploy ကြောင့် ပျောက်သွားနိုင်ပါတယ်။")
+    media = {"mp4": "video/mp4", "mp3": "audio/mpeg",
+             "jpg": "image/jpeg"}.get(name.rsplit(".", 1)[-1],
+                                       "text/plain; charset=utf-8")
+    return FileResponse(path, filename=name, media_type=media,
+                        headers={"Cache-Control": "private, no-store"})
 
 
 
