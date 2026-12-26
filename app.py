@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-26-1530"
+VERSION = "v2026-12-26-1600"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -481,6 +481,24 @@ def crop_filter(opts: dict, src_w: int, src_h: int) -> str:
         return ""
     cw, ch, cx, cy = px
     return f"crop={cw}:{ch}:{cx}:{cy},"
+
+
+def effective_fit(opts: dict, src_w: int, src_h: int, w: int, h: int) -> str:
+    """Crop removes corners/logos/subtitles first; when an output ratio
+    (1:1/3:4/9:16/16:9) is chosen the cropped picture sits contain inside
+    that ratio canvas and blurred video fills the remaining area. Only
+    skip blur when the CROPPED region itself already matches the canvas
+    (comparing the uncropped source aspect wrongly skipped blur)."""
+    crop_px = crop_pixels(opts, src_w, src_h)
+    if crop_px and opts.get("ratio") in ("1:1", "3:4", "9:16", "16:9", "4:5"):
+        if abs(crop_px[0] / crop_px[1] - w / h) < 0.02:
+            return "crop"
+        return "blur"
+    eff = opts.get("fit") or "blur"
+    if eff in ("blur", "black") and src_h and h:
+        if abs(src_w / src_h - w / h) < 0.02:
+            return "crop"
+    return eff
 
 
 def blur_box_pixels(opts: dict, w: int, h: int) -> tuple[int, int, int, int] | None:
@@ -1483,10 +1501,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     crop_f = crop_filter(opts, src_w, src_h)
     # Speed: if source aspect already matches output, blur/black fit is
     # pointless split+gblur work — scale-fill directly instead.
-    eff_fit = opts["fit"]
-    if eff_fit in ("blur", "black") and src_h and h:
-        if abs(src_w / src_h - w / h) < 0.02:
-            eff_fit = "crop"
+    eff_fit = effective_fit(opts, src_w, src_h, w, h)
     encoder = detect_encoder()
     enc = encoder_args(encoder, quality)
     # fonts for libass (bundled + optional custom upload)
