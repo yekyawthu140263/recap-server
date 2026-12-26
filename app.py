@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-26-3200"
+VERSION = "v2026-12-26-3300"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1156,18 +1156,30 @@ Inputs:
 {inputs}"""
 
 
-def _long_blocks(lines: list[dict], block_sec: float = 30.0) -> list[dict]:
-    """Group short transcript cues into ~30s story blocks for the Long
-    Recap prompt (1h = ~120 blocks instead of ~900 lines)."""
-    blocks = []
+def _long_blocks(lines: list[dict], total: float = 0.0,
+                 block_sec: float = 30.0) -> list[dict]:
+    """Fixed 30s timeline windows covering 0..total with NO dropped
+    speech (v3300): every transcript line lands in exactly one window
+    (by its start), empty windows are marked non-speech so Gemini
+    sees the full timeline incl. gaps (507s -> 17 windows, no holes).
+    1h = 120 blocks instead of ~900 lines."""
+    import math
+    end_all = total or max((float(l["end"]) for l in lines), default=0.0)
+    n = max(1, math.ceil(end_all / block_sec)) if end_all > 0 else 1
+    blocks = [{"start": i * block_sec,
+               "end": min(end_all, (i + 1) * block_sec) if end_all else (i + 1) * block_sec,
+               "text": "", "speech": False} for i in range(n)]
     for l in lines:
-        if blocks and l["end"] - blocks[-1]["start"] <= block_sec \
-                and l["start"] - blocks[-1]["end"] < 8:
-            blocks[-1]["end"] = l["end"]
-            blocks[-1]["text"] += " " + l["text"]
-        else:
-            blocks.append({"start": float(l["start"]), "end": float(l["end"]),
-                           "text": str(l["text"])})
+        text = str(l.get("text") or "").strip()
+        if not text:
+            continue
+        idx = min(n - 1, max(0, int(float(l["start"]) // block_sec)))
+        b = blocks[idx]
+        b["text"] = (b["text"] + " " + text).strip()
+        b["speech"] = True
+    for b in blocks:
+        if not b["speech"]:
+            b["text"] = "[non-speech / no dialogue in this part]"
     return blocks
 
 
@@ -1176,8 +1188,8 @@ def build_long_prompt(lines: list[dict], total: float = 0.0,
                       output_language: str = "my") -> str:
     """Long Recap (v3200): read the WHOLE story, pick the interesting
     scenes, intersperse dialogue, engaging narration recap."""
-    blocks = _long_blocks(lines)
-    total = total or (blocks[-1]["end"] if blocks else 0)
+    total = total or max((float(l["end"]) for l in lines), default=0.0)
+    blocks = _long_blocks(lines, total)
     target = min(900, max(180, int(target_sec or 360)))
     inputs = "\n".join(
         f'[{b["start"]:.0f}-{b["end"]:.0f}s] {b["text"]}' for b in blocks)
@@ -1185,10 +1197,11 @@ def build_long_prompt(lines: list[dict], total: float = 0.0,
             if output_language == "en" else
             "natural spoken Burmese (Myanmar script ONLY, no English, "
             "no phonetic guides), modern colloquial storytelling, "
-            "soften sentence endings with \u1015\u102b where it fits")
+            "soften sentence endings with \u1015\u102b (pa) where it fits, "
+            "never end sentences with \u101b\u103e\u1004\u103a (shin)")
     return f"""You are a professional long-video recap writer. Read the WHOLE transcript below (video length {total:.0f} seconds, timestamps in seconds) from start to end, understand the full story, then create an engaging recap of about {target} seconds spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice.
-Choose the most interesting scenes in story order: a strong HOOK opening scene first, then the key turning points, conflicts and emotional moments, and end on a cliffhanger/question that makes viewers want more (do not spoil everything flatly). Skip boring/repeated parts. Choose 15-40 segments; each segment start/end must be real timestamps from the transcript, 8-45 seconds long, chronological, never overlapping. Between chosen scenes the video is CUT, so narration must bridge the story clearly.
-Write narration in {lang}. Intersperse the characters' dialogue inside the narration (what they said, quoted or reported, faithful to the transcript) so it feels like a story being told, not a summary list. Never invent facts not in the transcript. Each segment narration must match what is seen in that segment. Total narration about {target * 17} characters (about {target} seconds); each segment narration roughly 17 characters per spoken second, and spoken seconds roughly the segment length divided by 1.2.
+Choose the most interesting scenes in story order: a strong HOOK opening scene first, then the key turning points, conflicts and emotional moments, and end on a cliffhanger/question that makes viewers want more (do not spoil everything flatly). Skip boring/repeated parts. Choose 15-40 segments (never fewer than 10); each segment start/end must be real timestamps from the transcript, 8-45 seconds long, chronological, never overlapping. Between chosen scenes the video is CUT, so narration must bridge the story clearly.
+Write narration in {lang}. Intersperse the characters' dialogue inside the narration (what they said, quoted or reported, faithful to the transcript) so it feels like a story being told, not a summary list. Never invent facts not in the transcript. Each segment narration must match what is seen in that segment. Total narration MUST be at least {int(target * 17 * 0.9)} characters and about {target * 17} characters (about {target} seconds) — do not return a short recap; if unsure, add more scenes/narration; each segment narration roughly 17 characters per spoken second, and spoken seconds roughly the segment length divided by 1.2.
 Also write post details: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE curiosity line, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp.
 Return STRICTLY JSON {{"segments": [{{"start": 0, "end": 20, "narration": "..."}}], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
@@ -1196,7 +1209,8 @@ Transcript:
 {inputs}"""
 
 
-def parse_long_recap(content: str, total: float = 0.0) -> dict:
+def parse_long_recap(content: str, total: float = 0.0,
+                     target_sec: int = 360) -> dict:
     """Validate Gemini's chosen highlight segments: clamp to the video,
     sort, drop/clamp overlaps, sane lengths. Same narration shape as
     parse_translation so TTS/render/history reuse unchanged."""
@@ -1244,9 +1258,20 @@ def parse_long_recap(content: str, total: float = 0.0) -> dict:
         raise RuntimeError("Long Recap segment အနည်းဆုံး ၃ ခု လိုပါတယ် — JSON ပြန်စစ်ပါ။")
     for i, sg in enumerate(out, 1):
         sg["id"] = i
-    log.append(f"🎬 Long Recap: စိတ်ဝင်စားတဲ့ အကွက် {len(out)} ခု ရွေးထားပါတယ်။")
+    est = sum(len(sg["text"]) for sg in out) / 17.0
+    target = min(900, max(180, int(target_sec or 360)))
+    warning = ""
+    if len(out) < 10 or est < target * 0.5:
+        warning = (f"⚠️ Long Recap အကွက် {len(out)} ခုပဲ ရှိပြီး "
+                   f"အသံခန့်မှန်း {est:.0f} စက္ကန့်ပဲ ရှိပါတယ် "
+                   f"(ရည်မှန်း {target} စက္ကန့်) — Output တိုသွားနိုင်ပါတယ်။ "
+                   "Gemini ကို အကွက် ၁၅-၄၀ ခု၊ စာပိုရှည်အောင် ပြန်တောင်းပါ။")
+        log.append(warning)
+    log.append(f"🎬 Long Recap: စိတ်ဝင်စားတဲ့ အကွက် {len(out)} ခု "
+               f"ရွေးထားပါတယ် (အသံခန့်မှန်း {est:.0f}/{target} စက္ကန့်)။")
     return {"title": title, "caption": caption, "hashtags": hashtags,
-            "segments": out, "log": log}
+            "segments": out, "log": log, "warning": warning,
+            "est_narration_sec": round(est, 1)}
 
 
 
@@ -1292,10 +1317,11 @@ class _CountMismatch(Exception):
 
 
 def parse_translation(content: str, lines: list[dict],
-                      mode: str = "pro", total: float = 0.0) -> dict:
+                      mode: str = "pro", total: float = 0.0,
+                      target_sec: int = 360) -> dict:
     if normalize_mode(mode) == "long":
         return parse_long_recap(content, total or max(
-            (float(l["end"]) for l in lines), default=0.0))
+            (float(l["end"]) for l in lines), default=0.0), target_sec)
     data = extract_json(content)
     translations = data.get("translations")
     if not isinstance(translations, list):
@@ -1389,7 +1415,7 @@ def _narration_gemini(prompt: str, api_key: str, model: str) -> str:
 
 def make_narration(transcript: list[dict], api_key: str, model: str,
                    provider: str = "gemini", total: float = 0.0,
-                   mode: str = "pro") -> dict:
+                   mode: str = "pro", target_sec: int = 360) -> dict:
     provider = (provider or "gemini").strip().lower()
     if provider not in PROVIDERS:
         raise RuntimeError("Provider မှားနေပါတယ် — Gemini ဒါမှမဟုတ် OpenRouter ရွေးပါ။")
@@ -1402,7 +1428,7 @@ def make_narration(transcript: list[dict], api_key: str, model: str,
     lines = merge_transcript_lines(transcript)
     if not lines:
         raise RuntimeError("Transcript စာကြောင်း မရှိပါ။")
-    prompt = (build_long_prompt(lines, total, 360)
+    prompt = (build_long_prompt(lines, total, target_sec)
               if normalize_mode(mode) == "long"
               else build_translation_prompt(lines, mode))
     model = (model or "").strip() or PROVIDERS[provider]
@@ -1413,7 +1439,7 @@ def make_narration(transcript: list[dict], api_key: str, model: str,
                 else _narration_openrouter(p, api_key.strip(), model))
 
     try:
-        return parse_translation(call(prompt), lines, mode, total)
+        return parse_translation(call(prompt), lines, mode, total, target_sec)
     except _CountMismatch as first:
         correction = (prompt + f"\n\nCORRECTION: your previous reply had "
                       f"{first.got} translations but there are exactly "
@@ -1421,7 +1447,7 @@ def make_narration(transcript: list[dict], api_key: str, model: str,
                       f"with exactly {first.want} translation strings, "
                       f"one per ID in order. No other text.")
         try:
-            result = parse_translation(call(correction), lines, mode, total)
+            result = parse_translation(call(correction), lines, mode, total, target_sec)
             result["log"].append(
                 f"ဘာသာပြန် အရေအတွက် {first.got}/{first.want} လွဲလို့ "
                 "တစ်ခါ ပြန်တောင်းပြီး မှန်သွားပါတယ်။")
@@ -2552,13 +2578,16 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
         log.append(f"Transcript ကြာချိန် {int(time.time() - t0)} စက္ကန့်")
         speaking = speaking_ranges(transcript, total)
         gaps = non_speaking_ranges(speaking, total)
-        log.append(f"Transcript {len(transcript)} ကြောင်း၊ စကားပြောအပိုင်း "
-                   f"{len(speaking)} ပိုင်း၊ မပြောတဲ့အပိုင်း {len(gaps)} ပိုင်း")
+        log.append(f"စကားပြောအပိုင်း {len(speaking)} ပိုင်း၊ "
+                   f"မပြောတဲ့အပိုင်း {len(gaps)} ပိုင်း")
         (work / "transcript.json").write_text(
             json.dumps({"transcript": transcript, "speaking": speaking,
                         "non_speaking": gaps}, ensure_ascii=False, indent=1),
             encoding="utf-8")
         lines = merge_transcript_lines(transcript)
+        speech_dur = round(sum(l["end"] - l["start"] for l in lines), 1)
+        log.append(f"Transcript {len(lines)} ကြောင်း · Video {total:.0f} "
+                   f"စက္ကန့် · စကားပြော {speech_dur:.0f} စက္ကန့်")
         prompt = (build_long_prompt(lines, total, opts.get("long_target_sec", 360), opts.get("source_language", "auto"), opts.get("output_language", "my"))
                   if opts.get("mode") == "long" else
                   build_translation_prompt(lines, opts.get("mode", "pro"), opts.get("source_language", "auto"), opts.get("output_language", "my")))
@@ -2571,12 +2600,14 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
             set_job(job_id, status="awaiting_translation", percent=33,
                     step="narration",
                     step_label="Transcript ရပြီ — ဘာသာပြန် စောင့်နေဆဲ",
-                    prompt_text=prompt,
+                    prompt_text=prompt, line_count=len(lines),
+                    speech_duration=speech_dur, total_duration=round(total, 1),
                     transcript_lines=lines, log=log)
             return
         step(2)
         narration = make_narration(transcript, api_key, model, provider,
-                                   total=total, mode=opts.get("mode", "pro"))
+                                   total=total, mode=opts.get("mode", "pro"),
+                                   target_sec=opts.get("long_target_sec", 360))
         api_key = ""
         _finish_job(job_id, narration)
     except JobCancelled:
@@ -3236,13 +3267,27 @@ async def link_download(payload: dict):
     out = work / "source.mp4"
     def _download():
         # yt-dlp merge is an ffmpeg job: queue it like other heavy work
-        # and keep it off the event loop.
+        # and keep it off the event loop. v3300: safe format/client
+        # retries (no cookies) — YouTube often blocks the default.
+        attempts = [
+            ["-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/best"],
+            ["-f", "best[ext=mp4]/best",
+             "--extractor-args", "youtube:player_client=android,web"],
+            ["-f", "best",
+             "--extractor-args", "youtube:player_client=ios,web"],
+        ]
+        last = None
         with heavy_slot():
-            return run(["yt-dlp", "--no-playlist", "--max-filesize",
-                        f"{MAX_UPLOAD_MB}M", "-f",
-                        "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/best",
-                        "--merge-output-format", "mp4", "-o", str(out), url],
-                       timeout=600)
+            for extra in attempts:
+                last = run(["yt-dlp", "--no-playlist", "--no-warnings",
+                            "--max-filesize", f"{MAX_UPLOAD_MB}M", *extra,
+                            "--merge-output-format", "mp4",
+                            "-o", str(out), url], timeout=600)
+                if last.returncode == 0 and out.exists() \
+                        and probe_duration(out) > 0:
+                    return last
+                out.unlink(missing_ok=True)
+            return last
 
     try:
         r = await asyncio.to_thread(_download)
@@ -3250,8 +3295,9 @@ async def link_download(payload: dict):
         raise HTTPException(500, "yt-dlp မသွင်းရသေးပါ — Video ဖိုင် တိုက်ရိုက် တင်ပါ။")
     if r.returncode != 0 or not out.exists() or probe_duration(out) <= 0:
         shutil.rmtree(work, ignore_errors=True)
-        raise HTTPException(400, "Link ကနေ ဒေါင်းလို့ မရပါ — Site က ပိတ်ထားနိုင်ပါတယ်။ "
-                                 "Video ကို ဖုန်းထဲ ဒေါင်းပြီး ဖိုင်အဖြစ် တင်ပါ။")
+        raise HTTPException(400, "Link ကနေ ဒေါင်းလို့ မရပါ — YouTube/TikTok က "
+                                 "Server ကို ပိတ်ထားနိုင်ပါတယ်။ Video ကို ဖုန်းထဲ "
+                                 "ဒေါင်းပြီး ဖိုင်အဖြစ် တိုက်ရိုက် တင်ပါ (အသေချာဆုံးပါ)။")
     return {"download_id": dl_id, "filename": "link-video.mp4",
             "duration": round(probe_duration(out), 1)}
 
@@ -3480,7 +3526,8 @@ async def submit_translation(job_id: str, payload: dict):
     try:
         narration = parse_translation(json_text, ctx["lines"],
                                       (ctx.get("opts") or {}).get("mode", "pro"),
-                                      ctx.get("total") or 0)
+                                      ctx.get("total") or 0,
+                                      (ctx.get("opts") or {}).get("long_target_sec", 360))
         # Optional Gemini: only fill title/caption/hashtags the manual
         # JSON left out; manual values always win, failure keeps manual.
         try:
