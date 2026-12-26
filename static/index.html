@@ -155,7 +155,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-26-2000 */
+/* DeepClip exact-match palette v2026-12-26-2200 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -209,7 +209,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-26-2000 */
+/* DeepClip studio exact match v2026-12-26-2200 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -276,7 +276,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-26-2000 */
+/* Editor preview compact DeepClip match v2026-12-26-2200 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -300,11 +300,24 @@ body{padding-bottom:96px}
 #go{padding:13px 18px;font-size:16px;border-radius:14px;flex:none}
 .cropbox .hd{width:26px;height:26px}
 .hd.tl{left:-13px;top:-13px}.hd.tr{right:-13px;top:-13px}.hd.bl{left:-13px;bottom:-13px}.hd.br{right:-13px;bottom:-13px}
+
+/* Compact scrollable voice list v2026-12-26-2200 */
+.voicewrap{max-height:276px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border:1.5px solid #e5e7f2;border-radius:16px;padding:8px;background:#fbfbfe;scrollbar-width:thin;scrollbar-color:#c7c9f5 transparent}
+.voicewrap::-webkit-scrollbar{width:6px}.voicewrap::-webkit-scrollbar-thumb{background:#c7c9f5;border-radius:999px}
+.voicewrap .voicegrid{gap:8px}
+.voicewrap .voicecard{padding:10px 6px 9px;border-radius:13px;min-height:92px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
+.voicewrap .vavatar{width:34px;height:34px;margin:0 auto 5px;font-size:14px;flex:none}
+.voicewrap .voicecard b{font-size:13.5px;line-height:1.35;margin-bottom:2px;overflow-wrap:anywhere}
+.voicewrap .voicecard small{font-size:11.5px;line-height:1.4}
+.voicewrap .samplePlay{margin-top:6px;width:34px;height:30px;border:0;border-radius:999px;background:#eef0ff;color:#4f46e5;font-size:13px;cursor:pointer;flex:none}
+.voicewrap .voicecard.on .samplePlay{background:#4f46e5;color:#fff}
+.voicehint{display:flex;justify-content:space-between;gap:10px;margin:0 2px 8px;color:#6b7280;font-size:13px}
+@media(max-width:420px){.voicewrap{max-height:262px}.voicewrap .voicecard{min-height:88px;padding:9px 4px 8px}.voicewrap .voicecard b{font-size:12.5px}}
 </style></head><body>
 <div class="top"><div class="topl"><button class="burger" id="burgerBtn" title="ဆက်တင်" style="border:0;background:none;cursor:pointer;font-family:inherit;padding:4px">☰</button><span class="logobox">D▶</span><span class="logo">Y&amp;S Recap</span></div><span class="topr"><button class="setlink" id="settingsBtn" title="ဆက်တင်">Auto Recap</button><button class="histcircle" id="historyBtn" title="Job History">0</button></span></div>
 <div class="wrap" id="mainWrap">
 
-<div class="card" id="stepsCard">
+<div class="card" id="stepsCard" style="display:none">
   <b>📋 လုပ်ဆောင်ပုံ အဆင့်ဆင့်</b>
   <div class="steps">
     <div class="step"><b>၁။</b> Transcript ထုတ်<br><small>Video ရွေးပြီး ▶ စတင်ထုတ်မယ် နှိပ်ပါ</small></div>
@@ -397,11 +410,12 @@ body{padding-bottom:96px}
 
   <div class="panel" id="pVoice">
     <label class="lab">အသံ <span class="note">မြန်မာ အသံ</span></label>
-    <div class="voicegrid" id="voiceCards">
+    <div class="voicehint"><span>အသံ ၄၃ မျိုး</span><span>↕ အောက်ဆွဲကြည့်ပါ</span></div>
+    <div class="voicewrap" id="voiceWrap" aria-label="အသံစာရင်း — အောက်ဆွဲကြည့်ပါ"><div class="voicegrid" id="voiceCards">
       <div class="mode voicecard on" data-v="thiha"><span class="vavatar">T</span><b>Thiha</b><small>ကျား · မြန်မာ</small></div>
       <div class="mode voicecard" data-v="nilar"><span class="vavatar">N</span><b>Nilar</b><small>မ · မြန်မာ</small></div>
       <div class="mode voicecard" data-v="gtts"><span class="vavatar">G</span><b>Google</b><small>မ · AI အသံ</small></div>
-    </div>
+    </div></div>
     <select id="voice" style="display:none"><option value="thiha">T · Thiha — ကျား · မြန်မာ</option>
     <option value="nilar">N · Nilar — မ · မြန်မာ</option>
     <option value="gtts">G · Google အမျိုးသမီး AI</option></select>
@@ -419,7 +433,7 @@ body{padding-bottom:96px}
     <button class="btn primary" id="voicePreview" style="margin-top:16px">▶ အစမ်းနားထောင်မယ်</button>
     <div class="note" id="previewNote">ရွေးထားတဲ့ အသံ / အမြန်နှုန်း / အသံနိမ့်မြင့် / ပီသမှု အတိုင်း အစမ်းဖွင့်ပြမယ်။ ထပ်နှိပ်ရင် ရပ်မယ်။</div>
     <div class="err" id="previewErr"></div>
-    <div class="note">အသံ 01–20 က နမူနာပို့ထားတဲ့ အသံပုံစံနဲ့ တူအောင် Thiha/Nilar ကို pitch/speed ချိန်ထားတာပါ — clone အစစ် မဟုတ်ပါ။ ကတ်ပေါ်က ▶ နှိပ်ရင် နမူနာအသံ၊ အောက်က အစမ်းနားထောင်မယ် နှိပ်ရင် ထုတ်မယ့်အသံ ကြားရမယ်။</div><div class="note">သီဟအသံ ဆက်သွယ်လို့ မရရင် Google အသံ အစားထိုးသုံးပြီး အသိပေးမယ် — တိတ်တိတ်လေး မပြောင်းဘူး။</div>
+    <div class="note">အသံ 01–40 က နမူနာပို့ထားတဲ့ အသံပုံစံနဲ့ တူအောင် Thiha/Nilar ကို pitch/speed ချိန်ထားတာပါ — clone အစစ် မဟုတ်ပါ။ ကတ်ပေါ်က ▶ နှိပ်ရင် နမူနာအသံ၊ အောက်က အစမ်းနားထောင်မယ် နှိပ်ရင် ထုတ်မယ့်အသံ ကြားရမယ်။</div><div class="note">သီဟအသံ ဆက်သွယ်လို့ မရရင် Google အသံ အစားထိုးသုံးပြီး အသိပေးမယ် — တိတ်တိတ်လေး မပြောင်းဘူး။</div>
   </div>
 
   <div class="panel" id="pSub">
@@ -691,7 +705,7 @@ body{padding-bottom:96px}
 <div id="historyView" style="display:none">
 <div class="card"><button class="btn" id="historyBack">← နောက်သို့</button>
 <h2 style="margin:12px 0 0">🕘 Job History</h2>
-<div class="note">ဒီ Browser မှာ လုပ်ခဲ့တဲ့ Job တွေ။ Server မှာ ဖိုင်ကျန်သေးရင် Download ပြန်ယူလို့ရမယ်။</div></div>
+<div class="note">ဒီ Browser မှာ လုပ်ခဲ့တဲ့ Job တွေ။ ပြီးထားတဲ့ Video ကို ဖုန်းထဲမှာ သိမ်းထားပေးလို့ Page ပျောက်သွားလည်း ဒီက ပြန်ဒေါင်းလို့ရမယ်။</div></div>
 <div class="card" id="historyList"></div>
 </div>
 
@@ -795,7 +809,7 @@ body{padding-bottom:96px}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-2000</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-2200</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -810,7 +824,23 @@ window.__ysToast=toast;
 window.__ysHideToast=function(){var t=$('toast');if(t){clearTimeout(t._h);t.style.display='none';}};
 function fmtSize(n){if(!n&&n!==0)return'';var u=['B','KB','MB','GB'],i=0;
 while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(i?1:0)+' '+u[i];}
+/* Step-by-step UI v2026-12-26-2200: one stage at a time.
+   upload (video only) -> editor (preview+settings+Run) ->
+   prog -> manual (JSON only) -> prog -> done. */
+window.__ysStageName='upload';window.__ysHasVideo=false;
+window.__ysStage=function(name){
+  window.__ysStageName=name;
+  var show={upload:['uploadCard'],editor:['previewCard','settingsCard'],
+    prog:['prog'],manual:['manualCard'],done:['done']}[name]||['uploadCard'];
+  ['stepsCard','uploadCard','previewCard','settingsCard','prog','manualCard','done']
+    .forEach(function(id){var el=$(id);if(el)el.style.display=show.indexOf(id)>=0?'block':'none';});
+  var pv=$('preview'),pb=$('playbar');
+  if(pv)pv.style.display=name==='editor'?'flex':'none';if(pb)pb.style.display=name==='editor'?'flex':'none';
+  var bb=$('bottomBar');if(bb)bb.style.display=name==='editor'?'flex':'none';
+  document.body.style.paddingBottom=name==='editor'?'96px':'24px';
+};
 function showEditorNow(name,sizeText){
+  window.__ysHasVideo=true;window.__ysStage('editor');
   var steps=$('stepsCard'),up=$('uploadCard'),pc=$('previewCard'),pv=$('preview'),
       pb=$('playbar'),sc=$('settingsCard');
   if(steps)steps.style.display='none';
@@ -979,8 +1009,7 @@ try{summary();syncSubPrev();syncWm();}catch(e){}}
 function showUpload(){const pvEl=$('pv');pvEl.pause();pvEl.removeAttribute('src');pvEl.load();resetPreviewFrame(null,true);exitCropMode();
 downloadId='';window.__ysStableFile=null;window.__ysStablePromise=null;$('video').value='';$('link').value='';$('fileName').textContent='';
 $('sumTop').textContent='Video မရွေးရသေး';$('playBtn').textContent='▶';setVideoDuration(0);
-$('previewCard').style.display='none';$('settingsCard').style.display='none';
-$('stepsCard').style.display='block';$('uploadCard').style.display='block';summary();
+window.__ysHasVideo=false;window.__ysStage('upload');summary();
 window.scrollTo({top:0,behavior:'smooth'});}
 $('changeVideo').onclick=showUpload;
 function onFile(){const f=$('video').files[0];if(!f)return;downloadId='';
@@ -1580,7 +1609,7 @@ curFileName=file?file.name:($('editorName').textContent||'Link Video');
 curFileDur=videoDur||pv.duration||0;
 $('go').disabled=true;$('err').style.display='none';$('done').style.display='none';
 resultBlobUrl='';thumbUrls={};$('phoneFallbackBtn').style.display='none';
-$('manualCard').style.display='none';$('prog').style.display='block';if(window.__resetProg)window.__resetProg();if(window.__stopPoll)window.__stopPoll();
+window.__ysStage('prog');if(window.__resetProg)window.__resetProg();if(window.__stopPoll)window.__stopPoll();
 updateProcessing({status:'running',step:'upload',percent:0,step_label:'ဗီဒီယို upload လုပ်နေသည်...'});
 $('progNote').textContent='Upload လုပ်နေချိန် Page မပိတ်ပါနဲ့။ အင်တာနက် ပြတ်ရင် တင်ပြီးသားအပိုင်းတွေကနေ ဆက်တင်ပါမယ်။';
 $('prog').scrollIntoView({behavior:'smooth'});
@@ -1661,13 +1690,16 @@ if(job.status==='awaiting_translation'){
 $('promptText').textContent=job.prompt_text||'';
 setExpectedTransCount((job.transcript_lines||[]).length||
   ((job.prompt_text||'').match(/exactly (\d+) strings/)||[])[1]||0);
-$('manualCard').style.display='block';$('manualCard').scrollIntoView({behavior:'smooth'});return;}
+window.__ysStage('manual');window.scrollTo(0,0);return;}
 if(job.status==='phone_ready'){
-$('prog').style.display='block';
+window.__ysStage('prog');
 startPhoneRender(job);return;}
 if(job.status==='done'){
-histUpsert(currentJob,{status:'done'});
+histUpsert(currentJob,{status:'done',title:job.title||'',
+caption:job.caption||'',expired:false});
 showResult(job,null);
+ysCacheResultFromServer(currentJob).then(ok=>{
+if(ok&&$('historyView').style.display==='block')renderHistory();});
 }else if(job.status==='error'){showFailure(job.error||'အမှား ဖြစ်သွားပါတယ်');}
 else setTimeout(poll,2000);}
 let expectedTransCount=0;
@@ -1700,7 +1732,7 @@ $('submitTrans').disabled=true;$('manualErr').style.display='none';
 try{const r=await fetch('/api/jobs/'+currentJob+'/translation',{method:'POST',
 headers:{'Content-Type':'application/json'},body:JSON.stringify({json_text:t})});
 const d=await r.json();if(!r.ok)throw new Error(d.detail||'ထည့်လို့ မရပါ');
-$('manualCard').style.display='none';poll();
+window.__ysStage('prog');poll();
 }catch(e){$('manualErr').textContent='⚠️ '+e.message;$('manualErr').style.display='block';}
 finally{validateJsonInput();}};
 function showErr(m){showFailure(m);}
@@ -1779,7 +1811,7 @@ $('progAmber').textContent=_up?
 function showFailure(msg){progMax=0;
 if(window.__pfStopTimer)window.__pfStopTimer();
 $('progWarn').style.display='none';$('progAmber').style.display='none';
-$('prog').style.display='block';setRing(0);renderDots(1,true);
+window.__ysStage('prog');setRing(0);renderDots(1,true);
 $('darkTitle').textContent='မအောင်မြင်ပါ';$('darkSub').textContent='အမှား ဖြစ်သွားပါတယ်';
 $('step').textContent='မအောင်မြင်ပါ';$('stepSpin').style.display='none';
 $('stopBtn').style.display='none';
@@ -1797,37 +1829,116 @@ histUpsert(currentJob,{status:'cancelled'});
 $('stopBtn').disabled=false;showFailure('အလုပ်ကို ရပ်လိုက်ပါပြီ။');};
 $('retryBtn').onclick=()=>{if(getVideoFile()||downloadId||previewUploadId){$('go').click();}
 else alert('Video ဖိုင် ပြန်ရွေးပြီး စတင်ပါ။');};
-$('backEditorBtn').onclick=()=>{$('prog').style.display='none';
-if($('previewCard').style.display!=='none')$('previewCard').scrollIntoView({behavior:'smooth'});
-else window.scrollTo({top:0,behavior:'smooth'});};
+$('backEditorBtn').onclick=()=>{window.__ysStage(window.__ysHasVideo?'editor':'upload');
+window.scrollTo({top:0,behavior:'smooth'});};
+
+// ---- Result video kept on THIS phone (OPFS) so History download works
+// after the page disappears / server restarts. Phone-rendered video
+// never existed on the server at all (old History link -> 404 Failed);
+// server-rendered video is cached here in the background when done.
+function ysResultFileName(id){return 'ys-result-'+String(id).replace(/[^A-Za-z0-9_-]/g,'')+'.mp4';}
+async function ysOpfsRoot(){if(!(navigator.storage&&navigator.storage.getDirectory))return null;
+try{return await navigator.storage.getDirectory();}catch(e){return null;}}
+async function ysGetCachedResult(id,allowLegacy){
+const root=await ysOpfsRoot();if(!root)return null;
+try{const fh=await root.getFileHandle(ysResultFileName(id));
+const f=await fh.getFile();if(f&&f.size>1000)return f;}catch(e){}
+if(allowLegacy){try{const fh=await root.getFileHandle('ys-recap-render.mp4');
+const f=await fh.getFile();if(f&&f.size>1000)return f;}catch(e){}}
+return null;}
+async function ysPruneCachedResults(keep){
+const root=await ysOpfsRoot();if(!root||!root.values)return;
+try{const items=[];
+for await(const e of root.values()){
+if(e.kind==='file'&&/^ys-result-.+\.mp4$/.test(e.name)){
+try{const f=await e.getFile();items.push({name:e.name,t:f.lastModified||0});}catch(_){}}}
+items.sort((x,y)=>y.t-x.t);
+for(const it of items.slice(3)){if(it.name!==keep){
+try{await root.removeEntry(it.name);}catch(_){}}}}catch(e){}}
+async function ysCacheResultBlob(id,blob){
+const root=await ysOpfsRoot();if(!root||!blob||!blob.size)return false;
+try{if(navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+const fh=await root.getFileHandle(ysResultFileName(id),{create:true});
+const w=await fh.createWritable();await w.write(blob);await w.close();
+const f=await fh.getFile();if(!f||f.size!==blob.size)return false;
+histUpsert(id,{local_video:true,video_size:blob.size});
+ysPruneCachedResults(ysResultFileName(id));return true;}catch(e){return false;}}
+async function ysCacheResultFromServer(id){
+const root=await ysOpfsRoot();if(!root)return false;
+for(let attempt=1;attempt<=3;attempt++){
+try{const r=await fetch('/api/jobs/'+id+'/download/recap.mp4');
+if(r.status===404)return false;
+if(!r.ok)throw new Error('HTTP '+r.status);
+const fh=await root.getFileHandle(ysResultFileName(id),{create:true});
+const w=await fh.createWritable();
+if(r.body&&r.body.pipeTo){await r.body.pipeTo(w);}
+else{await w.write(await r.blob());await w.close();}
+const f=await fh.getFile();if(!f||f.size<1000)return false;
+histUpsert(id,{local_video:true,video_size:f.size});
+ysPruneCachedResults(ysResultFileName(id));return true;}
+catch(e){await new Promise(r=>setTimeout(r,2500*attempt));}}
+return false;}
+function ysSaveBlob(blob,name){
+const url=URL.createObjectURL(blob);const a=document.createElement('a');
+a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+setTimeout(()=>URL.revokeObjectURL(url),60000);}
+async function ysHistoryDownload(x,btn,isNewestDone){
+const old=btn.textContent;btn.disabled=true;btn.textContent='⏳ ယူနေဆဲ…';
+try{
+let f=await ysGetCachedResult(x.id,isNewestDone);
+if(f){ysSaveBlob(f,'recap.mp4');return;}
+btn.textContent='⏳ Server က ယူနေဆဲ…';
+const ok=await ysCacheResultFromServer(x.id);
+f=ok?await ysGetCachedResult(x.id,false):null;
+if(f){ysSaveBlob(f,'recap.mp4');renderHistory();return;}
+// Last try: direct fetch (covers browsers without OPFS)
+const r=await fetch('/api/jobs/'+x.id+'/download/recap.mp4');
+if(r.ok){ysSaveBlob(await r.blob(),'recap.mp4');return;}
+histUpsert(x.id,{expired:true,local_video:false});
+alert('⚠️ ဒီ Video ဖိုင် မရှိတော့ပါ ရဲကျော်သူ။\nServer Restart/Deploy ဖြစ်သွားရင် ပြီးထားတဲ့ ဖိုင် ပျောက်သွားပါတယ် — ပြန်ယူလို့ မရတော့လို့ Video ကို အစက ပြန်ထုတ်ပေးပါ။\nနောက်တစ်ခါ ပြီးတာနဲ့ ဖုန်းထဲမှာ အလိုအလျောက် သိမ်းထားပေးမှာမို့ Page ပျောက်သွားလည်း History က ပြန်ဒေါင်းလို့ ရပါမယ်။');
+renderHistory();
+}catch(e){alert('⚠️ Download မရပါ — အင်တာနက် စစ်ပြီး ထပ်နှိပ်ကြည့်ပါ။ ('+((e&&e.message)||e)+')');}
+finally{btn.disabled=false;btn.textContent=old;}}
 function renderHistory(){
 const h=loadHistory(),el=$('historyList');
+const _nd=h.find(y=>y.status==='done'&&!y.local_video&&!y.expired);
+if(_nd&&!window.__ysHistCaching){window.__ysHistCaching=_nd.id;
+ysCacheResultFromServer(_nd.id).then(ok=>{window.__ysHistCaching='';
+if(ok&&$('historyView').style.display==='block')renderHistory();});}
 if(!h.length){el.innerHTML='<div class="note">Job မရှိသေးပါ။</div>';return;}
 const st={running:'⏳ လုပ်နေဆဲ',awaiting_translation:'📋 ဘာသာပြန် စောင့်ဆိုင်း',done:'✅ ပြီးပါပြီ',error:'❌ မအောင်မြင်ပါ',cancelled:'⏹ ရပ်ထားသည်',queued:'⏳ စောင့်နေဆဲ',phone_ready:'📱 ဖုန်း Render အဆင်သင့်'};
 el.innerHTML=h.map(x=>{
 const d=new Date(x.time).toLocaleString('my-MM');
-const links=x.status==='done'?'<br><a href="/api/jobs/'+x.id+'/download/recap.mp4" download>💾 Video သိမ်းမယ်</a> · <a href="/api/jobs/'+x.id+'/download/caption.txt" download>Caption</a>':'';
+const newestDone=(h.find(y=>y.status==='done')||{}).id;
+const links=x.status==='done'?('<br><button class="btn" data-dl="'+x.id+'" style="margin-top:8px">💾 Video သိမ်းမယ်'+(x.local_video?' (ဖုန်းထဲ သိမ်းပြီး)':'')+'</button> <button class="btn" data-cap="'+x.id+'" style="margin-top:8px">Caption</button>'+(x.expired?'<br><small style="color:#dc2626">⚠️ ဖိုင် Server မှာ မရှိတော့ပါ — ပြန်ထုတ်ရပါမယ်</small>':'')):'';
 const open=(x.status==='running'||x.status==='awaiting_translation'||x.status==='queued'||x.status==='phone_ready')?
 '<br><button class="btn" data-open="'+x.id+'" style="margin-top:8px">ဆက်ကြည့်မည်</button>':'';
 return '<div class="histrow"><b>'+String(x.name||'Video').replace(/</g,'&lt;')+'</b><br><small>'+d+
 (x.duration?' · '+fmt(x.duration):'')+'</small><br>'+(st[x.status]||x.status)+links+open+'</div>';}).join('');
+el.querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>{
+const x=h.find(y=>y.id===b.dataset.dl);if(x)ysHistoryDownload(x,b,x.id===newestDone);});
+el.querySelectorAll('[data-cap]').forEach(b=>b.onclick=async()=>{
+const x=h.find(y=>y.id===b.dataset.cap);if(!x)return;
+if(x.caption){ysSaveBlob(new Blob([(x.title?x.title+'\n\n':'')+x.caption],{type:'text/plain;charset=utf-8'}),'caption.txt');return;}
+try{const r=await fetch('/api/jobs/'+x.id+'/download/caption.txt');
+if(r.ok){ysSaveBlob(await r.blob(),'caption.txt');return;}}catch(e){}
+alert('⚠️ Caption ဖိုင် Server မှာ မရှိတော့ပါ။');});
 el.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{
 const x=h.find(y=>y.id===b.dataset.open);if(!x)return;
 currentJob=x.id;curFileName=x.name||'';curFileDur=x.duration||0;
 $('historyView').style.display='none';$('mainWrap').style.display='block';
-document.querySelector('.bottom').style.display='flex';
-$('prog').style.display='block';updateProcessing({status:x.status,percent:0,step_label:'ပြန်ဆက်နေဆဲ…'});poll();});}
+window.__ysStage('prog');updateProcessing({status:x.status,percent:0,step_label:'ပြန်ဆက်နေဆဲ…'});poll();});}
 $('historyBtn').onclick=()=>{renderHistory();
 $('mainWrap').style.display='none';$('settingsView').style.display='none';
 document.querySelector('.bottom').style.display='none';
 $('historyView').style.display='block';window.scrollTo(0,0);};
 $('historyBack').onclick=()=>{$('historyView').style.display='none';
-$('mainWrap').style.display='block';document.querySelector('.bottom').style.display='flex';};
+$('mainWrap').style.display='block';window.__ysStage(window.__ysStageName||'upload');};
 // Restore running job after page reopen
 (function(){syncHistBadge();const h=loadHistory();
 const x=h.find(y=>['running','awaiting_translation','queued','phone_ready'].includes(y.status));
 if(x){currentJob=x.id;curFileName=x.name||'';curFileDur=x.duration||0;
-$('prog').style.display='block';
+window.__ysStage('prog');
 updateProcessing({status:x.status,percent:0,step_label:'အရင် Job ပြန်ဆက်နေဆဲ…'});
 setTimeout(poll,500);}})();
 
@@ -1873,9 +1984,12 @@ function ysCaptionChunks(text){
   return chunks;
 }
 function ysCaptionAt(text,local,dur){
+  // dur = spoken caption duration, not the whole piece: after the
+  // line ends (silence padding / gap) no caption is shown.
   const chunks=ysCaptionChunks(text);
   if(!chunks.length)return '';
   const d=Math.max(0.05,Number(dur)||0);
+  if(!(Number(local)>=0)||Number(local)>=d)return '';
   const weights=chunks.map(c=>Math.max(1,c.replace(/ /g,'').length));
   const totalW=weights.reduce((a,b)=>a+b,0);
   let t=0;
@@ -2165,7 +2279,9 @@ async function startPhoneRender(job){
         const cfs=Math.max(12,(o.sub_size||40)*scale);
         ctx.font=(String(o.sub_font||'').endsWith('bold')?'800 ':'400 ')+
           cfs+'px '+fontFamily;
-        const lines=wrapText(ctx,ysCaptionAt(piece.text,local||0,piece.out_dur),W-80,2);
+        const capDur=(piece.caption_dur!==undefined&&piece.caption_dur!==null)?piece.caption_dur:piece.out_dur;
+        const capText=ysCaptionAt(piece.text,local||0,capDur);
+        const lines=capText?wrapText(ctx,capText,W-80,2):[];
         const lh=cfs*1.3;
         let anchorX=W/2,align='center';
         if(o.sub_align==='left'){align='left';anchorX=40;}
@@ -2191,7 +2307,7 @@ async function startPhoneRender(job){
     try{
       if(navigator.storage&&navigator.storage.getDirectory&&MB.StreamTarget){
         const root=await navigator.storage.getDirectory();
-        opfsHandle=await root.getFileHandle('ys-recap-render.mp4',{create:true});
+        opfsHandle=await root.getFileHandle(ysResultFileName(currentJob),{create:true});
         const writable=await opfsHandle.createWritable();
         target=new MB.StreamTarget(new WritableStream({
           write(chunk){return writable.write(
@@ -2310,7 +2426,10 @@ async function startPhoneRender(job){
       new Blob([target.buffer],{type:'video/mp4'});
     if(resultBlobUrl)URL.revokeObjectURL(resultBlobUrl);
     resultBlobUrl=URL.createObjectURL(blob);
-    histUpsert(currentJob,{status:'done'});
+    histUpsert(currentJob,{status:'done',title:job.title||'',
+      caption:job.caption||'',local_video:!!opfsHandle,video_size:blob.size,expired:false});
+    if(!opfsHandle)ysCacheResultBlob(currentJob,blob);
+    else ysPruneCachedResults(ysResultFileName(currentJob));
     $('phoneFallbackBtn').style.display='none';
     const doneJob={...job,status:'done',duration:plan.total_out,
       encoder:'📱 Phone Hardware'+(audioMuxed?'':' (အသံမပါ — Server Render သုံးပါ)'),
@@ -2341,7 +2460,7 @@ $('phoneFallbackBtn').onclick=async()=>{
     const d=await r.json();
     if(!r.ok)throw new Error(d.detail||'Server Render စလို့ မရပါ');
     $('phoneFallbackBtn').style.display='none';
-    $('prog').style.display='block';
+    window.__ysStage('prog');
     updateProcessing({status:'running',step:'render',percent:83,
       step_label:'☁️ Server မှာ Fast render လုပ်နေပါတယ်...'});
     poll();
@@ -2361,6 +2480,9 @@ function showResult(job,blobUrl){
   v.poster='';v.src=blobUrl||(base+'recap.mp4');v.onloadedmetadata=()=>{try{if(v.currentTime<0.05&&v.duration>0.2)v.currentTime=0.1;}catch(e){}$('resultTime').textContent='0:00 / '+fmtClock(v.duration||job.duration||0);};
   $('dlVideo').href=blobUrl||(base+'recap.mp4');
   $('dlVideo').setAttribute('download','recap.mp4');
+  $('dlVideo').onclick=blobUrl?null:async(ev)=>{
+    const f=await ysGetCachedResult(currentJob,false);
+    if(f){ev.preventDefault();ysSaveBlob(f,'recap.mp4');}};
   $('dlAudio').href=base+'narration.mp3';
   // Phone-first subtitle: no server audio file (original audio is in
   // the video itself) — hide the dead download button.
@@ -2392,9 +2514,7 @@ function showResult(job,blobUrl){
     (job._blobSize?' · ဖိုင်အရွယ်: '+(job._blobSize/1048576).toFixed(1)+' MB':'');
   if(job.log&&job.log.length){$('log').style.display='block';
     $('log').textContent=job.log.join('\n');}
-  $('prog').style.display='none';
-  $('done').style.display='block';
-  $('done').scrollIntoView({behavior:'smooth'});
+  window.__ysStage('done');window.scrollTo(0,0);
   $('go').disabled=false;
   $('thumbTitle').value=job.title||'';
   makeThumbs(false);
@@ -2457,10 +2577,8 @@ $('resultVideo').ontimeupdate=()=>{
 };
 $('resultVideo').onended=()=>{$('resultPlay').style.display='block';};
 function jumpEditor(tab){
-  $('done').style.display='none';
-  if($('previewCard').style.display!=='none')
-    $('previewCard').scrollIntoView({behavior:'smooth'});
-  else window.scrollTo({top:0,behavior:'smooth'});
+  window.__ysStage(window.__ysHasVideo?'editor':'upload');
+  window.scrollTo({top:0,behavior:'smooth'});
   if(tab){
     document.querySelectorAll('#tabs button').forEach(b=>
       b.classList.toggle('on',b.dataset.p===tab));
@@ -2706,6 +2824,9 @@ function ysBuildPieces(ttsLines,total,videoSpeedPct){
     const tm=ysSyncSpeakTiming(end-start,seg.audio_dur);
     pieces.push({kind:'speak',start:Math.round(start*1000)/1000,
       end:Math.round(end*1000)/1000,out_dur:tm.out_dur,
+      // Caption ends with the spoken line; silence padding stays blank.
+      caption_dur:Math.round(Math.min(tm.out_dur,
+        seg.audio_dur/tm.audio_tempo)*1000)/1000,
       audio_dur:seg.audio_dur,audio_tempo:tm.audio_tempo,text:seg.text});
     cursor=end;
   }
@@ -2738,7 +2859,8 @@ function ysBuildSubtitlePieces(segments,total){
     pieces.push({kind:'speak',start:Math.round(start*1000)/1000,
       end:Math.round(end*1000)/1000,
       out_dur:Math.round((end-start)*1000)/1000,
-      audio_dur:Math.round((end-start)*1000)/1000,speed:1,text:seg.text});
+      audio_dur:Math.round((end-start)*1000)/1000,
+      caption_dur:Math.round((end-start)*1000)/1000,speed:1,text:seg.text});
     cursor=end;
   }
   if(total>cursor+0.01)pieces.push({kind:'gap',
@@ -2942,9 +3064,7 @@ async function phoneFirstFlow(file){
   const t0=Date.now();
   curFileName=file.name;curFileDur=videoDur||0;
   $('go').disabled=true;$('err').style.display='none';
-  $('done').style.display='none';$('manualCard').style.display='none';
-  $('prog').style.display='block';
-  $('prog').scrollIntoView({behavior:'smooth'});
+  window.__ysStage('prog');window.scrollTo(0,0);
   const cleanKey=k=>{k=(k||'').replace(/\s+/g,'');
     return /^[\x21-\x7E]+$/.test(k)?k:'';};
   const aKey=cleanKey(localStorage.getItem(AKEY));
@@ -3014,14 +3134,13 @@ async function phoneFirstFlow(file){
       step_label:'📋 Prompt ကို Copy ကူးပြီး Gemini မှာ ဘာသာပြန်ပါ'});
     $('promptText').textContent=prompt;
     setExpectedTransCount(lines.length);
-    $('manualCard').style.display='block';
-    $('manualCard').scrollIntoView({behavior:'smooth'});
+    window.__ysStage('manual');window.scrollTo(0,0);
     narration=await new Promise(res=>{phoneManualResolve=
       text=>{try{res(ysParseTranslation(text,lines));}
         catch(e){$('manualErr').textContent='⚠️ '+e.message;
           $('manualErr').style.display='block';}};});
     phoneManualResolve=null;
-    $('manualCard').style.display='none';
+    window.__ysStage('prog');
   }
   const opts=pfOptions();
   if(state.mode==='subtitle'){
@@ -3196,7 +3315,7 @@ $('settingsBtn').onclick=()=>{syncSettingsUI();$('historyView').style.display='n
 $('mainWrap').style.display='none';document.querySelector('.bottom').style.display='none';
 $('settingsView').style.display='block';window.scrollTo(0,0);};
 $('settingsBack').onclick=()=>{$('settingsView').style.display='none';
-$('mainWrap').style.display='block';document.querySelector('.bottom').style.display='flex';
+$('mainWrap').style.display='block';window.__ysStage(window.__ysStageName||'upload');
 applyDefaults();window.scrollTo(0,0);};
 document.querySelectorAll('input[name=uiLang]').forEach(r=>r.onchange=()=>{settings.ui_lang=r.value;saveSettings();syncSettingsUI();});
 [['set_output_lang','output_lang'],['set_source_lang','source_lang'],['set_voice','voice'],
@@ -3245,7 +3364,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-26-2000 */
+/* DeepClip studio controls sync v2026-12-26-2200 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
@@ -3272,7 +3391,7 @@ syncSettingsUI();applyDefaults();
   voice.addEventListener('change',syncVoice);syncVoice();}
 })();
 
-/* Audit fix v2026-12-26-2000: previously display-only controls */
+/* Audit fix v2026-12-26-2200: previously display-only controls */
 (function(){
  const bb=document.getElementById('burgerBtn');
  if(bb)bb.onclick=()=>document.getElementById('settingsBtn').click();
@@ -3294,7 +3413,7 @@ syncSettingsUI();applyDefaults();
    summary();};}
 })();
 
-/* 40 sample voices v2026-12-26-2000 */
+/* 40 sample voices v2026-12-26-2200 */
 (function(){
  const V=[["voice01","အသံ 01","Thiha ပုံစံ"],["voice02","အသံ 02","Nilar ပုံစံ"],["voice03","အသံ 03","Thiha ပုံစံ"],["voice04","Recap 04","Nilar ပုံစံ"],["voice05","Recap 05","Nilar ပုံစံ"],["voice06","အသံ 06","Nilar ပုံစံ"],["voice07","အသံ 07","Thiha ပုံစံ"],["voice08","အသံ 08","Nilar ပုံစံ"],["voice09","အသံ 09","Thiha ပုံစံ"],["voice10","အသံ 10","Thiha ပုံစံ"],["voice11","Fast Recap 11","Thiha ပုံစံ"],["voice12","Fast Recap 12","Nilar ပုံစံ"],["voice13","Suspense 13","Thiha ပုံစံ"],["voice14","Drama 14","Nilar ပုံစံ"],["voice15","Storyteller 15","Thiha ပုံစံ"],["voice16","Documentary 16","Thiha ပုံစံ"],["voice17","Animation 17","Nilar ပုံစံ"],["voice18","အသံ 18","Thiha ပုံစံ"],["voice19","အသံ 19","Thiha ပုံစံ"],["voice20","အသံ 20","Nilar ပုံစံ"],["voice21","အသံ 21","Nilar ပုံစံ"],["voice22","အသံ 22","Thiha ပုံစံ"],["voice23","အသံ 23","Nilar ပုံစံ"],["voice24","အသံ 24","Nilar ပုံစံ"],["voice25","အသံ 25","Nilar ပုံစံ"],["voice26","အသံ 26","Thiha ပုံစံ"],["voice27","အသံ 27","Thiha ပုံစံ"],["voice28","အသံ 28","Nilar ပုံစံ"],["voice29","အသံ 29","Thiha ပုံစံ"],["voice30","အသံ 30","Nilar ပုံစံ"],["voice31","အသံ 31","Thiha ပုံစံ"],["voice32","အသံ 32","Thiha ပုံစံ"],["voice33","အသံ 33","Thiha ပုံစံ"],["voice34","အသံ 34","Thiha ပုံစံ"],["voice35","အသံ 35","Nilar ပုံစံ"],["voice36","အသံ 36","Nilar ပုံစံ"],["voice37","အသံ 37","Thiha ပုံစံ"],["voice38","အသံ 38","Nilar ပုံစံ"],["voice39","အသံ 39","Thiha ပုံစံ"],["voice40","အသံ 40","Thiha ပုံစံ"]];
  const vc=document.getElementById('voiceCards'),voice=document.getElementById('voice'),sv=document.getElementById('set_voice');
@@ -3310,6 +3429,12 @@ syncSettingsUI();applyDefaults();
    vc.appendChild(d);}
  });
  try{if(typeof settings!=='undefined'&&settings.voice&&voice){voice.value=settings.voice;if(sv)sv.value=settings.voice;
-  vc.querySelectorAll('.voicecard').forEach(c=>c.classList.toggle('on',c.dataset.v===voice.value));}}catch(e){}
+  vc.querySelectorAll('.voicecard').forEach(c=>c.classList.toggle('on',c.dataset.v===voice.value));
+  const wrap=document.getElementById('voiceWrap');
+  const scrollSel=()=>{const sel=vc.querySelector('.voicecard.on');
+   if(wrap&&sel&&wrap.clientHeight)wrap.scrollTop=Math.max(0,wrap.scrollTop+sel.getBoundingClientRect().top-wrap.getBoundingClientRect().top-8);};
+  scrollSel();
+  const tab=document.querySelector('#tabs button[data-p="pVoice"]');
+  if(tab)tab.addEventListener('click',()=>setTimeout(scrollSel,0));}}catch(e){}
 })();
 </script></body></html>
