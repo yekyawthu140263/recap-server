@@ -155,7 +155,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-26-2300 */
+/* DeepClip exact-match palette v2026-12-26-2400 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -209,7 +209,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-26-2300 */
+/* DeepClip studio exact match v2026-12-26-2400 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -276,7 +276,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-26-2300 */
+/* Editor preview compact DeepClip match v2026-12-26-2400 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -301,7 +301,7 @@ body{padding-bottom:96px}
 .cropbox .hd{width:26px;height:26px}
 .hd.tl{left:-13px;top:-13px}.hd.tr{right:-13px;top:-13px}.hd.bl{left:-13px;bottom:-13px}.hd.br{right:-13px;bottom:-13px}
 
-/* Compact scrollable voice list v2026-12-26-2300 */
+/* Compact scrollable voice list v2026-12-26-2400 */
 .voicewrap{max-height:276px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border:1.5px solid #e5e7f2;border-radius:16px;padding:8px;background:#fbfbfe;scrollbar-width:thin;scrollbar-color:#c7c9f5 transparent}
 .voicewrap::-webkit-scrollbar{width:6px}.voicewrap::-webkit-scrollbar-thumb{background:#c7c9f5;border-radius:999px}
 .voicewrap .voicegrid{gap:8px}
@@ -809,7 +809,7 @@ body{padding-bottom:96px}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-2300</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-2400</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -824,7 +824,7 @@ window.__ysToast=toast;
 window.__ysHideToast=function(){var t=$('toast');if(t){clearTimeout(t._h);t.style.display='none';}};
 function fmtSize(n){if(!n&&n!==0)return'';var u=['B','KB','MB','GB'],i=0;
 while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(i?1:0)+' '+u[i];}
-/* Step-by-step UI v2026-12-26-2300: one stage at a time.
+/* Step-by-step UI v2026-12-26-2400: one stage at a time.
    upload (video only) -> editor (preview+settings+Run) ->
    prog -> manual (JSON only) -> prog -> done. */
 window.__ysStageName='upload';window.__ysHasVideo=false;
@@ -2391,12 +2391,20 @@ async function startPhoneRender(job){
           srcVideo.pause();await seekVideo(srcVideo,_st);
           try{await srcVideo.play();}catch(e){playMode=false;}
         }else await waitSrc(_st);
+        // v2400 exact frame: playback kept running during draw/encode,
+        // so the captured frame was AHEAD of the mapped source time
+        // (picture ahead of narration, worse when encode queued).
+        // Pause at the target; if it overshot, seek back exactly.
+        srcVideo.pause();
+        if(srcVideo.currentTime>_st+0.06||srcVideo.currentTime<_st-0.06)
+          await seekVideo(srcVideo,_st);
       }else if(Math.abs(srcVideo.currentTime-_st)>0.02){
         if(playMode)srcVideo.pause();
         await seekVideo(srcVideo,_st);
         if(playMode){try{await srcVideo.play();}catch(e){playMode=false;}}
       }
       drawFrame(m.piece,m.local);
+      if(playMode&&i<totalFrames-1){try{srcVideo.play();}catch(e){}}
       const frame=new VideoFrame(canvas,{
         timestamp:Math.round(outT*1e6),duration:Math.round(1e6/FPS)});
       vEncoder.encode(frame,{keyFrame:i%(FPS*2)===0});
@@ -2736,8 +2744,10 @@ document.querySelectorAll('#tabs button').forEach(b=>{
 // phone WebCodecs render. Server full-upload flow kept as fallback.
 /*PHONE_FIRST_PURE_START*/
 function ysSplitLong(start,end,text){
-  const dur=end-start;if(dur<=8)return [{start:start,end:end,text:text}];
-  const n=Math.ceil(dur/8),out=[];const chars=[...text];
+  // v2400: 4s cap (was 8s) — one narration line must not span 8s of
+  // picture; anchors come from word timestamps (ysAssemblySegments).
+  const dur=end-start;if(dur<=4)return [{start:start,end:end,text:text}];
+  const n=Math.ceil(dur/4),out=[];const chars=[...text];
   for(let i=0;i<n;i++){const cs=Math.floor(chars.length*i/n),ce=Math.floor(chars.length*(i+1)/n);
     out.push({start:start+dur*i/n,end:start+dur*(i+1)/n,text:chars.slice(cs,ce).join('').trim()||text});}
   return out;
@@ -2745,12 +2755,18 @@ function ysSplitLong(start,end,text){
 function ysMergeLines(transcript){
   const lines=[];
   for(const s of [...transcript].sort((a,b)=>a.start-b.start)){
-    const start=+s.start,end=+s.end,text=String(s.text||'').trim();
+    let start=+s.start;const end=+s.end,text=String(s.text||'').trim();
     if(!text||end<=start)continue;
+    const prev=lines[lines.length-1];
+    if(prev&&start<prev.end){ // overlap: clamp, never truncate head later
+      if(end<=prev.end+0.05){prev.text+=text;continue;}
+      start=prev.end;}
     for(const part of ysSplitLong(start,end,text)){
       const last=lines[lines.length-1];
       const gap=last?part.start-last.end:99;
-      if(last&&last.end-last.start<2&&gap>=0&&gap<0.8&&part.end-last.start<=4){
+      // Merge only across a breath (<0.35s), total <=3.5s: real pauses
+      // stay gaps so the next line starts when the actor starts.
+      if(last&&last.end-last.start<2&&gap>=0&&gap<0.35&&part.end-last.start<=3.5){
         last.end=part.end;last.text+=part.text;
       }else lines.push({start:part.start,end:part.end,text:part.text});
     }
@@ -2759,29 +2775,43 @@ function ysMergeLines(transcript){
   return lines;
 }
 function ysAssemblySegments(data){
-  const out=[];
-  for(const u of (data.utterances||[])){
-    const text=String(u.text||'').trim();
-    if(text)out.push({start:Math.round(u.start/10)/100,
-      end:Math.round(u.end/10)/100,text:text});
-  }
-  if(out.length)return out.filter(x=>x.end>x.start);
-  let cur=null;
+  // v2400: WORD timestamps first (mirror of _assembly_segments).
+  // Utterances are whole speaker turns (10-30s); splitting them into
+  // equal slices invented anchors. Group words into short cues:
+  // pause >0.35s, speaker change, sentence end, or 4s cap.
+  const out=[];let cur=null;
   for(const w of (data.words||[])){
     const text=String(w.text||'').trim();if(!text)continue;
     const start=w.start/1000,end=w.end/1000;
-    if(!cur)cur={start:start,end:end,text:text};
-    else if(start-cur.end>0.8||end-cur.start>8){out.push(cur);
-      cur={start:start,end:end,text:text};}
-    else{cur.end=end;
-      cur.text+=(/[ 。，]$/.test(cur.text)?'':' ')+text;}
-    if(/[。！？.!?]$/.test(cur.text.trim())&&cur.end-cur.start>=2){
-      out.push(cur);cur=null;}
+    if(end<=start)continue;
+    let brk=false;
+    if(cur){
+      if(start-cur.end>0.35)brk=true;
+      else if(w.speaker!=null&&cur.speaker!=null&&
+        w.speaker!==cur.speaker&&cur.end-cur.start>=1)brk=true;
+      else if(end-cur.start>4&&cur.end-cur.start>=1.5)brk=true;
+    }
+    if(!cur||brk){
+      if(cur)out.push(cur);
+      cur={start:start,end:end,text:text,speaker:w.speaker};
+    }else{
+      cur.end=Math.max(cur.end,end);
+      cur.text+=(/[ \u3002\uFF0C]$/.test(cur.text)?'':' ')+text;
+    }
+    if(/[\u3002\uFF01\uFF1F.!?]$/.test(cur.text.trim())&&
+        cur.end-cur.start>=1.2){out.push(cur);cur=null;}
   }
   if(cur)out.push(cur);
-  return out.map(x=>({start:Math.round(x.start*100)/100,
-    end:Math.round(x.end*100)/100,text:x.text.trim()}))
+  if(out.length)return out.map(x=>({start:Math.round(x.start*1000)/1000,
+    end:Math.round(x.end*1000)/1000,text:x.text.trim()}))
     .filter(x=>x.end>x.start);
+  const fb=[];
+  for(const u of (data.utterances||[])){
+    const text=String(u.text||'').trim();
+    if(text)fb.push({start:Math.round(u.start)/1000,
+      end:Math.round(u.end)/1000,text:text});
+  }
+  return fb.filter(x=>x.end>x.start);
 }
 function ysBuildPrompt(lines,mode,sourceLanguage,outputLanguage){
   const n=lines.length;
@@ -2793,10 +2823,10 @@ function ysBuildPrompt(lines,mode,sourceLanguage,outputLanguage){
   const out={en:'natural spoken English (English only)',th:'natural spoken Thai (Thai script only)'}[outputLanguage];
   if(out)return 'You are a professional video dubbing translator.'+modeNote+
   ' You MUST translate the following '+(sourceLanguage==='en'?'English':'Chinese')+
-  ' subtitles into '+out+'. Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration, but do NOT make it much shorter than its Duration either: use the full Duration naturally so the spoken line covers the same moment as the original line, never finishing the meaning long before the picture reaches it. Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {"translations": [exactly '+n+' strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nInputs:\n'+inputs;
+  ' subtitles into '+out+'. Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration, but do NOT make it much shorter than its Duration either: use the full Duration naturally so the spoken line covers the same moment as the original line, never finishing the meaning long before the picture reaches it. Each translation must begin with the content of that exact moment: no lead-in or recap of the previous line, and do not preview later content early. Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {"translations": [exactly '+n+' strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nInputs:\n'+inputs;
   return 'You are a professional video dubbing translator.'+modeNote+
   ' You MUST translate the following '+(sourceLanguage==='en'?'English':'Chinese')+
-  ' subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration, but do NOT make it much shorter than its Duration either: use the full Duration naturally so the spoken Burmese covers the same moment as the original line, never finishing the meaning long before the picture reaches it. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {"translations": [exactly '+n+' strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nInputs:\n'+inputs;
+  ' subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration, but do NOT make it much shorter than its Duration either: use the full Duration naturally so the spoken Burmese covers the same moment as the original line, never finishing the meaning long before the picture reaches it. Each translation must begin with the content of that exact moment: no lead-in or recap of the previous line, and do not preview later content early. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {"translations": [exactly '+n+' strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nInputs:\n'+inputs;
 }
 function ysParseTranslation(content,lines){
   let text=String(content||'').trim()
@@ -2823,15 +2853,15 @@ function ysParseTranslation(content,lines){
   return {title:title,caption:caption,hashtags:tags,segments:segments};
 }
 function ysSyncSpeakTiming(srcDur,audioDur){
-  // Mirror of server sync_speak_timing (v1700): piece never shorter
+  // Mirror of server sync_speak_timing (v2400 tempo 0.75-1.45): piece never shorter
   // than its original segment; short Burmese slowed toward filling it,
   // long Burmese sped toward fitting it, only beyond that the piece
   // extends and the video slows. Narration never runs ahead of picture.
   const src=Math.max(0.3,srcDur),audio=Math.max(0.3,audioDur);
   if(audio<=src)return {out_dur:Math.round(src*1000)/1000,
-    audio_tempo:Math.round(Math.max(0.85,audio/src)*10000)/10000};
-  const tempo=Math.min(1.35,audio/src);
-  return {out_dur:Math.round(Math.max(src,audio/tempo)*1000)/1000,
+    audio_tempo:Math.round(Math.max(0.75,audio/src)*10000)/10000};
+  const tempo=Math.min(1.45,audio/src);
+  return {out_dur:Math.ceil(Math.max(src,audio/tempo)*1000)/1000,
     audio_tempo:Math.round(tempo*10000)/10000};
 }
 function ysAutoGapOut(len,edge){
@@ -3213,7 +3243,7 @@ async function phoneFirstFlow(file){
   const ttsByIdx={};let pending=narration.segments.map((sg,idx)=>({...sg,index:idx}));
   for(let round=0;pending.length&&round<6;round++){
    const nextPending=[];
-   for(let i=0;i<pending.length;i+=4){
+   for(let i=0;i<pending.length;i+=8){ // v2400: was i+=4/slice 8 (duplicates)
     const batch=pending.slice(i,i+8); // v2300 network-parallel
     let got=null;
     for(let attempt=0;attempt<3&&!got;attempt++){
@@ -3404,7 +3434,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-26-2300 */
+/* DeepClip studio controls sync v2026-12-26-2400 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
@@ -3431,7 +3461,7 @@ syncSettingsUI();applyDefaults();
   voice.addEventListener('change',syncVoice);syncVoice();}
 })();
 
-/* Audit fix v2026-12-26-2300: previously display-only controls */
+/* Audit fix v2026-12-26-2400: previously display-only controls */
 (function(){
  const bb=document.getElementById('burgerBtn');
  if(bb)bb.onclick=()=>document.getElementById('settingsBtn').click();
@@ -3453,7 +3483,7 @@ syncSettingsUI();applyDefaults();
    summary();};}
 })();
 
-/* 40 sample voices v2026-12-26-2300 */
+/* 40 sample voices v2026-12-26-2400 */
 (function(){
  const V=[["voice01","အသံ 01","Thiha ပုံစံ"],["voice02","အသံ 02","Nilar ပုံစံ"],["voice03","အသံ 03","Thiha ပုံစံ"],["voice04","Recap 04","Nilar ပုံစံ"],["voice05","Recap 05","Nilar ပုံစံ"],["voice06","အသံ 06","Nilar ပုံစံ"],["voice07","အသံ 07","Thiha ပုံစံ"],["voice08","အသံ 08","Nilar ပုံစံ"],["voice09","အသံ 09","Thiha ပုံစံ"],["voice10","အသံ 10","Thiha ပုံစံ"],["voice11","Fast Recap 11","Thiha ပုံစံ"],["voice12","Fast Recap 12","Nilar ပုံစံ"],["voice13","Suspense 13","Thiha ပုံစံ"],["voice14","Drama 14","Nilar ပုံစံ"],["voice15","Storyteller 15","Thiha ပုံစံ"],["voice16","Documentary 16","Thiha ပုံစံ"],["voice17","Animation 17","Nilar ပုံစံ"],["voice18","အသံ 18","Thiha ပုံစံ"],["voice19","အသံ 19","Thiha ပုံစံ"],["voice20","အသံ 20","Nilar ပုံစံ"],["voice21","အသံ 21","Nilar ပုံစံ"],["voice22","အသံ 22","Thiha ပုံစံ"],["voice23","အသံ 23","Nilar ပုံစံ"],["voice24","အသံ 24","Nilar ပုံစံ"],["voice25","အသံ 25","Nilar ပုံစံ"],["voice26","အသံ 26","Thiha ပုံစံ"],["voice27","အသံ 27","Thiha ပုံစံ"],["voice28","အသံ 28","Nilar ပုံစံ"],["voice29","အသံ 29","Thiha ပုံစံ"],["voice30","အသံ 30","Nilar ပုံစံ"],["voice31","အသံ 31","Thiha ပုံစံ"],["voice32","အသံ 32","Thiha ပုံစံ"],["voice33","အသံ 33","Thiha ပုံစံ"],["voice34","အသံ 34","Thiha ပုံစံ"],["voice35","အသံ 35","Nilar ပုံစံ"],["voice36","အသံ 36","Nilar ပုံစံ"],["voice37","အသံ 37","Thiha ပုံစံ"],["voice38","အသံ 38","Nilar ပုံစံ"],["voice39","အသံ 39","Thiha ပုံစံ"],["voice40","အသံ 40","Thiha ပုံစံ"]];
  const vc=document.getElementById('voiceCards'),voice=document.getElementById('voice'),sv=document.getElementById('set_voice');
