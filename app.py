@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-26-1700"
+VERSION = "v2026-12-26-1800"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -70,6 +70,64 @@ VOICES = {"thiha": "my-MM-ThihaNeural", "nilar": "my-MM-NilarNeural",
 VOICE_LABELS = {"thiha": "သီဟ (Thiha) အမျိုးသားအသံ",
                 "nilar": "နီလာ (Nilar) အမျိုးသမီးအသံ",
                 "gtts": "Google အမျိုးသမီး AI အသံ (gTTS)"}
+# 40 user voice samples (2026-12-26): HONEST — no free clone engine can run
+# reliably on Render free 512MB (OmniVoice public server queues/fails), so
+# each is a Thiha/Nilar variant tuned by the sample's measured pitch (F0)
+# + style rate/formant. NOT a true clone of the sample speaker.
+# key: (label, base, pitch_offset_hz, rate_offset_pct, formant_factor)
+VOICE_VARIANTS = {
+ "voice01": ("အသံ 01", "thiha", 8, 0, 1.02),
+ "voice02": ("အသံ 02", "nilar", 0, 0, 1.00),
+ "voice03": ("အသံ 03", "thiha", 25, 0, 1.08),
+ "voice04": ("Recap အသံ 04", "nilar", -12, 5, 0.96),
+ "voice05": ("Recap အသံ 05", "nilar", 10, 5, 1.04),
+ "voice06": ("အသံ 06", "nilar", -15, 0, 0.95),
+ "voice07": ("အသံ 07", "thiha", 12, 0, 1.04),
+ "voice08": ("အသံ 08", "nilar", -2, 0, 1.00),
+ "voice09": ("အသံ 09", "thiha", -4, -3, 0.97),
+ "voice10": ("အသံ 10", "thiha", 12, 0, 1.04),
+ "voice11": ("Fast Recap အသံ 11", "thiha", 20, 15, 1.06),
+ "voice12": ("Fast Recap အသံ 12", "nilar", 30, 15, 1.12),
+ "voice13": ("Suspense အသံ 13", "thiha", -25, -8, 0.88),
+ "voice14": ("Drama အသံ 14", "nilar", 0, -3, 1.00),
+ "voice15": ("Storyteller အသံ 15", "thiha", 12, -5, 1.03),
+ "voice16": ("Documentary အသံ 16", "thiha", -25, -8, 0.88),
+ "voice17": ("Animation အသံ 17", "nilar", 25, 8, 1.10),
+ "voice18": ("အသံ 18", "thiha", 18, 5, 1.06),
+ "voice19": ("အသံ 19", "thiha", -8, 0, 0.95),
+ "voice20": ("အသံ 20", "nilar", 25, 5, 1.10),
+ "voice21": ("အသံ 21", "nilar", -8, 0, 0.97),
+ "voice22": ("အသံ 22", "thiha", -19, -5, 0.90),
+ "voice23": ("အသံ 23", "nilar", 14, 5, 1.07),
+ "voice24": ("အသံ 24", "nilar", -2, 0, 1.00),
+ "voice25": ("အသံ 25", "nilar", -4, 0, 1.00),
+ "voice26": ("အသံ 26", "thiha", -16, -5, 0.92),
+ "voice27": ("အသံ 27", "thiha", -12, 0, 0.94),
+ "voice28": ("အသံ 28", "nilar", 3, 0, 1.01),
+ "voice29": ("အသံ 29", "thiha", -5, 0, 0.97),
+ "voice30": ("အသံ 30", "nilar", 20, 5, 1.10),
+ "voice31": ("အသံ 31", "thiha", 13, 0, 1.04),
+ "voice32": ("အသံ 32", "thiha", 4, 0, 1.01),
+ "voice33": ("အသံ 33", "thiha", -25, -8, 0.86),
+ "voice34": ("အသံ 34", "thiha", -12, 0, 0.94),
+ "voice35": ("အသံ 35", "nilar", -7, 0, 0.97),
+ "voice36": ("အသံ 36", "nilar", -11, 0, 0.96),
+ "voice37": ("အသံ 37", "thiha", 18, 0, 1.06),
+ "voice38": ("အသံ 38", "nilar", -2, 0, 1.00),
+ "voice39": ("အသံ 39", "thiha", -16, -5, 0.92),
+ "voice40": ("အသံ 40", "thiha", -2, 0, 0.99),
+}
+for _k, (_lab, _base, *_rest) in VOICE_VARIANTS.items():
+    VOICES[_k] = VOICES[_base]
+    VOICE_LABELS[_k] = f"{_lab} ({'Thiha' if _base=='thiha' else 'Nilar'} ပုံစံချိန်)"
+def voice_variant(opts):
+    return VOICE_VARIANTS.get(opts.get("voice"))
+def formant_chain(opts):
+    v = voice_variant(opts)
+    if not v or abs(v[4] - 1.0) < 0.01:
+        return ""
+    f = v[4]
+    return f",aresample=48000,asetrate=48000*{f:.2f},aresample=48000,atempo={1/f:.3f}"
 RATIOS = {"9:16": (1080, 1920), "3:4": (1080, 1440), "16:9": (1920, 1080), "1:1": (1080, 1080), "4:5": (1080, 1350)}
 # Output quality: ⚡ fast = DeepClip Fast render size (540x960 for 9:16,
 # other ratios proportional 540-class, ultrafast, default) vs 🎬 hd
@@ -1172,13 +1230,15 @@ async def _edge_tts_save(text: str, voice: str, rate_pct: int, pitch: int,
 def _synth_one(text: str, opts: dict, mp3: Path, force_gtts: bool) -> str:
     """Synthesize one segment; returns voice key actually used."""
     voice = opts["voice"]
-    if voice in ("thiha", "nilar") and not force_gtts:
-        rate_pct = round((opts["speed"] - 1.0) * 100)
+    var = voice_variant(opts)
+    if (voice in ("thiha", "nilar") or var) and not force_gtts:
+        rate_pct = round((opts["speed"] - 1.0) * 100) + (var[3] if var else 0)
+        pitch = opts["pitch"] + (var[2] if var else 0)
         last = None
         for _attempt in range(2):  # 20s timeout each, retry once
             try:
                 asyncio.run(_edge_tts_save(text, VOICES[voice], rate_pct,
-                                           opts["pitch"], mp3))
+                                           pitch, mp3))
                 if not mp3.exists() or mp3.stat().st_size < 500:
                     raise RuntimeError("edge-tts empty output")
                 return voice
@@ -1236,7 +1296,8 @@ def synthesize_segments(segments: list[dict], work: Path,
         af = ("silenceremove=start_periods=1:start_threshold=-45dB:"
               "start_silence=0.03,areverse,"
               "silenceremove=start_periods=1:start_threshold=-45dB:"
-              "start_silence=0.03,areverse," + clarity_chain(opts["clarity"]))
+              "start_silence=0.03,areverse," + clarity_chain(opts["clarity"])
+              + (formant_chain(opts) if used_voice != "gtts" else ""))
         if used_voice == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
             af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
         with _audio_ffmpeg_sem:
@@ -2251,7 +2312,8 @@ def test_gemini(x_gemini_key: str = Header("")):
     raise HTTPException(502, f"Gemini error {r.status_code} — ခဏနေမှ ထပ်စမ်းပါ။")
 
 
-PREVIEW_NAMES = {"thiha": "သီဟ", "nilar": "နီလာ", "gtts": "Google"}
+PREVIEW_NAMES = {"thiha": "သီဟ", "nilar": "နီလာ", "gtts": "Google",
+                 **{k: v[0] for k, v in VOICE_VARIANTS.items()}}
 _preview_lock = threading.Lock()
 
 
@@ -2294,7 +2356,8 @@ def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
         af = ("silenceremove=start_periods=1:start_threshold=-45dB:"
               "start_silence=0.03,areverse,"
               "silenceremove=start_periods=1:start_threshold=-45dB:"
-              "start_silence=0.03,areverse," + clarity_chain(opts["clarity"]))
+              "start_silence=0.03,areverse," + clarity_chain(opts["clarity"])
+              + formant_chain(opts))
         if opts["voice"] == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
             af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
         with _audio_ffmpeg_sem:
