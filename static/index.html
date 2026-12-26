@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0">
-<title>Y&amp;S Recap</title>
+<title>Y&amp;S Recap</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%23111827%27/%3E%3Ctext x=%2732%27 y=%2742%27 font-family=%27Arial%27 font-size=%2726%27 font-weight=%27800%27 fill=%27white%27 text-anchor=%27middle%27%3EYS%3C/text%3E%3C/svg%3E">
 <style>
 @font-face{font-family:"A13_WenYoe";src:url("/fonts/A13-WenYoe.ttf") format("truetype")}
 @font-face{font-family:"Myanmar Black";src:url("/fonts/MyanmarBlack.ttf") format("truetype")}
@@ -155,7 +155,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-26-2600 */
+/* DeepClip exact-match palette v2026-12-26-2800 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -209,7 +209,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-26-2600 */
+/* DeepClip studio exact match v2026-12-26-2800 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -276,7 +276,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-26-2600 */
+/* Editor preview compact DeepClip match v2026-12-26-2800 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -301,7 +301,7 @@ body{padding-bottom:96px}
 .cropbox .hd{width:26px;height:26px}
 .hd.tl{left:-13px;top:-13px}.hd.tr{right:-13px;top:-13px}.hd.bl{left:-13px;bottom:-13px}.hd.br{right:-13px;bottom:-13px}
 
-/* Compact scrollable voice list v2026-12-26-2600 */
+/* Compact scrollable voice list v2026-12-26-2800 */
 .voicewrap{max-height:276px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border:1.5px solid #e5e7f2;border-radius:16px;padding:8px;background:#fbfbfe;scrollbar-width:thin;scrollbar-color:#c7c9f5 transparent}
 .voicewrap::-webkit-scrollbar{width:6px}.voicewrap::-webkit-scrollbar-thumb{background:#c7c9f5;border-radius:999px}
 .voicewrap .voicegrid{gap:8px}
@@ -314,7 +314,7 @@ body{padding-bottom:96px}
 .voicehint{display:flex;justify-content:space-between;gap:10px;margin:0 2px 8px;color:#6b7280;font-size:13px}
 @media(max-width:420px){.voicewrap{max-height:262px}.voicewrap .voicecard{min-height:88px;padding:9px 4px 8px}.voicewrap .voicecard b{font-size:12.5px}}
 </style></head><body>
-<div class="top"><div class="topl"><button class="burger" id="burgerBtn" title="ဆက်တင်" style="border:0;background:none;cursor:pointer;font-family:inherit;padding:4px">☰</button><span class="logobox">D▶</span><span class="logo">Y&amp;S Recap</span></div><span class="topr"><button class="setlink" id="settingsBtn" title="ဆက်တင်">Auto Recap</button><button class="histcircle" id="historyBtn" title="Job History">0</button></span></div>
+<div class="top"><div class="topl"><button class="burger" id="burgerBtn" title="ဆက်တင်" style="border:0;background:none;cursor:pointer;font-family:inherit;padding:4px">☰</button><span class="logobox" aria-label="YS">YS</span><span class="logo">Y&amp;S Recap</span></div><span class="topr"><button class="setlink" id="settingsBtn" title="ဆက်တင်">Auto Recap</button><button class="histcircle" id="historyBtn" title="Job History">0</button></span></div>
 <div class="wrap" id="mainWrap">
 
 <div class="card" id="stepsCard" style="display:none">
@@ -809,7 +809,7 @@ body{padding-bottom:96px}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-2600</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-2800</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -824,7 +824,7 @@ window.__ysToast=toast;
 window.__ysHideToast=function(){var t=$('toast');if(t){clearTimeout(t._h);t.style.display='none';}};
 function fmtSize(n){if(!n&&n!==0)return'';var u=['B','KB','MB','GB'],i=0;
 while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(i?1:0)+' '+u[i];}
-/* Step-by-step UI v2026-12-26-2600: one stage at a time.
+/* Step-by-step UI v2026-12-26-2800: one stage at a time.
    upload (video only) -> editor (preview+settings+Run) ->
    prog -> manual (JSON only) -> prog -> done. */
 window.__ysStageName='upload';window.__ysHasVideo=false;
@@ -883,7 +883,8 @@ async function copyStableOPFS(f,token){
       var buf=await readChunkRetry(f,off,Math.min(f.size,off+CH));
       await w.write(buf);
       var pc=Math.round(Math.min(100,(off+CH)/f.size*100));
-      var ln=$('pvLoadingName');if(ln)ln.textContent='Video ကူးသိမ်းနေဆဲ… '+pc+'%';
+      var ld=$('pvLoading'),ln=$('pvLoadingName');
+      if(ln&&ld&&ld.style.display!=='none'&&!window.__ysPreviewOk)ln.textContent='Video ကူးသိမ်းနေဆဲ… '+pc+'%';
     }
     await w.close();
   }catch(e){try{await w.abort();}catch(_){}throw e;}
@@ -898,7 +899,8 @@ async function copyStable(f,token){
     if(token!==copyToken)throw new Error('superseded');
     parts.push(await readChunkRetry(f,off,Math.min(f.size,off+CH)));
     var pc=Math.round(Math.min(100,(off+CH)/f.size*100));
-    var ln=$('pvLoadingName');if(ln)ln.textContent='Video ကူးသိမ်းနေဆဲ… '+pc+'%';
+    var ld=$('pvLoading'),ln=$('pvLoadingName');
+    if(ln&&ld&&ld.style.display!=='none'&&!window.__ysPreviewOk)ln.textContent='Video ကူးသိမ်းနေဆဲ… '+pc+'%';
   }
   var type=f.type||'video/mp4';var stable;
   try{stable=new File(parts,f.name,{type:type,lastModified:f.lastModified||Date.now()});}
@@ -906,37 +908,39 @@ async function copyStable(f,token){
   if(stable.size!==f.size)throw new Error('size mismatch');
   window.__ysStableFile=stable;return stable;
 }
+window.__ysPreviewToken=0;window.__ysPreviewOk=false;window.__ysPreviewFailed=false;
+function previewFailedOnce(token){
+  if(token!==copyToken||window.__ysPreviewOk||window.__ysPreviewFailed)return;
+  window.__ysPreviewFailed=true;hideLoading();
+  toast('ဖုန်းမှာ Preview တိုက်ရိုက် ပြလို့ မရလို့ Preview ပုံ ထုတ်နေဆဲ… Editor မှာပဲ ဆက်ချိန်လို့ ရပါတယ်၊ ▶ စတင်ထုတ်မယ် ကိုလည်း နှိပ်လို့ ရပါတယ်။');
+  try{window.dispatchEvent(new CustomEvent('ys-preview-failed'));}catch(e){}
+}
+window.__ysPreviewFailedOnce=previewFailedOnce;
 function handleFile(f){
   if(!f)return;
   var token=++copyToken;window.__ysStableFile=null;
+  window.__ysPreviewToken=token;window.__ysPreviewOk=false;window.__ysPreviewFailed=false;
+  window.__ysOriginalFile=f;
   var rb=$('reselectBtn');if(rb)rb.style.display='none';
+  /* Clear input value AFTER capturing the File, so picking the SAME
+     file again later always fires change (no silent no-op loop).
+     The File object itself is kept in __ysOriginalFile/stable copy. */
+  var inp0=$('video');if(inp0)try{inp0.value='';}catch(e){}
   var sizeText=fmtSize(f.size);
-  /* 1) Editor FIRST, synchronously — before createObjectURL/metadata. */
+  /* 1) Editor FIRST, synchronously — before createObjectURL/metadata.
+        Editor NEVER bounces back to upload/reselect on its own;
+        only the user's own ↺ Video ပြောင်းမယ် button does that. */
   showEditorNow(f.name,sizeText);
   var okType=/^video\//.test(f.type||'')||/\.(mp4|mov|mkv|m4v|webm)$/i.test(f.name||'');
   if(!okType){hideLoading();
     toast('ဒီဖိုင်က Video ဖိုင် မဟုတ်နိုင်ပါ ('+f.name+') — MP4 / MOV / MKV ဖိုင် ရွေးပါ။ Editor ကိုတော့ ပြထားပေးပါတယ်။');
     return;}
-  /* 2) Copy to stable Blob FIRST (Android permission refs expire),
-        then preview from the copy. Upload happens on Start. */
-  window.__ysStablePromise=(async function(){
-    var stable;
-    window.__ysOriginalFile=f;try{stable=await copyStableOPFS(f,token);}
-    catch(e){
-      if(token!==copyToken)return null;
-      try{stable=await copyStable(f,token);}
-      catch(e2){
-        if(token!==copyToken)return null;
-        hideLoading();
-        toast('Video ကူးသိမ်းလို့ မရပါ — မူရင်းဖိုင်နဲ့ ဆက်လုပ်ပါမယ်။ မရရင် ဖိုင် ပြန်ရွေးပါ။');stable=f;window.__ysStableFile=f;
-        var rb2=$('reselectBtn');
-        if(rb2){rb2.style.display='block';
-          rb2.onclick=function(){rb2.style.display='none';
-            var inp=$('video');inp.value='';inp.click();};}
-      }
-    }
-    if(token!==copyToken)return null;
-    f=stable;
+  /* 2) Preview FIRST from the original file, immediately.
+        v2700 fix: preview used to wait for the whole stable copy
+        (OPFS/memory) to finish, so a slow/failed copy looked like
+        "choose the video again" over and over. Copy now runs in
+        the background and never blocks or replaces a working
+        preview. Poster/proxy start at once if decode fails/hangs. */
   try{
     if(objUrl)URL.revokeObjectURL(objUrl);
     objUrl=URL.createObjectURL(f);
@@ -945,12 +949,42 @@ function handleFile(f){
     v.muted=true;v.playsInline=true;v.preload='metadata';
     v.src=objUrl;
     if(v.load)v.load();
-  }catch(e){hideLoading();
-    toast('Video Preview ဖွင့်လို့ မရပါ — ဒါပေမဲ့ ▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့ ရပါတယ်။');}
-  /* 3) Let main script sync summary/overlays (never blocks editor). */
+  }catch(e){previewFailedOnce(token);}
+  /* Decode watchdog: some Android codecs neither play nor error —
+     they just hang black. After 4s with no metadata, fall back to
+     poster + proxy automatically, editor stays open. */
+  setTimeout(function(){
+    if(token!==copyToken||window.__ysPreviewOk)return;
+    var vv=$('pv');
+    if(vv&&(vv.readyState>=1||vv.videoWidth>0)){window.__ysPreviewOk=true;hideLoading();return;}
+    previewFailedOnce(token);
+  },4000);
+  /* 3) Main script syncs summary/overlays/poster cache right away. */
   try{window.dispatchEvent(new CustomEvent('ys-file',{detail:{name:f.name,size:f.size}}));}catch(e){}
   if(window.__ysAfterFile){try{window.__ysAfterFile(f);}catch(e){}}
-  return stable;
+  /* 4) Stable copy in BACKGROUND (Android permission refs expire).
+        Failure is NOT a reselect loop: keep editor + original file,
+        poster/proxy/Start all continue from what we have. */
+  window.__ysStablePromise=(async function(){
+    var stable;
+    try{stable=await copyStableOPFS(f,token);}
+    catch(e){
+      if(token!==copyToken)return null;
+      try{stable=await copyStable(f,token);}
+      catch(e2){
+        if(token!==copyToken)return null;
+        stable=f;window.__ysStableFile=f;
+        toast('Video ကူးသိမ်းလို့ မရပါ — မူရင်းဖိုင်နဲ့ပဲ Editor မှာ ဆက်လုပ်ပါမယ်။');
+      }
+    }
+    if(token!==copyToken)return null;
+    window.__ysStableFile=stable;
+    /* Do NOT swap preview src to the copy if local preview works:
+       swapping reloads/blacks/errors and looked like a reselect
+       loop. If preview failed, let poster/proxy retry with the
+       stable copy now that it exists. */
+    try{window.dispatchEvent(new CustomEvent('ys-stable-ready'));}catch(e){}
+    return stable;
   })();
   window.__ysStablePromise.catch(function(){});
 }
@@ -969,11 +1003,20 @@ if(drop&&input){
 }
 if(v){
   ['loadedmetadata','loadeddata','canplay'].forEach(function(ev){
-    v.addEventListener(ev,function(){hideLoading();
+    v.addEventListener(ev,function(){
+      /* Proxy src also lands here: that is a working preview too. */
+      window.__ysPreviewOk=true;hideLoading();
       try{window.dispatchEvent(new CustomEvent('ys-preview-ok'));}catch(e){}});});
-  v.addEventListener('error',function(){hideLoading();
-    if(v.getAttribute('src')){toast('ဖုန်းမှာ Preview တိုက်ရိုက် ပြလို့ မရလို့ Server ကနေ Preview Video ပြင်နေဆဲ… ▶ စတင်ထုတ်မယ် ကိုလည်း နှိပ်လို့ ရပါတယ်။');
-      try{window.dispatchEvent(new CustomEvent('ys-preview-failed'));}catch(e){}}},true);
+  v.addEventListener('error',function(){
+    var src=v.getAttribute('src')||'';
+    if(!src)return; /* stale error from cleared/previous file */
+    if(src.indexOf('/api/preview-upload/')>=0){
+      /* Proxy video failed: keep poster/editor, retry poster once.
+         Never bounce to reselect. */
+      hideLoading();
+      try{window.dispatchEvent(new CustomEvent('ys-preview-failed'));}catch(e){}
+      return;}
+    previewFailedOnce(window.__ysPreviewToken);},true);
 }
 })();
 </script>
@@ -983,7 +1026,7 @@ let downloadId='', blurCount=0, currentJob='';
 const state={mode:'ai',ratio:'9:16',ratioChosen:false,sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.80},
 autoCaption:true,blurBox:{enabled:true,x:0,y:0.70,w:1,h:0.12}}; // full-width default over original subtitles
 let objUrl=''; let videoDur=0, customFontFamily='';
-function getVideoFile(){return window.__ysStableFile||$('video').files[0];}
+function getVideoFile(){return window.__ysStableFile||window.__ysOriginalFile||($('video').files&&$('video').files[0]);}
 async function awaitStableFile(){if(window.__ysStablePromise){try{await window.__ysStablePromise;}catch(e){}}return getVideoFile();}
 let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',previewPoll=null,previewXhr=null,previewReady=false,previewAbort=false; // translation: manual Copy/Paste via Gemini only
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
@@ -1007,7 +1050,7 @@ $('previewCard').style.display='block';$('preview').style.display='flex';$('play
 $('settingsCard').style.display='block';window.scrollTo(0,0);}
 try{summary();syncSubPrev();syncWm();}catch(e){}}
 function showUpload(){const pvEl=$('pv');pvEl.pause();pvEl.removeAttribute('src');pvEl.load();resetPreviewFrame(null,true);exitCropMode();
-downloadId='';window.__ysStableFile=null;window.__ysStablePromise=null;$('video').value='';$('link').value='';$('fileName').textContent='';
+downloadId='';window.__ysStableFile=null;window.__ysStablePromise=null;window.__ysOriginalFile=null;window.__ysPreviewOk=false;window.__ysPreviewFailed=false;$('video').value='';$('link').value='';$('fileName').textContent='';
 $('sumTop').textContent='Video မရွေးရသေး';$('playBtn').textContent='▶';setVideoDuration(0);
 window.__ysHasVideo=false;window.__ysStage('upload');summary();
 window.scrollTo({top:0,behavior:'smooth'});}
@@ -1392,8 +1435,15 @@ throw lastErr||new Error('poster failed');
 }catch(e){
 if(posterFor===key)posterFor='';
 // Keep any older cached poster on screen; show error + retry button.
+// v2700: also auto-retry in background (server may have been waking);
+// editor/poster/controls stay put, no reselect loop.
 if(curKey()===key&&!previewReady){showCachedPoster(key);showPosterRetry(true);
-if($('frameStatus'))$('frameStatus').textContent='⚠️ Preview ပုံ ထုတ်လို့ မရသေးပါ — ↻ Preview ပုံ ပြန်ထုတ်မယ် နှိပ်ပါ။ ▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့လည်း ရပါတယ်။';}
+if($('frameStatus'))$('frameStatus').textContent='⚠️ Preview ပုံ ထုတ်လို့ မရသေးပါ — အလိုအလျောက် ပြန်ကြိုးစားပေးပါမယ်။ ▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့လည်း ရပါတယ်။';
+const _n=(window.__ysPosterAutoRetry||{})[key]||0;
+if(_n<2){window.__ysPosterAutoRetry=window.__ysPosterAutoRetry||{};
+window.__ysPosterAutoRetry[key]=_n+1;
+setTimeout(()=>{if(curKey()===key&&!previewReady&&
+$('pvFrame').style.display!=='block')fetchPosterPartial(true);},12000);}}
 }finally{posterBusy=false;posterBusyKey='';
 if(posterPending){posterPending=false;fetchPosterPartial(false);}}}
 async function fetchPreviewFrame(manual){const f=await awaitStableFile();
@@ -1412,7 +1462,12 @@ pollPreviewProxy();}
 catch(e){if(e.aborted)return;
 frameBusy=false;frameFor='';$('frameBtn').disabled=false;
 showPosterRetry(true);
-$('frameStatus').textContent='⚠️ Preview ထုတ်လို့ မရပါ — ↻ Preview ပုံ ပြန်ထုတ်မယ် နှိပ်ပါ၊ ဒါမှမဟုတ် ▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့ ရပါတယ်။';}}
+$('frameStatus').textContent='⚠️ Preview ထုတ်လို့ မရသေးပါ — အလိုအလျောက် ပြန်ကြိုးစားပေးပါမယ်။ ▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့လည်း ရပါတယ်။';
+const _pn=(window.__ysProxyAutoRetry||{})[key]||0;
+if(_pn<2){window.__ysProxyAutoRetry=window.__ysProxyAutoRetry||{};
+window.__ysProxyAutoRetry[key]=_pn+1;
+setTimeout(()=>{const _f=window.__ysStableFile||window.__ysOriginalFile;
+if(_f&&posterKeyOf(_f)===key&&!previewReady)fetchPreviewFrame(false);},12000);}}}
 function pollPreviewProxy(){if(previewPoll)clearInterval(previewPoll);
 const tick=async()=>{if(!previewUploadId){clearInterval(previewPoll);return;}
 try{const r=await fetch('/api/preview-upload/'+previewUploadId);
@@ -1442,6 +1497,10 @@ tick();previewPoll=setInterval(tick,2000);}
 $('frameBtn').onclick=()=>{fetchPosterPartial(true);fetchPreviewFrame(true);};
 if($('posterRetryBtn'))$('posterRetryBtn').onclick=()=>{showPosterRetry(false);fetchPosterPartial(true);fetchPreviewFrame(false);};
 window.addEventListener('ys-preview-failed',()=>{fetchPosterPartial(false);fetchPreviewFrame(false);});
+window.addEventListener('ys-stable-ready',()=>{
+if(window.__ysPreviewFailed&&!previewReady){
+if($('pvFrame').style.display!=='block')fetchPosterPartial(true);
+fetchPreviewFrame(false);}});
 window.addEventListener('ys-preview-ok',()=>{const v=$('pv');
 if(v.videoWidth)setSrcDims(v.videoWidth,v.videoHeight);applyPreviewMode();});
 
@@ -3431,7 +3490,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-26-2600 */
+/* DeepClip studio controls sync v2026-12-26-2800 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
@@ -3458,7 +3517,7 @@ syncSettingsUI();applyDefaults();
   voice.addEventListener('change',syncVoice);syncVoice();}
 })();
 
-/* Audit fix v2026-12-26-2600: previously display-only controls */
+/* Audit fix v2026-12-26-2800: previously display-only controls */
 (function(){
  const bb=document.getElementById('burgerBtn');
  if(bb)bb.onclick=()=>document.getElementById('settingsBtn').click();
@@ -3480,7 +3539,7 @@ syncSettingsUI();applyDefaults();
    summary();};}
 })();
 
-/* 40 sample voices v2026-12-26-2600 */
+/* 40 sample voices v2026-12-26-2800 */
 (function(){
  const V=[["voice01","အသံ 01","Thiha ပုံစံ"],["voice02","အသံ 02","Nilar ပုံစံ"],["voice03","အသံ 03","Thiha ပုံစံ"],["voice04","Recap 04","Nilar ပုံစံ"],["voice05","Recap 05","Nilar ပုံစံ"],["voice06","အသံ 06","Nilar ပုံစံ"],["voice07","အသံ 07","Thiha ပုံစံ"],["voice08","အသံ 08","Nilar ပုံစံ"],["voice09","အသံ 09","Thiha ပုံစံ"],["voice10","အသံ 10","Thiha ပုံစံ"],["voice11","Fast Recap 11","Thiha ပုံစံ"],["voice12","Fast Recap 12","Nilar ပုံစံ"],["voice13","Suspense 13","Thiha ပုံစံ"],["voice14","Drama 14","Nilar ပုံစံ"],["voice15","Storyteller 15","Thiha ပုံစံ"],["voice16","Documentary 16","Thiha ပုံစံ"],["voice17","Animation 17","Nilar ပုံစံ"],["voice18","အသံ 18","Thiha ပုံစံ"],["voice19","အသံ 19","Thiha ပုံစံ"],["voice20","အသံ 20","Nilar ပုံစံ"],["voice21","အသံ 21","Nilar ပုံစံ"],["voice22","အသံ 22","Thiha ပုံစံ"],["voice23","အသံ 23","Nilar ပုံစံ"],["voice24","အသံ 24","Nilar ပုံစံ"],["voice25","အသံ 25","Nilar ပုံစံ"],["voice26","အသံ 26","Thiha ပုံစံ"],["voice27","အသံ 27","Thiha ပုံစံ"],["voice28","အသံ 28","Nilar ပုံစံ"],["voice29","အသံ 29","Thiha ပုံစံ"],["voice30","အသံ 30","Nilar ပုံစံ"],["voice31","အသံ 31","Thiha ပုံစံ"],["voice32","အသံ 32","Thiha ပုံစံ"],["voice33","အသံ 33","Thiha ပုံစံ"],["voice34","အသံ 34","Thiha ပုံစံ"],["voice35","အသံ 35","Nilar ပုံစံ"],["voice36","အသံ 36","Nilar ပုံစံ"],["voice37","အသံ 37","Thiha ပုံစံ"],["voice38","အသံ 38","Nilar ပုံစံ"],["voice39","အသံ 39","Thiha ပုံစံ"],["voice40","အသံ 40","Thiha ပုံစံ"]];
  const vc=document.getElementById('voiceCards'),voice=document.getElementById('voice'),sv=document.getElementById('set_voice');
