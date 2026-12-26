@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-25-2135"
+VERSION = "v2026-12-26-1400"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -2459,6 +2459,90 @@ async def preview_frame(video: UploadFile = File(...),
         return Response(content=data, media_type="image/jpeg", headers={
             "Cache-Control": "no-store",
             "X-Source-Width": str(src_w), "X-Source-Height": str(src_h)})
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+
+_poster_sem = threading.Semaphore(1)
+
+
+@app.post("/api/preview-frame-partial")
+async def preview_frame_partial(head: UploadFile = File(...),
+                                tail: UploadFile | None = File(None),
+                                total_size: int = Form(0),
+                                filename: str = Form(""),
+                                time_sec: float = Form(1.0)):
+    """Poster frame from ONLY the head+tail slices of the video.
+
+    When the phone cannot decode the codec (black preview) the editor
+    needs one visible frame NOW to align the blur box over the original
+    subtitles -- uploading the whole file + transcoding a proxy first
+    leaves a black box for minutes. Head (first seconds of mdat) + tail
+    (moov index, usually at the end) reassembled as a sparse file is
+    enough for ffmpeg to decode the frame at ~1s in most MP4/MOV files.
+    Nothing is stored; failure is silent on the client and the full
+    preview-proxy upload continues as before."""
+    name = (filename or head.filename or "").lower()
+    if not name.endswith((".mp4", ".mov", ".mkv", ".m4v", ".webm")):
+        raise HTTPException(400, "MP4 / MOV / MKV Video ဖိုင်ပဲ တင်လို့ရပါတယ်။")
+    limit = 16 * 1024 * 1024
+    head_data = await head.read(limit + 1)
+    tail_data = await tail.read(limit + 1) if tail is not None else b""
+    if len(head_data) > limit or len(tail_data) > limit:
+        raise HTTPException(413, "Preview အပိုင်း ကြီးနေပါတယ်။")
+    if len(head_data) < 1000:
+        raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
+    total = int(total_size or 0)
+    if total < len(head_data) or total > MAX_UPLOAD_MB * 1024 * 1024:
+        total = len(head_data) + len(tail_data)
+    at = min(max(float(time_sec or 1.0), 0.0), 60.0)
+    work = JOBS_DIR / "_preview" / uuid.uuid4().hex[:12]
+    work.mkdir(parents=True, exist_ok=True)
+    try:
+        src = work / ("source" + Path(name).suffix)
+        with src.open("wb") as f:
+            f.write(head_data)
+            if tail_data and total > len(head_data):
+                f.seek(max(len(head_data), total - len(tail_data)))
+                f.write(tail_data)
+                f.truncate(total)
+        out = work / "frame.jpg"
+
+        def _extract() -> tuple[int, int, bool]:
+            # One poster decode at a time, threads=1, but NOT behind the
+            # heavy slot: a single frame must not queue behind a render.
+            if not _poster_sem.acquire(timeout=20):
+                return 0, 0, False
+            try:
+                w0, h0 = probe_size(src)
+                vf = "scale='min(720,iw)':-2"
+                for seek in (at, 0.0, 2.0, 5.0):
+                    try:
+                        r = run(["ffmpeg", "-nostats", "-loglevel", "error",
+                                 "-y", "-threads", "1",
+                                 "-fflags", "+discardcorrupt+genpts",
+                                 "-err_detect", "ignore_err",
+                                 "-ss", f"{seek:.2f}", "-i", str(src),
+                                 "-frames:v", "1", "-vf", vf,
+                                 "-q:v", "3", str(out)], timeout=60)
+                    except subprocess.TimeoutExpired:
+                        continue
+                    if (r.returncode == 0 and out.exists()
+                            and out.stat().st_size > 500):
+                        return w0, h0, True
+                    out.unlink(missing_ok=True)
+                return w0, h0, False
+            finally:
+                _poster_sem.release()
+
+        src_w, src_h, ok = await asyncio.to_thread(_extract)
+        if not ok:
+            raise HTTPException(400, "Preview ပုံ ထုတ်လို့ မရသေးပါ။")
+        return Response(content=out.read_bytes(), media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store",
+                                 "X-Source-Width": str(src_w),
+                                 "X-Source-Height": str(src_h)})
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
