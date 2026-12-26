@@ -57,6 +57,10 @@ textarea{min-height:150px;font-size:14px}
 .cropbar .pill.black{background:#111827;color:#fff;border:0;cursor:pointer}
 .cropbox .hd{position:absolute;width:32px;height:32px;background:#fff;border:2px solid #0003;border-radius:50%;box-shadow:0 2px 8px #0008;touch-action:none;z-index:6}
 .hd.tl{left:-17px;top:-17px}.hd.tr{right:-17px;top:-17px}.hd.bl{left:-17px;bottom:-17px}.hd.br{right:-17px;bottom:-17px}
+.cropbox .hd.tm,.cropbox .hd.bm{width:48px;height:26px;border-radius:999px;left:50%;transform:translateX(-50%);cursor:ns-resize}
+.cropbox .hd.tm{top:-14px}.cropbox .hd.bm{bottom:-14px}
+.cropbox .hd.ml,.cropbox .hd.mr{width:26px;height:48px;border-radius:999px;top:50%;transform:translateY(-50%);cursor:ew-resize}
+.cropbox .hd.ml{left:-14px}.cropbox .hd.mr{right:-14px}
 .cropbox .grid{position:absolute;inset:0;background:linear-gradient(to right,transparent 33%,#fff7 33%,#fff7 34%,transparent 34%,transparent 66%,#fff7 66%,#fff7 67%,transparent 67%),linear-gradient(to bottom,transparent 33%,#fff7 33%,#fff7 34%,transparent 34%,transparent 66%,#fff7 66%,#fff7 67%,transparent 67%);pointer-events:none}
 #borderPrev{position:absolute;inset:0;pointer-events:none;display:none;z-index:3}
 .side{display:flex;flex-direction:column;gap:12px;align-items:center}
@@ -151,7 +155,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-26-1600 */
+/* DeepClip exact-match palette v2026-12-26-1630 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -205,7 +209,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-26-1600 */
+/* DeepClip studio exact match v2026-12-26-1630 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -272,7 +276,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-26-1600 */
+/* Editor preview compact DeepClip match v2026-12-26-1630 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -330,7 +334,7 @@ body{padding-bottom:96px}
   </div>
   <div class="cropbar" id="cropBar"><span class="pill">နေရာကို ဆွဲ၍ ရွေးပါ</span><button class="pill dark" id="cropRemovePill" type="button">ဖြတ်ယူမှု ဖျက်</button><button class="pill black" id="cropDonePill" type="button">ပြီးပြီ</button></div>
   <div class="preview" id="preview">
-    <div class="phone" id="phone"><video id="pvBg" playsinline webkit-playsinline muted preload="metadata"></video><img id="pvFrameBg" alt=""><video id="pv" playsinline webkit-playsinline muted preload="metadata"></video><img id="pvFrame" alt="Preview ပုံ"><div class="pvloading" id="pvLoading"><div class="spin"></div><div>Video ဖွင့်နေဆဲ…</div><div style="font-size:13px;font-weight:400" id="pvLoadingName"></div></div><div id="borderPrev"></div><div class="cropbox" id="cropBox"><div class="grid"></div><div class="hd tl" data-c="tl"></div><div class="hd tr" data-c="tr"></div><div class="hd bl" data-c="bl"></div><div class="hd br" data-c="br"></div></div>
+    <div class="phone" id="phone"><video id="pvBg" playsinline webkit-playsinline muted preload="metadata"></video><img id="pvFrameBg" alt=""><video id="pv" playsinline webkit-playsinline muted preload="metadata"></video><img id="pvFrame" alt="Preview ပုံ"><div class="pvloading" id="pvLoading"><div class="spin"></div><div>Video ဖွင့်နေဆဲ…</div><div style="font-size:13px;font-weight:400" id="pvLoadingName"></div></div><div id="borderPrev"></div><div class="cropbox" id="cropBox"><div class="grid"></div><div class="hd tl" data-c="tl"></div><div class="hd tr" data-c="tr"></div><div class="hd bl" data-c="bl"></div><div class="hd br" data-c="br"></div><div class="hd tm" data-c="t" title="အပေါ်ဘက် ဆွဲဖြတ်ရန်"></div><div class="hd bm" data-c="b" title="အောက်ဘက် ဆွဲဖြတ်ရန်"></div><div class="hd ml" data-c="l" title="ဘယ်ဘက် ဆွဲဖြတ်ရန်"></div><div class="hd mr" data-c="r" title="ညာဘက် ဆွဲဖြတ်ရန်"></div></div>
       <div class="wm" id="wmPrev">Y&amp;SRECAP</div>
       <div class="blurprev" id="blurPrev"><span class="blab">Blur ဖုံး</span><div class="bhd" id="blurHandle"></div></div><div class="subbox" id="subPrev">ဒီနေရာမှာ စာတန်းထိုး ပေါ်မယ်</div></div>
     <div class="side">
@@ -789,7 +793,7 @@ body{padding-bottom:96px}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-1600</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-1630</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1430,7 +1434,7 @@ function enterCropMode(){state.cropMode=true;if(!state.crop)defaultCrop();
 $('cropBar').style.display='flex';
 $('cropBtn').classList.add('on');$('blurBtn').classList.remove('on');
 $('cropHint').style.display='block';
-$('cropHint').textContent='နေရာကို ဆွဲ၍ ရွေးပါ — အကွက်ကို ဆွဲရွှေ့၊ ထောင့်လေးခုကို ဆွဲပြီး အရွယ်ချိန်ပါ။ ဖြတ်ယူမှု ဖျက် = မူရင်းအပြည့်၊ ထောင့်က Logo/စာတန်းတွေ ဖြတ်ထုတ်ပါ။ ပြီးပြီ နှိပ်ရင် ရွေးထားတဲ့ 1:1/3:4/9:16/16:9 Size ထဲမှာ ဖြတ်ထားတဲ့ပုံကို Blur နောက်ခံနဲ့ ဖြည့်ပြမယ်။';
+$('cropHint').textContent='နေရာကို ဆွဲ၍ ရွေးပါ — အကွက်ကို ဆွဲရွှေ့၊ အပေါ်/အောက်/ဘယ်/ညာ အလယ်ခလုတ်တွေကို ဆွဲရင် အဲ့ဘက်ပဲ ဖြတ်မယ် (ဘေးတွေ မပါဘူး)၊ ထောင့်လေးခုက နှစ်ဘက်လုံး ချိန်လို့ရတယ်။ ဖြတ်ယူမှု ဖျက် = မူရင်းအပြည့်၊ ထောင့်က Logo/စာတန်းတွေ ဖြတ်ထုတ်ပါ။ ပြီးပြီ နှိပ်ရင် ရွေးထားတဲ့ 1:1/3:4/9:16/16:9 Size ထဲမှာ ဖြတ်ထားတဲ့ပုံကို Blur နောက်ခံနဲ့ ဖြည့်ပြမယ်။';
 applyPreviewMode(); // full original frame (contain), then box over it
 $('previewCard').scrollIntoView({behavior:'smooth'});}
 function exitCropMode(){state.cropMode=false;$('cropHint').style.display='none';$('cropBar').style.display='none';
@@ -1449,9 +1453,9 @@ c.x=Math.min(Math.max(0,o.x+dx),1-o.w);c.y=Math.min(Math.max(0,o.y+dy),1-o.h);st
 else{let x0=o.x,y0=o.y,x1=o.x+o.w,y1=o.y+o.h;
 if(drag.corner.includes('l'))x0=o.x+dx;if(drag.corner.includes('r'))x1=o.x+o.w+dx;
 if(drag.corner.includes('t'))y0=o.y+dy;if(drag.corner.includes('b'))y1=o.y+o.h+dy;
-x0=Math.max(0,Math.min(x0,0.98));x1=Math.min(1,Math.max(x1,0.02));
-y0=Math.max(0,Math.min(y0,0.98));y1=Math.min(1,Math.max(y1,0.02));
-let w=Math.max(0.05,x1-x0),h=Math.max(0.05,y1-y0);
+x0=Math.max(0,Math.min(x0,x1-0.05));x1=Math.min(1,Math.max(x1,x0+0.05));
+y0=Math.max(0,Math.min(y0,y1-0.05));y1=Math.min(1,Math.max(y1,y0+0.05));
+let w=x1-x0,h=y1-y0;
 if(r){ // lock aspect: h = w*srcA/r in fraction space
 h=w*srcA/r;if(h>1){h=1;w=h*r/srcA;}
 if(drag.corner.includes('t'))y0=y1-h;else y1=y0+h;
@@ -3161,7 +3165,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-26-1600 */
+/* DeepClip studio controls sync v2026-12-26-1630 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
@@ -3188,7 +3192,7 @@ syncSettingsUI();applyDefaults();
   voice.addEventListener('change',syncVoice);syncVoice();}
 })();
 
-/* Audit fix v2026-12-26-1600: previously display-only controls */
+/* Audit fix v2026-12-26-1630: previously display-only controls */
 (function(){
  const bb=document.getElementById('burgerBtn');
  if(bb)bb.onclick=()=>document.getElementById('settingsBtn').click();
