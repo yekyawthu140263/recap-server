@@ -155,7 +155,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-26-1830 */
+/* DeepClip exact-match palette v2026-12-26-1900 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -209,7 +209,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-26-1830 */
+/* DeepClip studio exact match v2026-12-26-1900 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -276,7 +276,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-26-1830 */
+/* Editor preview compact DeepClip match v2026-12-26-1900 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -791,7 +791,7 @@ body{padding-bottom:96px}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-1830</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-1900</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1569,7 +1569,7 @@ curFileName=file?file.name:($('editorName').textContent||'Link Video');
 curFileDur=videoDur||pv.duration||0;
 $('go').disabled=true;$('err').style.display='none';$('done').style.display='none';
 resultBlobUrl='';thumbUrls={};$('phoneFallbackBtn').style.display='none';
-$('manualCard').style.display='none';$('prog').style.display='block';
+$('manualCard').style.display='none';$('prog').style.display='block';if(window.__resetProg)window.__resetProg();if(window.__stopPoll)window.__stopPoll();
 updateProcessing({status:'running',step:'upload',percent:0,step_label:'ဗီဒီယို upload လုပ်နေသည်...'});
 $('progNote').textContent='Upload လုပ်နေချိန် Page မပိတ်ပါနဲ့။ အင်တာနက် ပြတ်ရင် တင်ပြီးသားအပိုင်းတွေကနေ ဆက်တင်ပါမယ်။';
 $('prog').scrollIntoView({behavior:'smooth'});
@@ -1630,11 +1630,12 @@ currentJob=d.job_id;histUpsert(currentJob,{status:'running',name:curFileName,dur
 }catch(e){showErr(e.message);}};
 function fmtDur(s){s=Math.max(0,Math.round(s||0));const m=Math.floor(s/60);
 return m>0?m+' မိနစ် '+(s%60)+' စက္ကန့်':s+' စက္ကန့်';}
-async function poll(){let job;
-try{const r=await fetch('/api/jobs/'+currentJob);job=await r.json();}
+let pollToken=0;window.__stopPoll=()=>{pollToken++;};
+async function poll(){const _tok=++pollToken,_job=currentJob;let job;
+try{const r=await fetch('/api/jobs/'+_job);job=await r.json();if(_tok!==pollToken||_job!==currentJob)return;if(typeof phoneRenderRunning!=='undefined'&&phoneRenderRunning)return;}
 catch(e){$('progWarn').style.display='block';
 $('progWarn').textContent='⚠️ Server နဲ့ ဆက်သွယ်မှု ပြတ်နေတယ် — အင်တာနက် စစ်ပါ၊ ပြန်ဆက်ဖို့ ကြိုးစားနေဆဲ…';
-setTimeout(poll,3000);return;}
+if(_tok===pollToken)setTimeout(poll,3000);return;}
 updateProcessing(job);histUpsert(currentJob,{status:job.status});
 const age=job.age_sec||0,since=job.since_update_sec||0;
 $('progNote').textContent='⏱ ကြာချိန် '+fmtDur(age)+
@@ -1745,9 +1746,12 @@ function setRing(pct){pct=Math.max(0,Math.min(100,Math.round(pct||0)));
 $('ringPct').textContent=pct+'%';
 $('ringFill').style.strokeDashoffset=String(465*(1-pct/100));
 $('pct').textContent=pct+'%';$('fill').style.width=pct+'%';}
+let progMax=0;window.__resetProg=()=>{progMax=0;};
 function updateProcessing(job){
 if(!job||!['error','cancelled'].includes(job.status))$('progAmber').style.display='block';
-const pct=job?job.percent||0:0,cur=stepIndex(job);
+let pct=job?job.percent||0:0;const cur=stepIndex(job);
+if(job&&job.status==='done')pct=100;
+else if(job&&['running','awaiting_translation','phone_ready','queued'].includes(job.status)){pct=Math.max(pct,progMax);progMax=pct;}
 setRing(pct);renderDots(cur,false);
 $('darkTitle').textContent=job&&job.status==='done'?'ပြီးပါပြီ 🎉':'Video လုပ်နေပါသည်...';
 $('darkSub').textContent=(job&&job.step_label)||'စောင့်နေဆဲ';
@@ -1761,7 +1765,7 @@ const _up=job&&(job.step==='upload'||cur===1&&job.status==='running'&&!job.step)
 $('progAmber').textContent=_up?
 '⚠️ ဒီစာမျက်နှာကို မပိတ်ပါနဲ့၊ တခြား app ကို မပြောင်းပါနဲ့၊ ဖုန်းကို lock မလုပ်ပါနဲ့ — Upload လုပ်နေပါတယ်။ အင်တာနက် ပြတ်ရင် Upload အစက ပြန်စရနိုင်ပါတယ်။':
 'ℹ️ Page ပိတ်ထားလည်း Server မှာ ဆက်လုပ်နေပါမည် (Server အိပ်မပျော်သရွေ့)။ ပြီးရင် Job History မှာ ပြန်ကြည့်နိုင်ပါတယ်။ 📱 ဖုန်း Render အဆင့်ရောက်ရင်တော့ Page မပိတ်ပါနဲ့။';}
-function showFailure(msg){
+function showFailure(msg){progMax=0;
 if(window.__pfStopTimer)window.__pfStopTimer();
 $('progWarn').style.display='none';$('progAmber').style.display='none';
 $('prog').style.display='block';setRing(0);renderDots(1,true);
@@ -1896,7 +1900,7 @@ document.querySelectorAll('#renderModeSeg .mode').forEach(el=>{
   };});
 detectPhoneRender().then(()=>resolveRenderMode());
 
-function phoneProgress(pct,label){
+function phoneProgress(pct,label){if(window.__stopPoll)window.__stopPoll();
   updateProcessing({status:'running',step:'render',percent:pct,
     step_label:label});
   $('progAmber').textContent='⚠️ ပိတ်ခြင်း/ပြောင်းခြင်း/Lock မလုပ်ပါနဲ့ — Video ကို သင့်ဖုန်းမှာပဲ ထုတ်နေတာပါ၊ Server မတင်ပါ';
@@ -2716,7 +2720,7 @@ async function pfHttpError(stage,r){
   let detail='';try{const j=await r.clone().json();detail=j.detail||j.error||JSON.stringify(j);}catch(e){try{detail=await r.text();}catch(e2){}}
   const err=new Error(pfDiag(stage,r.status,detail));err.status=r.status;return err;
 }
-function pfStep(pct,step,label,t0,extra){
+function pfStep(pct,step,label,t0,extra){if(window.__stopPoll)window.__stopPoll();
   updateProcessing({status:'running',step:step,percent:pct,step_label:label});
   pfLast={t0:t0,extra:extra};
   const draw=()=>{const el=$('progNote');if(!el||!pfLast)return;
@@ -3073,7 +3077,7 @@ $('go').onclick=async()=>{
   const file=await awaitStableFile();
   const customFont=$('subtitle_font').files[0];
   if(file&&!downloadId&&renderModeChoice==='phone'&&!customFont){
-    try{await phoneFirstFlow(file);return;}
+    try{if(window.__resetProg)window.__resetProg();await phoneFirstFlow(file);return;}
     catch(e){
       if(phoneRenderCancel){showFailure('ရပ်လိုက်ပါပြီ။');return;}
       // Decode/extract failure (HEVC etc.) -> server chunk-upload flow.
@@ -3189,7 +3193,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-26-1830 */
+/* DeepClip studio controls sync v2026-12-26-1900 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
@@ -3216,7 +3220,7 @@ syncSettingsUI();applyDefaults();
   voice.addEventListener('change',syncVoice);syncVoice();}
 })();
 
-/* Audit fix v2026-12-26-1830: previously display-only controls */
+/* Audit fix v2026-12-26-1900: previously display-only controls */
 (function(){
  const bb=document.getElementById('burgerBtn');
  if(bb)bb.onclick=()=>document.getElementById('settingsBtn').click();
@@ -3238,7 +3242,7 @@ syncSettingsUI();applyDefaults();
    summary();};}
 })();
 
-/* 40 sample voices v2026-12-26-1830 */
+/* 40 sample voices v2026-12-26-1900 */
 (function(){
  const V=[["voice01","အသံ 01","Thiha ပုံစံ"],["voice02","အသံ 02","Nilar ပုံစံ"],["voice03","အသံ 03","Thiha ပုံစံ"],["voice04","Recap 04","Nilar ပုံစံ"],["voice05","Recap 05","Nilar ပုံစံ"],["voice06","အသံ 06","Nilar ပုံစံ"],["voice07","အသံ 07","Thiha ပုံစံ"],["voice08","အသံ 08","Nilar ပုံစံ"],["voice09","အသံ 09","Thiha ပုံစံ"],["voice10","အသံ 10","Thiha ပုံစံ"],["voice11","Fast Recap 11","Thiha ပုံစံ"],["voice12","Fast Recap 12","Nilar ပုံစံ"],["voice13","Suspense 13","Thiha ပုံစံ"],["voice14","Drama 14","Nilar ပုံစံ"],["voice15","Storyteller 15","Thiha ပုံစံ"],["voice16","Documentary 16","Thiha ပုံစံ"],["voice17","Animation 17","Nilar ပုံစံ"],["voice18","အသံ 18","Thiha ပုံစံ"],["voice19","အသံ 19","Thiha ပုံစံ"],["voice20","အသံ 20","Nilar ပုံစံ"],["voice21","အသံ 21","Nilar ပုံစံ"],["voice22","အသံ 22","Thiha ပုံစံ"],["voice23","အသံ 23","Nilar ပုံစံ"],["voice24","အသံ 24","Nilar ပုံစံ"],["voice25","အသံ 25","Nilar ပုံစံ"],["voice26","အသံ 26","Thiha ပုံစံ"],["voice27","အသံ 27","Thiha ပုံစံ"],["voice28","အသံ 28","Nilar ပုံစံ"],["voice29","အသံ 29","Thiha ပုံစံ"],["voice30","အသံ 30","Nilar ပုံစံ"],["voice31","အသံ 31","Thiha ပုံစံ"],["voice32","အသံ 32","Thiha ပုံစံ"],["voice33","အသံ 33","Thiha ပုံစံ"],["voice34","အသံ 34","Thiha ပုံစံ"],["voice35","အသံ 35","Nilar ပုံစံ"],["voice36","အသံ 36","Nilar ပုံစံ"],["voice37","အသံ 37","Thiha ပုံစံ"],["voice38","အသံ 38","Nilar ပုံစံ"],["voice39","အသံ 39","Thiha ပုံစံ"],["voice40","အသံ 40","Thiha ပုံစံ"]];
  const vc=document.getElementById('voiceCards'),voice=document.getElementById('voice'),sv=document.getElementById('set_voice');
