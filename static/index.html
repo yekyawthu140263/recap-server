@@ -151,7 +151,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-25-2135 */
+/* DeepClip exact-match palette v2026-12-26-1400 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -166,6 +166,7 @@ input[type=text],input[type=password],select,textarea{border:1.5px solid #d9deeb
 .cropbar .pill{flex:1;text-align:center;background:#fff;color:#101828;border:1px solid #e3e7f2;border-radius:999px;padding:13px 6px;font-size:16px;box-shadow:0 3px 12px rgba(28,39,76,.08);white-space:nowrap}
 .cropbar .pill.dark{background:#0d1b3e;color:#fff;border-color:#0d1b3e}
 .cropbar .pill.black{background:#fff;color:#101828;border:1px solid #e3e7f2}
+.cropbar button.pill{font:inherit;font-weight:800;cursor:pointer}
 .preview{display:none;position:relative}
 .phone{width:min(100%,440px);border-radius:24px;background:#000;box-shadow:0 12px 32px rgba(13,27,62,.28)}
 .cropbox{border:3px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.88)}
@@ -204,7 +205,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-25-2135 */
+/* DeepClip studio exact match v2026-12-26-1400 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -271,7 +272,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-25-2135 */
+/* Editor preview compact DeepClip match v2026-12-26-1400 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -327,7 +328,7 @@ body{padding-bottom:96px}
     <div style="font-size:20px;font-weight:800;word-break:break-all;flex:1" id="editorName">Video</div>
     <div class="note" id="fileMeta" style="margin:0"></div><button class="btn" id="changeVideo" style="flex:none;padding:9px 12px;font-size:14px">↺ Video ပြောင်းမယ်</button>
   </div>
-  <div class="cropbar" id="cropBar"><span class="pill">ဆိုက်ကို ဆွဲရွေးပါ</span><span class="pill dark">⛶ ဖြတ်မယ့်နေရာ</span><button class="pill black" id="cropDonePill">✓ ပြီးပြီ</button></div>
+  <div class="cropbar" id="cropBar"><span class="pill">နေရာကို ဆွဲ၍ ရွေးပါ</span><button class="pill dark" id="cropRemovePill" type="button">ဖြတ်ယူမှု ဖျက်</button><button class="pill black" id="cropDonePill" type="button">ပြီးပြီ</button></div>
   <div class="preview" id="preview">
     <div class="phone" id="phone"><video id="pvBg" playsinline webkit-playsinline muted preload="metadata"></video><img id="pvFrameBg" alt=""><video id="pv" playsinline webkit-playsinline muted preload="metadata"></video><img id="pvFrame" alt="Preview ပုံ"><div class="pvloading" id="pvLoading"><div class="spin"></div><div>Video ဖွင့်နေဆဲ…</div><div style="font-size:13px;font-weight:400" id="pvLoadingName"></div></div><div id="borderPrev"></div><div class="cropbox" id="cropBox"><div class="grid"></div><div class="hd tl" data-c="tl"></div><div class="hd tr" data-c="tr"></div><div class="hd bl" data-c="bl"></div><div class="hd br" data-c="br"></div></div>
       <div class="wm" id="wmPrev">Y&amp;SRECAP</div>
@@ -788,7 +789,7 @@ body{padding-bottom:96px}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-25-2135</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-1400</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -943,7 +944,7 @@ if(v){
 <script>
 const $=id=>document.getElementById(id);
 let downloadId='', blurCount=0, currentJob='';
-const state={mode:'ai',ratio:'9:16',sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.80},
+const state={mode:'ai',ratio:'9:16',ratioChosen:false,sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.80},
 blurBox:{enabled:true,x:0,y:0.70,w:1,h:0.12}}; // full-width default over original subtitles
 let objUrl=''; let videoDur=0, customFontFamily='';
 function getVideoFile(){return window.__ysStableFile||$('video').files[0];}
@@ -952,7 +953,7 @@ let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',pre
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
 segWire('subAlignSeg',v=>{state.sub_align=v;state.sub_pos.x=v==='left'?0.08:v==='right'?0.92:0.5;syncSubPrev();});
-segWire('ratioSeg',v=>{state.ratio=v;$('ratioBadge').textContent=v==='original'?'မူရင်း':v;state.crop=null;applyPreviewMode();if(state.cropMode){defaultCrop();renderCrop();}summary();updateEta();});
+segWire('ratioSeg',v=>{state.ratio=v;state.ratioChosen=(v!=='original');$('ratioBadge').textContent=v==='original'?'မူရင်း':v;state.crop=null;applyPreviewMode();if(state.cropMode){defaultCrop();renderCrop();}summary();updateEta();});
 $('modes').querySelectorAll('.mode').forEach(m=>m.onclick=()=>{
 $('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.classList.add('on');state.mode=m.dataset.v;});
 $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
@@ -993,6 +994,7 @@ $('cropBtn').onclick=()=>{$('fit').value='crop';enterCropMode();summary();};
 $('editBtn').onclick=()=>{$('previewCard').scrollIntoView({behavior:'smooth'});};
 $('doneBtn').onclick=()=>{finishCropToBlur();};
 $('cropDonePill').onclick=()=>{finishCropToBlur();};
+$('cropRemovePill').onclick=()=>{state.crop={x:0,y:0,w:1,h:1};renderCrop();}; // DeepClip: remove crop = full frame, stay in crop mode
 $('fit').onchange=()=>{applyPreviewMode();summary();};
 $('blurOn').onclick=()=>{state.blurBox.enabled=!state.blurBox.enabled;
 $('blurOn').classList.toggle('on',state.blurBox.enabled);syncBlurPrev();summary();};
@@ -1178,7 +1180,7 @@ if($('fit').value==='crop'&&state.crop){const c=state.crop;
 pos=Math.round((c.x+c.w/2)*100)+'% '+Math.round((c.y+c.h/2)*100)+'%';}
 v.style.objectPosition=pos;im.style.objectPosition=pos;}}
 requestAnimationFrame(()=>{renderCrop();syncBlurPrev();});}
-function resetPreviewFrame(){previewAbort=true;frameFor='';frameBusy=false;srcW=0;srcH=0;previewReady=false;if(previewXhr){try{previewXhr.abort();}catch(e){}previewXhr=null;}
+function resetPreviewFrame(){previewAbort=true;frameFor='';posterFor='';posterBusy=false;frameBusy=false;srcW=0;srcH=0;previewReady=false;if(previewXhr){try{previewXhr.abort();}catch(e){}previewXhr=null;}
 previewUploadId='';if(previewPoll){clearInterval(previewPoll);previewPoll=null;}
 const im=$('pvFrame');im.style.display='none';im.removeAttribute('src');
 if(frameUrl){URL.revokeObjectURL(frameUrl);frameUrl='';}
@@ -1253,6 +1255,47 @@ throw new Error('HTTP '+r.status);}
 catch(e){if(attempt===5)throw e;
 await sleep(Math.min(8000,1000*Math.pow(2,attempt-1)));}}
 throw new Error('Upload မအောင်မြင်ပါ');}
+
+// ---- Instant poster frame (head+tail slices only) ----
+// Local decode failed = black preview: the user cannot align the blur
+// box over the original subtitles. Send only first+last 8MB, server
+// extracts the ~1s frame, show it under blur/subtitle overlays at once.
+// Full preview-proxy upload continues in parallel and replaces it.
+let posterFor='',posterBusy=false;
+async function fetchPosterPartial(){
+const f=window.__ysOriginalFile||window.__ysStableFile||($('video').files&&$('video').files[0]);
+if(!f||posterBusy)return;
+const key=f.name+'|'+f.size+'|'+(f.lastModified||0);
+if(posterFor===key)return;
+posterBusy=true;posterFor=key;
+try{
+const SLICE=8*1024*1024,fd=new FormData();
+if(f.size<=SLICE*2){fd.append('head',f,f.name);}
+else{fd.append('head',f.slice(0,SLICE),f.name);
+fd.append('tail',f.slice(f.size-SLICE),f.name);}
+fd.append('total_size',String(f.size));
+fd.append('filename',f.name);fd.append('time_sec','1');
+if($('frameStatus')&&!previewReady)
+$('frameStatus').textContent='Preview ပုံ အရင် ထုတ်နေဆဲ… (Blur ချိန်ဖို့)';
+const r=await fetch('/api/preview-frame-partial',{method:'POST',body:fd});
+if(!r.ok)throw new Error('HTTP '+r.status);
+const blob=await r.blob();
+if(posterFor!==key)return; // file changed meanwhile
+const im=$('pvFrame');
+if(frameUrl)URL.revokeObjectURL(frameUrl);
+frameUrl=URL.createObjectURL(blob);
+const hw=Number(r.headers.get('X-Source-Width')),hh=Number(r.headers.get('X-Source-Height'));
+if(hw&&hh)setSrcDims(hw,hh);
+im.onload=()=>{if(im.naturalWidth&&im.naturalHeight&&!(srcW&&srcH))
+setSrcDims(im.naturalWidth,im.naturalHeight);
+im.style.display='block';
+if(window.__ysHidePvLoading)window.__ysHidePvLoading();
+applyPreviewMode();syncBlurPrev();syncSubPrev();};
+im.src=frameUrl;
+if($('frameStatus')&&!previewReady)
+$('frameStatus').textContent='✅ Preview ပုံ ရပြီ — Blur အကွက်ကို မူရင်းစာတန်းပေါ် ဆွဲချိန်ပါ';
+}catch(e){posterFor='';/* full preview upload still coming */}
+finally{posterBusy=false;}}
 async function fetchPreviewFrame(manual){const f=await awaitStableFile();
 if(!f){if(manual)$('frameStatus').textContent='Video ဖိုင် အရင် ရွေးပါ။';return;}
 const key=f.name+'|'+f.size+'|'+(f.lastModified||0);
@@ -1293,8 +1336,8 @@ $('frameStatus').textContent=d.error||'Preview ထုတ်လို့ မရ�
 else $('frameStatus').textContent='Preview ပြင်နေဆဲ… '+(d.percent||0)+'%';
 }catch(e){/* keep polling; connection may recover */}};
 tick();previewPoll=setInterval(tick,2000);}
-$('frameBtn').onclick=()=>fetchPreviewFrame(true);
-window.addEventListener('ys-preview-failed',()=>fetchPreviewFrame(false));
+$('frameBtn').onclick=()=>{fetchPosterPartial();fetchPreviewFrame(true);};
+window.addEventListener('ys-preview-failed',()=>{fetchPosterPartial();fetchPreviewFrame(false);});
 window.addEventListener('ys-preview-ok',()=>{const v=$('pv');
 if(v.videoWidth)setSrcDims(v.videoWidth,v.videoHeight);applyPreviewMode();});
 
@@ -1306,8 +1349,9 @@ v.addEventListener('play',()=>{if($('phone').classList.contains('blurbg')){bg.cu
 v.addEventListener('pause',()=>bg.pause());
 v.addEventListener('seeked',()=>{try{bg.currentTime=v.currentTime;}catch(e){}});
 setInterval(()=>{if($('phone').classList.contains('blurbg')&&!v.paused&&Math.abs(bg.currentTime-v.currentTime)>0.35){try{bg.currentTime=v.currentTime;}catch(e){}}},1000);})();
-// ---- Crop editor (drag/resize, aspect locked to ratio) ----
-function ratioVal(){const m={'9:16':9/16,'3:4':3/4,'1:1':1,'4:5':4/5,'16:9':16/9};return m[state.ratio]||0;}
+// ---- Crop editor DeepClip style: white rect, 4 corner handles, dark outside, free crop (ratio lock only after user picks ratio) ----
+function ratioVal(){if(!state.ratioChosen)return 0; // DeepClip free crop until user picks a ratio
+const m={'9:16':9/16,'3:4':3/4,'1:1':1,'4:5':4/5,'16:9':16/9};return m[state.ratio]||0;}
 function videoRect(){const ph=$('phone').getBoundingClientRect();
 if(!state.cropMode)return{x:0,y:0,w:ph.width,h:ph.height,phone:ph};
 // Crop mode: ENTIRE source frame inside phone (contain) — letterbox offsets
@@ -1327,7 +1371,7 @@ function enterCropMode(){state.cropMode=true;if(!state.crop)defaultCrop();
 $('cropBar').style.display='flex';
 $('cropBtn').classList.add('on');$('blurBtn').classList.remove('on');
 $('cropHint').style.display='block';
-$('cropHint').textContent='⛶ မြင်ကွင်းအပြည့် ပြထားပါတယ် — Crop အကွက်ကို လက်နဲ့ ဆွဲရွှေ့ပါ၊ ထောင့်အဝိုင်းတွေကို ဆွဲပြီး အရွယ်ချိန်ပါ။ ပြီးရင် ✓ ပြီးပြီ နှိပ်ပါ။';
+$('cropHint').textContent='နေရာကို ဆွဲ၍ ရွေးပါ — အကွက်ကို ဆွဲရွှေ့၊ ထောင့်လေးခုကို ဆွဲပြီး အရွယ်ချိန်ပါ။ ဖြတ်ယူမှု ဖျက် = မူရင်းအပြည့်၊ ပြီးပြီ နှိပ်ရင် ဖြတ်ထားတဲ့ပုံ Blur နောက်ခံနဲ့ ပေါ်မယ်။';
 applyPreviewMode(); // full original frame (contain), then box over it
 $('previewCard').scrollIntoView({behavior:'smooth'});}
 function exitCropMode(){state.cropMode=false;$('cropHint').style.display='none';$('cropBar').style.display='none';
@@ -2981,7 +3025,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-25-2135 */
+/* DeepClip studio controls sync v2026-12-26-1400 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
