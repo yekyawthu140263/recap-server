@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-26-1400"
+VERSION = "v2026-12-26-1430"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -929,7 +929,7 @@ def build_translation_prompt(lines: list[dict], mode: str = "ai", source_languag
         for l in lines)
     mode_note = {
         "pro": " PRO MODE: use richer, more polished storytelling and stronger hooks, still natural spoken Burmese.",
-        "subtitle": " SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions.",
+        "subtitle": " SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions. The ORIGINAL audio is kept and timing is unchanged — subtitles only, no narration voice.",
         "script": " SCRIPT MODE: retell as an engaging recap script in your own words, following the actions in order.",
     }.get(mode, "")
     return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following {"English" if source_language == "en" else "Chinese"} subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
@@ -1283,6 +1283,51 @@ def build_timeline(segments: list[dict], total: float,
     return pieces
 
 
+def build_subtitle_pieces(segments: list[dict], total: float) -> list[dict]:
+    """Subtitle-only timeline: original timing untouched, full coverage
+    0..total at speed 1. Speak pieces carry the Burmese caption; gaps
+    keep the original picture/audio exactly as-is. No TTS, no sync
+    stretching, no fast-forward."""
+    pieces: list[dict] = []
+    cursor = 0.0
+    for seg in sorted(segments, key=lambda s: s["start"]):
+        start = max(cursor, min(float(seg["start"]), total))
+        end = max(start, min(float(seg["end"]), total))
+        if end - start < 0.05:
+            continue
+        if start > cursor + 0.01:
+            pieces.append({"kind": "gap", "start": round(cursor, 3),
+                           "end": round(start, 3),
+                           "out_dur": round(start - cursor, 3),
+                           "speed": 1.0, "text": ""})
+        pieces.append({"kind": "speak", "start": round(start, 3),
+                       "end": round(end, 3),
+                       "out_dur": round(end - start, 3),
+                       "audio_dur": round(end - start, 3),
+                       "speed": 1.0, "text": seg["text"]})
+        cursor = end
+    if total > cursor + 0.01:
+        pieces.append({"kind": "gap", "start": round(cursor, 3),
+                       "end": round(total, 3),
+                       "out_dur": round(total - cursor, 3),
+                       "speed": 1.0, "text": ""})
+    if not pieces:  # no usable segments: whole video, no captions
+        pieces.append({"kind": "gap", "start": 0.0, "end": round(total, 3),
+                       "out_dur": round(total, 3), "speed": 1.0, "text": ""})
+    t = 0.0
+    for pc in pieces:
+        pc["out_start"] = round(t, 3)
+        t += pc["out_dur"]
+    return pieces
+
+
+def has_audio_stream(path: Path) -> bool:
+    r = run(["ffprobe", "-v", "error", "-select_streams", "a",
+             "-show_entries", "stream=index", "-of", "csv=p=0", str(path)],
+            timeout=60)
+    return r.returncode == 0 and bool(r.stdout.strip())
+
+
 def sync_report(pieces: list[dict], narration: Path | None = None,
                 out_path: Path | None = None) -> dict:
     """Max per-line drift + total timeline vs narration/output duration."""
@@ -1447,19 +1492,26 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     if opts.get("sub_font_file") and custom.exists():
         shutil.copyfile(custom, fonts_dir / custom.name)
     fonts = str(fonts_dir)
+    subtitle_mode = opts.get("mode") == "subtitle"
+    src_has_audio = has_audio_stream(source) if subtitle_mode else False
     piece_videos, piece_audios = [], []
     for i, p in enumerate(pieces):
         if progress_cb:
             progress_cb(i, len(pieces))  # per-segment: memory-safe, streamed
-        src_dur = max(0.3, p["end"] - p["start"])
-        out_dur = max(0.3, p["out_dur"])
-        if p["kind"] == "speak":
+        src_dur = max(0.05, p["end"] - p["start"]) if subtitle_mode \
+            else max(0.3, p["end"] - p["start"])
+        out_dur = max(0.05, p["out_dur"]) if subtitle_mode \
+            else max(0.3, p["out_dur"])
+        if subtitle_mode:
+            speed = 1.0  # original timing/audio untouched
+        elif p["kind"] == "speak":
             speed = min(1.25, max(0.85, src_dur / out_dur))
         else:
             speed = src_dur / out_dur  # fast-forward factor
-        # Copyright video-speed: motion faster/slower, segment out_dur
-        # unchanged so narration sync is preserved exactly.
-        speed *= float(opts.get("video_speed_pct") or 100) / 100.0
+        if not subtitle_mode:
+            # Copyright video-speed: motion faster/slower, segment out_dur
+            # unchanged so narration sync is preserved exactly.
+            speed *= float(opts.get("video_speed_pct") or 100) / 100.0
         fade_out = max(0.0, out_dur - 0.08)
         # per-piece ASS: title for the whole piece + this piece's caption
         ass = work / f"subs_{i:03d}.ass"
@@ -1474,9 +1526,11 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
                    # zoom crop can drift a few px; restore exact output size
                    f"scale={w}:{h},"
                    f"tpad=stop_mode=clone:stop_duration={out_dur:.2f},"
-                   f"trim=duration={out_dur:.3f},setpts=PTS-STARTPTS,"
-                   f"fade=t=in:st=0:d=0.08,"
-                   f"fade=t=out:st={fade_out:.3f}:d=0.08[vbase];"
+                   f"trim=duration={out_dur:.3f},setpts=PTS-STARTPTS"
+                   + ("" if subtitle_mode else
+                      f",fade=t=in:st=0:d=0.08,"
+                      f"fade=t=out:st={fade_out:.3f}:d=0.08")
+                   + "[vbase];"
                  + _overlay_chain(opts, w, h, "vbase", ass, fonts))
         seg_out = work / f"piece_{i:03d}.mp4"
         logo_path = work / str(opts.get("logo_file") or "")
@@ -1495,9 +1549,23 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
         if r.returncode != 0:
             raise RuntimeError(f"Render အပိုင်း {i + 1} မအောင်မြင်ပါ။")
         piece_videos.append(seg_out)
-        # matching audio piece: narration, or silence over fast-forward
+        # matching audio piece: subtitle mode = ORIGINAL audio slice;
+        # recap = narration, or silence over fast-forward
         aud_out = work / f"piece_{i:03d}.wav"
-        if p["kind"] == "speak":
+        if subtitle_mode:
+            if src_has_audio:
+                r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                         "-threads", "1", "-ss", f"{p['start']:.3f}",
+                         "-i", str(source), "-t", f"{out_dur:.3f}",
+                         "-map", "0:a:0",
+                         "-af", f"apad,atrim=duration={out_dur:.3f}",
+                         "-ac", "2", "-ar", "48000", str(aud_out)])
+            else:
+                r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                         "-threads", "1", "-f", "lavfi", "-i",
+                         "anullsrc=r=48000:cl=stereo",
+                         "-t", f"{out_dur:.3f}", str(aud_out)])
+        elif p["kind"] == "speak":
             af = (f"apad,atrim=duration={out_dur:.3f},"
                   f"afade=t=in:st=0:d=0.05,"
                   f"afade=t=out:st={max(0.0, out_dur - 0.05):.3f}:d=0.05")
@@ -1526,8 +1594,10 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     alist = work / "audios.txt"
     alist.write_text("".join(f"file '{p.name}'\n" for p in piece_audios))
     narration = work / "narration_mix.wav"
+    _af = (f"apad,atrim=duration={total_out:.3f}" if subtitle_mode else
+           f"loudnorm=I=-14:TP=-1.5:LRA=11,apad,atrim=duration={total_out:.3f}")
     r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-f", "concat", "-safe", "0", "-i", str(alist),
-             "-af", f"loudnorm=I=-14:TP=-1.5:LRA=11,apad,atrim=duration={total_out:.3f}",
+             "-af", _af,
              "-ar", "48000", str(narration)])
     if r.returncode != 0:
         raise RuntimeError("Narration အသံ ဆက်လို့ မရပါ။")
@@ -1545,7 +1615,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
 def timeline_text(pieces: list[dict]) -> str:
     lines = []
     for p in pieces:
-        kind = "🎙 ပြော" if p["kind"] == "speak" else f"⏩ မြန်ကျော် {p.get('speed', '')}x"
+        kind = "🎙 ပြော" if p["kind"] == "speak" else ("🎬 မူရင်း" if p.get("speed")==1.0 else f"⏩ မြန်ကျော် {p.get('speed', '')}x")
         lines.append(f"[{p['start']:.1f}-{p['end']:.1f}s] {kind} "
                      f"→ {p['out_dur']:.1f}s {p['text'][:80]}")
     return "\n".join(lines)
@@ -1635,11 +1705,14 @@ def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
     for pc in pieces:
         src_dur = max(0.3, pc["end"] - pc["start"])
         out_dur = max(0.3, pc["out_dur"])
-        if pc["kind"] == "speak":
+        if opts.get("mode") == "subtitle":
+            speed = 1.0
+        elif pc["kind"] == "speak":
             speed = min(1.25, max(0.85, src_dur / out_dur))
+            speed *= float(opts.get("video_speed_pct") or 100) / 100.0
         else:
             speed = src_dur / out_dur
-        speed *= float(opts.get("video_speed_pct") or 100) / 100.0
+            speed *= float(opts.get("video_speed_pct") or 100) / 100.0
         plan_pieces.append({
             "kind": pc["kind"], "start": pc["start"], "end": pc["end"],
             "out_start": round(t, 3), "out_dur": out_dur,
@@ -1655,7 +1728,7 @@ def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
         "watermark_size", "watermark_opacity", "logo_on", "sub_font",
         "sub_size", "sub_color", "sub_outline", "sub_outline_color",
         "sub_bottom_pct", "sub_align", "sub_pos_x", "sub_pos_y",
-        "trim_start", "trim_end")}
+        "trim_start", "trim_end", "mode")}
     return {
         "job_id": job_id, "title": narration["title"],
         "width": w, "height": h, "fps": 30, "quality": quality,
@@ -1732,6 +1805,73 @@ def _finish_job(job_id: str, narration: dict) -> None:
         caption_full = (narration["caption"] + "\n"
                         + " ".join(narration.get("hashtags") or []))
         step(3)
+        if opts.get("mode") == "subtitle":
+            # Subtitle-only: NO Thiha/TTS. Original audio + original
+            # timing, Burmese captions burned at transcript times.
+            set_job(job_id, step="voice", percent=60,
+                    step_label="📝 Subtitle Mode — မူရင်းအသံ ထားပြီး "
+                               "မြန်မာစာတန်း ထိုးမယ် (အသံ မထုတ်ပါ)",
+                    voice_done=0,
+                    voice_total=len(narration["segments"]), log=log)
+            segments = narration["segments"]
+            voice_label = "မူရင်းအသံ (Subtitle Mode)"
+            log.append("📝 Subtitle Mode: Thiha အသံ မထုတ်ပါ — "
+                       "မူရင်းအသံ + မူရင်းအချိန် အတိုင်း "
+                       "မြန်မာစာတန်းပဲ ထိုးမယ်။")
+            step(4)
+            pieces = build_subtitle_pieces(segments, total)
+            timeline = [{"kind": p["kind"], "start": p["start"],
+                         "end": p["end"], "out_dur": p["out_dur"],
+                         "text": p["text"], "speed": p.get("speed")}
+                        for p in pieces]
+            (work / "narration.txt").write_text(
+                "\n\n".join(sg["text"] for sg in segments)
+                + "\n\n--- Timeline ---\n" + timeline_text(pieces),
+                encoding="utf-8")
+            (work / "caption.txt").write_text(
+                f"{narration['title']}\n\n{caption_full}", encoding="utf-8")
+            set_job(job_id, title=narration["title"],
+                    caption=caption_full,
+                    hashtags=narration.get("hashtags"),
+                    timeline=timeline, voice_used=voice_label, log=log)
+            ctx["narration"] = narration
+            ctx["pieces"] = pieces
+            ctx["segments"] = segments
+            save_context(job_id)
+            step(5)
+            if opts.get("render_mode") == "phone":
+                set_job(job_id, step_label="📱 ဖုန်း Fast render အတွက် ပြင်နေဆဲ…",
+                        percent=80, log=log)
+                # Original audio as the plan audio (full length).
+                if has_audio_stream(video):
+                    r = run(["ffmpeg", "-nostats", "-loglevel", "error",
+                             "-y", "-threads", "1", "-i", str(video),
+                             "-map", "0:a:0", "-ac", "2", "-ar", "48000",
+                             str(work / "narration_mix.wav")])
+                    if r.returncode != 0:
+                        raise RuntimeError("မူရင်းအသံ ထုတ်လို့ မရပါ။")
+                else:
+                    run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                         "-threads", "1", "-f", "lavfi", "-i",
+                         "anullsrc=r=48000:cl=stereo", "-t", f"{total:.3f}",
+                         str(work / "narration_mix.wav")])
+                _write_srt_mp3(work, pieces)
+                plan = _phone_plan(job_id, video, opts, pieces, narration)
+                log.append("📱 Phone Hardware Render plan အဆင်သင့် — "
+                           "မူရင်းအသံနဲ့ ဖုန်းမှာ Render ဆက်လုပ်မယ်။")
+                set_job(job_id, status="phone_ready", percent=83,
+                        step="render",
+                        step_label="📱 ဖုန်းမှာ Fast render လုပ်ဖို့ အဆင်သင့်",
+                        duration=plan["total_out"], log=log, plan=plan,
+                        encoder="phone-hardware",
+                        output_width=plan["width"],
+                        output_height=plan["height"], output_fps=30,
+                        output_quality=opts.get("output_quality", "fast"),
+                        output_size=f"{plan['width']}x{plan['height']}")
+                keep_ctx = True
+                return
+            _do_server_render(job_id)
+            return
         _voice_t0 = time.time()
         _voice_total = len(narration["segments"])
         def _voice_progress(done: int, total_lines: int) -> None:
@@ -2984,8 +3124,8 @@ def server_render_fallback(job_id: str):
         raise HTTPException(404, "Job မတွေ့ပါ — အစက ပြန်စပါ။")
     if job.get("status") == "done":
         return {"ok": True, "status": "done"}
-    if not ctx or not ctx.get("pieces"):
-        raise HTTPException(400, "Server Render ဆက်လုပ်လို့ မရပါ — Job အစက ပြန်စပါ။")
+    if not ctx or not ctx.get("pieces") or not ctx.get("video"):
+        raise HTTPException(400, "Server Render ဆက်လုပ်လို့ မရပါ — Video က ဖုန်းထဲမှာပဲ ရှိလို့ ☁️ Server mode နဲ့ အစက ပြန်စပါ။")
     cancelled_jobs.discard(job_id)
     def _run() -> None:
         try:
@@ -3169,30 +3309,58 @@ async def phone_plan(payload: dict):
     """Phone computed pieces -> server mixes narration audio only and
     returns the WebCodecs render plan. Source video stays on the phone."""
     payload = payload or {}
+    opts = clean_options({**(payload.get("options") or {}),
+                          "render_mode": "phone"})
+    subtitle_mode = opts.get("mode") == "subtitle"
     job_id = str(payload.get("job_id") or "")
     ctx = job_contexts.get(job_id)
+    if subtitle_mode and not (ctx and ctx.get("phone_first")):
+        # Subtitle-only phone-first: no TTS batch ever ran, so there is
+        # no prior job. Create it here; original audio stays on phone.
+        job_id = uuid.uuid4().hex[:12]
+        ctx = {"opts": opts, "segments": [], "phone_first": True,
+               "voice_label": "မူရင်းအသံ (Subtitle Mode)", "log": []}
+        job_contexts[job_id] = ctx
+        (JOBS_DIR / job_id).mkdir(parents=True, exist_ok=True)
+        set_job(job_id, status="running", step="render", percent=83,
+                step_label="📝 Subtitle Mode — မူရင်းအသံနဲ့ စာတန်းထိုးမယ်",
+                created=time.time(), updated_at=time.time(), log=[])
     if not ctx or not ctx.get("phone_first"):
         raise HTTPException(404, "Job မတွေ့ပါ — အစက ပြန်စပါ။")
     pieces_in = payload.get("pieces") or []
     if not pieces_in or len(pieces_in) > 800:
         raise HTTPException(400, "Sync plan မှားနေပါတယ်။")
-    opts = clean_options({**(payload.get("options") or {}),
-                          "render_mode": "phone"})
-    segs = sorted(ctx["segments"], key=lambda x: x.get("_idx", 0))
+    if subtitle_mode:
+        segs = [{"start": float(sg.get("start") or 0),
+                 "end": float(sg.get("end") or 0),
+                 "text": str(sg.get("text") or "").strip()[:600]}
+                for sg in (payload.get("segments") or [])]
+        segs = [s for s in segs if s["text"] and s["end"] > s["start"]]
+        if not segs or len(segs) > 400:
+            raise HTTPException(400, "စာတန်း စာကြောင်း မရပါ။")
+        ctx["segments"] = segs
+    else:
+        segs = sorted(ctx["segments"], key=lambda x: x.get("_idx", 0))
     pieces, speak_i = [], 0
     for pc in pieces_in:
         kind = "speak" if pc.get("kind") == "speak" else "gap"
         piece = {"kind": kind, "start": float(pc.get("start") or 0),
                  "end": float(pc.get("end") or 0),
                  "out_start": float(pc.get("out_start") or 0),
-                 "out_dur": max(0.3, float(pc.get("out_dur") or 0.3)),
-                 "speed": float(pc.get("speed") or 1),
+                 "out_dur": max(0.05 if subtitle_mode else 0.3,
+                                float(pc.get("out_dur") or 0.3)),
+                 "speed": 1.0 if subtitle_mode
+                 else float(pc.get("speed") or 1),
                  "text": str(pc.get("text") or "")}
         if kind == "speak":
             if speak_i >= len(segs):
                 raise HTTPException(400, "Sync plan စာကြောင်း မကိုက်ပါ။")
-            piece["audio"] = segs[speak_i]["audio"]
-            piece["audio_dur"] = segs[speak_i]["audio_dur"]
+            if subtitle_mode:
+                piece["audio_dur"] = piece["out_dur"]
+                piece["text"] = piece["text"] or segs[speak_i]["text"]
+            else:
+                piece["audio"] = segs[speak_i]["audio"]
+                piece["audio_dur"] = segs[speak_i]["audio_dur"]
             speak_i += 1
         pieces.append(piece)
     title = str(payload.get("title") or "ဇာတ်လမ်း Recap")[:60]
@@ -3200,8 +3368,10 @@ async def phone_plan(payload: dict):
     hashtags = [str(t) for t in (payload.get("hashtags") or [])][:6]
     caption_full = caption + ("\n" + " ".join(hashtags) if hashtags else "")
     work = JOBS_DIR / job_id
+    work.mkdir(parents=True, exist_ok=True)
     log = list(ctx.get("log") or [])
-    await asyncio.to_thread(_build_audio_mix, pieces, work)
+    if not subtitle_mode:
+        await asyncio.to_thread(_build_audio_mix, pieces, work)
     _write_srt_mp3(work, pieces)
     (work / "narration.txt").write_text(
         "\n\n".join(sg["text"] for sg in segs) + "\n\n--- Timeline ---\n"
@@ -3222,6 +3392,9 @@ async def phone_plan(payload: dict):
                f"(diff {sy.get('narration_diff_ms','?')}ms)")
     log.append("📱 Phone-first: Video မတင်ဘဲ အသံသေးသေးပဲ တင်ပြီး "
                "ဖုန်းမှာ Fast render လုပ်မယ်။")
+    if subtitle_mode:
+        log.append("📝 Subtitle Mode: Thiha မထုတ်ပါ — ဖုန်းထဲက "
+                   "မူရင်းအသံကို ဒီအတိုင်း သုံးမယ်။")
     safe_opts = {k: opts.get(k) for k in (
         "ratio", "fit", "output_quality", "crop_x", "crop_y", "crop_w",
         "crop_h", "zoom", "hflip", "video_speed_pct", "brightness",
@@ -3232,7 +3405,7 @@ async def phone_plan(payload: dict):
         "watermark_size", "watermark_opacity", "logo_on", "sub_font",
         "sub_size", "sub_color", "sub_outline", "sub_outline_color",
         "sub_bottom_pct", "sub_align", "sub_pos_x", "sub_pos_y",
-        "trim_start", "trim_end")}
+        "trim_start", "trim_end", "mode")}
     plan = {"job_id": job_id, "title": title, "width": w, "height": h,
             "fps": 30, "quality": quality,
             "bitrate": 8000000 if quality == "hd" else 2500000,
@@ -3242,7 +3415,9 @@ async def phone_plan(payload: dict):
                         "out_start", "out_dur", "speed", "text")}
                        for p in pieces],
             "options": safe_opts, "source_url": "", "phone_first": True,
-            "audio_url": f"/api/jobs/{job_id}/download/narration.mp3",
+            "original_audio": subtitle_mode,
+            "audio_url": "" if subtitle_mode else
+            f"/api/jobs/{job_id}/download/narration.mp3",
             "logo_url": "",
             "font_url": f"/fonts/{FONT_FILES.get(opts.get('sub_font','a13'), 'A13-WenYoe.ttf')}",
             "font_family": ""}
