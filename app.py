@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-26-2300"
+VERSION = "v2026-12-26-2400"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -166,8 +166,15 @@ GAP_MIN = 1.2          # gaps shorter than this are kept at 1x (never jump-cut:
 # the narration. Short Burmese is slowed a little to spread over the
 # segment (then silence); long Burmese is sped a little to fit, and only
 # beyond that does the piece extend (video slows, never freezes early).
-SYNC_AUDIO_TEMPO_MIN = 0.85
-SYNC_AUDIO_TEMPO_MAX = 1.35
+SYNC_AUDIO_TEMPO_MIN = 0.75
+SYNC_AUDIO_TEMPO_MAX = 1.45
+# v2400 exact-anchor sync: transcript lines are short (<=4s) and anchored
+# to WORD timestamps, so narration content cannot span a long merged cue
+# and start describing later action early / finish long before it.
+LINE_MAX_DUR = 4.0
+LINE_MERGE_GAP = 0.35   # only merge cues separated by a breath, never fold
+                        # a real pause (silence) into a speaking line
+WORD_PAUSE_SPLIT = 0.5  # Whisper: split a segment at word gaps > this
 
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="Y&S Recap Server")
@@ -838,11 +845,41 @@ def transcribe(wav: Path, progress_cb=None) -> list[dict]:
             try:
                 segments, _info = model.transcribe(
                     str(chunk), beam_size=1, best_of=1, vad_filter=True,
-                    vad_parameters={"min_silence_duration_ms": 500},
+                    # speech_pad_ms default is 400: segment boundaries sat
+                    # 0.4s into the silence either side, so narration
+                    # started before the actor spoke. 100ms pad + word
+                    # timestamps below anchor lines to the actual voice.
+                    vad_parameters={"min_silence_duration_ms": 300,
+                                    "speech_pad_ms": 100},
                     condition_on_previous_text=False,
-                    word_timestamps=False, temperature=0.0)
-                local = [{"start": s.start, "end": s.end, "text": s.text}
-                         for s in segments]
+                    word_timestamps=True, temperature=0.0)
+                local = []
+                for s in segments:
+                    words = [w for w in (getattr(s, "words", None) or [])
+                             if str(getattr(w, "word", "")).strip()]
+                    if not words:
+                        local.append({"start": s.start, "end": s.end,
+                                      "text": s.text})
+                        continue
+                    # Anchor to first/last WORD (not the padded segment)
+                    # and split at real pauses inside the segment, so a
+                    # pause is a gap piece, not folded into speech.
+                    cur = None
+                    for w in words:
+                        wt = str(w.word).strip()
+                        if cur is None:
+                            cur = {"start": float(w.start),
+                                   "end": float(w.end), "text": wt}
+                        elif float(w.start) - cur["end"] > WORD_PAUSE_SPLIT:
+                            local.append(cur)
+                            cur = {"start": float(w.start),
+                                   "end": float(w.end), "text": wt}
+                        else:
+                            cur["end"] = float(w.end)
+                            cur["text"] += ("" if cur["text"].endswith(
+                                (" ", "。", "，")) else " ") + wt
+                    if cur:
+                        local.append(cur)
                 del segments, _info
             finally:
                 if chunk != wav:
@@ -870,38 +907,63 @@ ASSEMBLYAI_BASE = "https://api.assemblyai.com"
 
 
 def _assembly_segments(data: dict) -> list[dict]:
-    """AssemblyAI utterances/words (milliseconds) -> [{start,end,text}]."""
-    out = []
-    for u in data.get("utterances") or []:
-        text = str(u.get("text") or "").strip()
-        if text:
-            out.append({"start": round(float(u.get("start", 0)) / 1000, 2),
-                        "end": round(float(u.get("end", 0)) / 1000, 2),
-                        "text": text})
-    if out:
-        return [x for x in out if x["end"] > x["start"]]
-    # Group words into speakable cues: pause >0.8s, sentence end, or ~8s.
-    cur = None
+    """AssemblyAI words (milliseconds) -> [{start,end,text}].
+
+    v2400: WORD timestamps first. The old code preferred utterances
+    (whole speaker turns, often 10-30s) and then split them into fake
+    equal slices, so narration anchors were invented, not measured.
+    Words are grouped into short cues: break on a pause >0.35s, a
+    speaker change, a sentence end, or LINE_MAX_DUR seconds.
+    Utterances are only a fallback when no words are present."""
+    words = []
     for w in data.get("words") or []:
         text = str(w.get("text") or "").strip()
-        if not text:
+        if text:
+            words.append((float(w.get("start", 0)) / 1000,
+                          float(w.get("end", 0)) / 1000, text,
+                          w.get("speaker")))
+    out: list[dict] = []
+    cur = None
+    for start, end, text, speaker in words:
+        if end <= start:
             continue
-        start, end = float(w.get("start", 0)) / 1000, float(w.get("end", 0)) / 1000
-        if cur is None:
-            cur = {"start": start, "end": end, "text": text}
-        elif start - cur["end"] > 0.8 or end - cur["start"] > 8:
-            out.append(cur)
-            cur = {"start": start, "end": end, "text": text}
+        brk = False
+        if cur is not None:
+            if start - cur["end"] > LINE_MERGE_GAP:
+                brk = True
+            elif speaker is not None and cur.get("speaker") is not None \
+                    and speaker != cur["speaker"] \
+                    and cur["end"] - cur["start"] >= 1.0:
+                brk = True
+            elif end - cur["start"] > LINE_MAX_DUR \
+                    and cur["end"] - cur["start"] >= 1.5:
+                brk = True
+        if cur is None or brk:
+            if cur:
+                out.append(cur)
+            cur = {"start": start, "end": end, "text": text,
+                   "speaker": speaker}
         else:
-            cur["end"] = end
-            cur["text"] += ("" if cur["text"].endswith((" ", "。", "，")) else " ") + text
-        if cur["text"].rstrip().endswith((".", "。", "!", "?", "！", "？")) and cur["end"] - cur["start"] >= 2:
+            cur["end"] = max(cur["end"], end)
+            cur["text"] += ("" if cur["text"].endswith(
+                (" ", "。", "，")) else " ") + text
+        if cur["text"].rstrip().endswith((".", "。", "!", "?", "！", "？")) \
+                and cur["end"] - cur["start"] >= 1.2:
             out.append(cur)
             cur = None
     if cur:
         out.append(cur)
-    return [{"start": round(x["start"], 2), "end": round(x["end"], 2),
-             "text": x["text"].strip()} for x in out if x["end"] > x["start"]]
+    if out:
+        return [{"start": round(x["start"], 3), "end": round(x["end"], 3),
+                 "text": x["text"].strip()}
+                for x in out if x["end"] > x["start"]]
+    for u in data.get("utterances") or []:
+        text = str(u.get("text") or "").strip()
+        if text:
+            out.append({"start": round(float(u.get("start", 0)) / 1000, 3),
+                        "end": round(float(u.get("end", 0)) / 1000, 3),
+                        "text": text})
+    return [x for x in out if x["end"] > x["start"]]
 
 
 def transcribe_assemblyai(wav: Path, api_key: str, source_language: str = "auto",
@@ -991,20 +1053,33 @@ def non_speaking_ranges(speaking: list[dict], total: float) -> list[dict]:
 
 
 def merge_transcript_lines(transcript: list[dict]) -> list[dict]:
-    """Merge very short whisper cues into speakable lines, IDs sequential.
-    A line is extended while it is under 2s and the next cue starts within
-    1s; merged lines are capped at about 8s so sync stays precise."""
+    """Merge very short cues into speakable lines, IDs sequential.
+
+    v2400 exact anchors: a line is at most LINE_MAX_DUR (4s) — the old
+    8s cap let one narration line describe action spread over 8s of
+    picture. Short cues merge only across a breath (<0.35s, was 0.8s)
+    and only up to 3.5s total, so real pauses stay gap pieces and the
+    next line still starts exactly when the actor starts speaking.
+    Overlapping cues are clamped to the previous line end (fully
+    overlapped text folds into that line) instead of truncating the
+    segment head later in build_timeline."""
     lines: list[dict] = []
     for s in sorted(transcript, key=lambda x: x["start"]):
         start, end, text = float(s["start"]), float(s["end"]), s["text"].strip()
         if not text or end <= start:
             continue
-        # Split cues longer than 8s proportionally; silence gaps >=0.8s
-        # stay separate lines (never folded into speech).
+        if lines and start < lines[-1]["end"]:
+            if end <= lines[-1]["end"] + 0.05:
+                lines[-1]["text"] += text
+                continue
+            start = lines[-1]["end"]
+        # Split cues longer than LINE_MAX_DUR proportionally (only a
+        # fallback now: word-anchored cues rarely exceed it); silence
+        # gaps stay separate lines, never folded into speech.
         parts = [(start, end, text)]
-        if end - start > 8.0:
+        if end - start > LINE_MAX_DUR:
             import math
-            n = math.ceil((end - start) / 8.0)
+            n = math.ceil((end - start) / LINE_MAX_DUR)
             parts = [(start + (end - start) * i / n,
                       start + (end - start) * (i + 1) / n,
                       text[len(text) * i // n:len(text) * (i + 1) // n].strip() or text)
@@ -1012,8 +1087,8 @@ def merge_transcript_lines(transcript: list[dict]) -> list[dict]:
         for ps, pe, pt in parts:
             gap = ps - lines[-1]["end"] if lines else 99.0
             if (lines and lines[-1]["end"] - lines[-1]["start"] < 2.0
-                    and 0 <= gap < 0.8
-                    and pe - lines[-1]["start"] <= 4.0):  # cap 4s: merged text must not speak later content early
+                    and 0 <= gap < LINE_MERGE_GAP
+                    and pe - lines[-1]["start"] <= 3.5):
                 lines[-1]["end"] = pe
                 lines[-1]["text"] += pt
             else:
@@ -1021,6 +1096,8 @@ def merge_transcript_lines(transcript: list[dict]) -> list[dict]:
     for i, line in enumerate(lines, 1):
         line["id"] = i
         line["duration"] = round(line["end"] - line["start"], 1)
+        line["start"] = round(line["start"], 3)
+        line["end"] = round(line["end"], 3)
     return lines
 
 
@@ -1038,11 +1115,11 @@ def build_translation_prompt(lines: list[dict], mode: str = "ai", source_languag
     _out = {"en": "natural spoken English (English only)",
             "th": "natural spoken Thai (Thai script only)"}.get(output_language)
     if _out:
-        return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following {"English" if source_language == "en" else "Chinese"} subtitles into {_out}. Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration, but do NOT make it much shorter than its Duration either: use the full Duration naturally so the spoken line covers the same moment as the original line, never finishing the meaning long before the picture reaches it. Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+        return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following {"English" if source_language == "en" else "Chinese"} subtitles into {_out}. Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration, but do NOT make it much shorter than its Duration either: use the full Duration naturally so the spoken line covers the same moment as the original line, never finishing the meaning long before the picture reaches it. Each translation must begin with the content of that exact moment: no lead-in or recap of the previous line, and do not preview the next line's content early. Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Inputs:
 {inputs}"""
-    return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following {"English" if source_language == "en" else "Chinese"} subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration, but do NOT make it much shorter than its Duration either: use the full Duration naturally so the spoken Burmese covers the same moment as the original line, never finishing the meaning long before the picture reaches it. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+    return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following {"English" if source_language == "en" else "Chinese"} subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration, but do NOT make it much shorter than its Duration either: use the full Duration naturally so the spoken Burmese covers the same moment as the original line, never finishing the meaning long before the picture reaches it. Each translation must begin with the content of that exact moment: no lead-in or recap of the previous line, and do not preview the next line's content early. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Inputs:
 {inputs}"""
@@ -1312,9 +1389,9 @@ def synthesize_segments(segments: list[dict], work: Path,
         # Trim head/tail silence so measured duration = actual speech;
         # segment out_dur then matches narration exactly (no drift).
         af = ("silenceremove=start_periods=1:start_threshold=-45dB:"
-              "start_silence=0.03,areverse,"
+              "start_silence=0.01,areverse,"
               "silenceremove=start_periods=1:start_threshold=-45dB:"
-              "start_silence=0.03,areverse," + clarity_chain(opts["clarity"])
+              "start_silence=0.01,areverse," + clarity_chain(opts["clarity"])
               + (formant_chain(opts) if used_voice != "gtts" else ""))
         if used_voice == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
             af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
@@ -1364,8 +1441,8 @@ def sync_speak_timing(src_dur: float, audio_dur: float) -> tuple[float, float]:
     output and the piece is never shorter than the segment, so the
     picture is never sped up or trimmed ahead of the narration:
     - Burmese shorter than the segment: slow it toward filling the
-      segment (atempo >= 0.85), silence pads the rest, video plays 1x.
-    - Burmese longer: speed it toward fitting (atempo <= 1.35); only
+      segment (atempo >= 0.75), silence pads the rest, video plays 1x.
+    - Burmese longer: speed it toward fitting (atempo <= 1.45); only
       beyond that does the piece extend past the segment, slowing the
       video instead of freezing it while narration runs ahead."""
     src = max(0.3, float(src_dur))
@@ -1374,7 +1451,9 @@ def sync_speak_timing(src_dur: float, audio_dur: float) -> tuple[float, float]:
         tempo = max(SYNC_AUDIO_TEMPO_MIN, audio / src)
         return round(src, 3), round(tempo, 4)
     tempo = min(SYNC_AUDIO_TEMPO_MAX, audio / src)
-    return round(max(src, audio / tempo), 3), round(tempo, 4)
+    import math
+    # Ceil to ms so spoken audio never exceeds the piece by rounding.
+    return math.ceil(max(src, audio / tempo) * 1000) / 1000, round(tempo, 4)
 
 
 def piece_audio_tempo(pc: dict) -> float:
@@ -1391,7 +1470,7 @@ def caption_duration(pc: dict) -> float:
 
     A recap piece can be longer than the narration itself: when the
     Burmese line is much shorter than its original segment, sync slows
-    it only to the 0.85 tempo floor and silence pads the rest of the
+    it only to the 0.75 tempo floor and silence pads the rest of the
     piece. The caption must end with the spoken line, not linger
     through that silence (and the following gap) until the next line.
     Subtitle pieces carry audio_dur == out_dur, so they keep the full
@@ -1555,8 +1634,16 @@ def sync_report(pieces: list[dict], narration: Path | None = None,
               for pc in pieces if pc["kind"] == "speak"]
     speak_speeds = [speak_video_speed(pc) for pc in pieces
                     if pc["kind"] == "speak"]
+    # v2400 anchor stats: narration onset is placed at each piece start
+    # by construction (audio piece concatenated in timeline order);
+    # end_gap = silence pad after a short line before the segment ends.
+    end_gaps = [max(0.0, pc["out_dur"] - pc.get("audio_dur", pc["out_dur"])
+                    / piece_audio_tempo(pc)) * 1000
+                for pc in pieces if pc["kind"] == "speak"]
     rep = {"total_out": total,
            "max_drift_ms": round(max(drifts) if drifts else 0.0, 1),
+           "max_end_gap_ms": round(max(end_gaps) if end_gaps else 0.0, 1),
+           "speak_lines": sum(1 for pc in pieces if pc["kind"] == "speak"),
            "max_speak_video_speed": max(speak_speeds) if speak_speeds else 1.0,
            "kept_small_gaps": sum(1 for pc in pieces
                                   if pc["kind"] == "gap"
@@ -1778,6 +1865,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     subtitle_mode = opts.get("mode") == "subtitle"
     src_has_audio = has_audio_stream(source) if subtitle_mode else False
     piece_videos, piece_audios = [], []
+    cum_out = 0.0  # v2400: cumulative frame allocation (see below)
     for i, p in enumerate(pieces):
         if progress_cb:
             progress_cb(i, len(pieces))  # per-segment: memory-safe, streamed
@@ -1806,11 +1894,20 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
         # Scale early: crop box first, fit-scale to output size, THEN
         # copyright zoom/eq/hue at output resolution (not source 4K).
         fps = OUTPUT_QUALITIES.get(quality, {}).get("fps", 30)
-        graph = (f"[0:v]{crop_f}setpts=PTS/{speed:.4f}[in];"
+        # Exact frame count from the CUMULATIVE timeline: rounding each
+        # piece independently (trim=duration) let concat-copy video
+        # drift up to half a frame per piece against the exact audio
+        # timeline — seconds over a long video. Allocating frames
+        # cumulatively keeps every piece boundary within half a frame
+        # of its audio anchor, with no accumulation.
+        piece_frames = max(1, round((cum_out + out_dur) * fps)
+                           - round(cum_out * fps))
+        cum_out += out_dur
+        graph = (f"[0:v]{crop_f}setpts=(PTS-STARTPTS)/{speed:.4f}[in];"
                  + fit_filter(w, h, eff_fit, float(opts.get("zoom") or 1) if eff_fit == "crop" else 1.0).replace("[out]", "[fit]")
                  + f";[fit]fps={fps},{copyright_filter(opts, w, h, skip_zoom=(eff_fit == "crop"))}"
-                   f"tpad=stop_mode=clone:stop_duration={out_dur:.2f},"
-                   f"trim=duration={out_dur:.3f},setpts=PTS-STARTPTS"
+                   f"tpad=stop_mode=clone:stop_duration={out_dur + 1:.2f},"
+                   f"trim=end_frame={piece_frames},setpts=PTS-STARTPTS"
                    # v2300: per-piece video fades dropped in fast mode
                    # (full-frame alpha pass per piece; audio fade stays)
                    + ("" if subtitle_mode or quality == "fast" else
@@ -1826,8 +1923,8 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
                        and logo_path.exists() else [])
         r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
                  "-threads", str(FFMPEG_THREADS),
-                 "-ss", f"{p['start']:.2f}",
-                 "-t", f"{src_dur:.2f}", "-i", str(source), *logo_inputs, "-an",
+                 "-ss", f"{p['start']:.3f}",
+                 "-t", f"{src_dur:.3f}", "-i", str(source), *logo_inputs, "-an",
                  "-filter_complex", graph,
                  "-filter_complex_threads", str(FFMPEG_THREADS),
                  "-map", "[vout]", *enc,
@@ -1855,7 +1952,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
             _tempo = piece_audio_tempo(p)
             af = ((f"atempo={_tempo:.4f}," if abs(_tempo - 1.0) > 0.001 else "")
                   + f"apad,atrim=duration={out_dur:.3f},"
-                  f"afade=t=in:st=0:d=0.05,"
+                  f"afade=t=in:st=0:d=0.02,"
                   f"afade=t=out:st={max(0.0, out_dur - 0.05):.3f}:d=0.05")
             r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-i", str(p["audio"]), "-af", af,
                      "-ac", "1", "-ar", "48000", str(aud_out)])
@@ -1952,7 +2049,7 @@ def _build_audio_mix(pieces: list[dict], work: Path) -> Path:
             _tempo = piece_audio_tempo(pc)
             af = ((f"atempo={_tempo:.4f}," if abs(_tempo - 1.0) > 0.001 else "")
                   + f"apad,atrim=duration={out_dur:.3f},"
-                  f"afade=t=in:st=0:d=0.05,"
+                  f"afade=t=in:st=0:d=0.02,"
                   f"afade=t=out:st={max(0.0, out_dur - 0.05):.3f}:d=0.05")
             r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
                      "-threads", "1", "-i", str(pc["audio"]), "-af", af,
@@ -2009,6 +2106,9 @@ def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
         plan_pieces.append({
             "kind": pc["kind"], "start": pc["start"], "end": pc["end"],
             "out_start": round(t, 3), "out_dur": out_dur,
+            "audio_start": round(t, 3),
+            "audio_dur": pc.get("audio_dur"),
+            "audio_tempo": pc.get("audio_tempo"),
             "caption_dur": caption_duration({**pc, "out_dur": out_dur}),
             "speed": round(speed, 4), "text": pc.get("text") or ""})
         t += out_dur
@@ -2494,9 +2594,9 @@ def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
         # Trim head/tail silence so measured duration = actual speech;
         # segment out_dur then matches narration exactly (no drift).
         af = ("silenceremove=start_periods=1:start_threshold=-45dB:"
-              "start_silence=0.03,areverse,"
+              "start_silence=0.01,areverse,"
               "silenceremove=start_periods=1:start_threshold=-45dB:"
-              "start_silence=0.03,areverse," + clarity_chain(opts["clarity"])
+              "start_silence=0.01,areverse," + clarity_chain(opts["clarity"])
               + formant_chain(opts))
         if opts["voice"] == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
             af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
@@ -3773,9 +3873,13 @@ async def phone_plan(payload: dict):
             "bitrate": 8000000 if quality == "hd" else 2500000,
             "total_out": total_out, "source_width": src_w,
             "source_height": src_h,
-            "pieces": [{k: p[k] for k in ("kind", "start", "end",
+            "pieces": [{**{k: p[k] for k in ("kind", "start", "end",
                         "out_start", "out_dur", "caption_dur", "speed",
-                        "text")} for p in pieces],
+                        "text")},
+                        "audio_start": p.get("out_start"),
+                        "audio_dur": p.get("audio_dur"),
+                        "audio_tempo": p.get("audio_tempo")}
+                       for p in pieces],
             "options": safe_opts, "source_url": "", "phone_first": True,
             "original_audio": subtitle_mode,
             "audio_url": "" if subtitle_mode else
