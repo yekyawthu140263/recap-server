@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-26-2000"
+VERSION = "v2026-12-26-2030"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1373,6 +1373,35 @@ def piece_audio_tempo(pc: dict) -> float:
     return sync_speak_timing(src, float(pc.get("audio_dur") or pc["out_dur"]))[1]
 
 
+def caption_duration(pc: dict) -> float:
+    """Seconds the caption may stay on screen inside one piece.
+
+    A recap piece can be longer than the narration itself: when the
+    Burmese line is much shorter than its original segment, sync slows
+    it only to the 0.85 tempo floor and silence pads the rest of the
+    piece. The caption must end with the spoken line, not linger
+    through that silence (and the following gap) until the next line.
+    Subtitle pieces carry audio_dur == out_dur, so they keep the full
+    original segment; gap pieces never show a caption."""
+    out_dur = max(0.0, float(pc.get("out_dur") or 0))
+    if pc.get("kind") != "speak" or not pc.get("text") or out_dur <= 0:
+        return 0.0
+    explicit = pc.get("caption_dur")
+    if explicit not in (None, ""):
+        try:
+            return round(min(out_dur, max(0.05, float(explicit))), 3)
+        except (TypeError, ValueError):
+            pass
+    audio_dur = pc.get("audio_dur")
+    if audio_dur not in (None, ""):
+        try:
+            spoken = float(audio_dur) / max(0.01, piece_audio_tempo(pc))
+            return round(min(out_dur, max(0.05, spoken)), 3)
+        except (TypeError, ValueError, ZeroDivisionError):
+            pass
+    return round(out_dur, 3)
+
+
 def speak_video_speed(pc: dict, video_speed_pct: float = 100) -> float:
     """Video speed for a speak piece: never above 1x, so the picture
     cannot race ahead of (or be trimmed before) the narration. The
@@ -1443,6 +1472,7 @@ def build_timeline(segments: list[dict], total: float,
               "audio_dur": round(seg["audio_dur"], 3),
               "audio_tempo": tempo,
               "text": seg["text"], "audio": seg["audio"]}
+        pc["caption_dur"] = caption_duration(pc)
         pc["speed"] = speak_video_speed(pc)
         pieces.append(pc)
         cursor = end
@@ -1476,6 +1506,7 @@ def build_subtitle_pieces(segments: list[dict], total: float) -> list[dict]:
                        "end": round(end, 3),
                        "out_dur": round(end - start, 3),
                        "audio_dur": round(end - start, 3),
+                       "caption_dur": round(end - start, 3),
                        "speed": 1.0, "text": seg["text"]})
         cursor = end
     if total > cursor + 0.01:
@@ -1648,8 +1679,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         pos_tag = "{\\pos(%d,%d)}" % (round(px * w), round(py * h))
     for p in pieces:
         if opts.get("auto_caption", True) and p["kind"] == "speak" and p["text"]:
-            # Short captions: ~5 words per screen, timed inside the piece
-            for cs, ce, chunk in caption_chunk_spans(p["text"], p["out_dur"]):
+            # Short captions: ~5 words per screen, timed inside the
+            # spoken part only — hidden during silence padding/gaps.
+            for cs, ce, chunk in caption_chunk_spans(
+                    p["text"], caption_duration(p)):
                 events.append(
                     f"Dialogue: 0,{ass_time(t + cs)},{ass_time(t + ce)},"
                     f"Caption,,0,0,0,,{pos_tag}{wrap_caption(chunk, 24, 2)}")
@@ -1878,8 +1911,10 @@ def _write_srt_mp3(work: Path, pieces: list[dict]) -> None:
     lines, t, n = [], 0.0, 0
     for pc in pieces:
         if pc["kind"] == "speak" and pc["text"]:
-            # Same short ~5-word chunks as the burned captions
-            for cs, ce, chunk in caption_chunk_spans(pc["text"], pc["out_dur"]):
+            # Same short ~5-word chunks as the burned captions, ending
+            # with the spoken line (hidden during silence/gaps).
+            for cs, ce, chunk in caption_chunk_spans(
+                    pc["text"], caption_duration(pc)):
                 n += 1
                 lines.append(f"{n}\n{_srt_time(t + cs)} --> "
                              f"{_srt_time(t + ce)}\n{chunk}\n")
@@ -1960,6 +1995,7 @@ def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
         plan_pieces.append({
             "kind": pc["kind"], "start": pc["start"], "end": pc["end"],
             "out_start": round(t, 3), "out_dur": out_dur,
+            "caption_dur": caption_duration({**pc, "out_dur": out_dur}),
             "speed": round(speed, 4), "text": pc.get("text") or ""})
         t += out_dur
     safe_opts = {k: opts.get(k) for k in (
@@ -3648,12 +3684,15 @@ async def phone_plan(payload: dict):
                 raise HTTPException(400, "Sync plan စာကြောင်း မကိုက်ပါ။")
             if subtitle_mode:
                 piece["audio_dur"] = piece["out_dur"]
+                piece["caption_dur"] = piece["out_dur"]
                 piece["text"] = piece["text"] or segs[speak_i]["text"]
             else:
                 piece["audio"] = segs[speak_i]["audio"]
                 piece["audio_dur"] = segs[speak_i]["audio_dur"]
             speak_i += 1
         pieces.append(piece)
+    for pc in pieces:  # phone hides captions during silence/gaps too
+        pc["caption_dur"] = caption_duration(pc)
     title = str(payload.get("title") or "ဇာတ်လမ်း Recap")[:60]
     caption = str(payload.get("caption") or "")
     hashtags = [str(t) for t in (payload.get("hashtags") or [])][:6]
@@ -3703,8 +3742,8 @@ async def phone_plan(payload: dict):
             "total_out": total_out, "source_width": src_w,
             "source_height": src_h,
             "pieces": [{k: p[k] for k in ("kind", "start", "end",
-                        "out_start", "out_dur", "speed", "text")}
-                       for p in pieces],
+                        "out_start", "out_dur", "caption_dur", "speed",
+                        "text")} for p in pieces],
             "options": safe_opts, "source_url": "", "phone_first": True,
             "original_audio": subtitle_mode,
             "audio_url": "" if subtitle_mode else
