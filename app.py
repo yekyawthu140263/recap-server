@@ -22,6 +22,7 @@ import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -50,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-26-1900"
+VERSION = "v2026-12-26-2000"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -443,6 +444,10 @@ def clean_options(raw: dict) -> dict:
         "watermark_text": re.sub(r"[^A-Za-z0-9 &._-]", "", str(raw.get("watermark_text") or "Y&SRECAP"))[:30] or "Y&SRECAP",
         "watermark_size": int(num("watermark_size", 30, 12, 80)),
         "watermark_opacity": num("watermark_opacity", 25, 0, 100),
+        # Auto Caption (burned subtitle lines) on/off; absent = on (old clients)
+        "auto_caption": (str(raw.get("auto_caption")).lower() in ("1","true","on","yes")
+                         if raw.get("auto_caption") not in (None, "")
+                         else True),
         "sub_font": pick("sub_font", tuple(SUB_FONTS), "a13"),
         "sub_size": int(num("sub_size", 52, 24, 84)),
         "sub_color": _hex_color(raw.get("sub_color"), "#ffffff"),
@@ -1542,6 +1547,63 @@ def wrap_caption(text: str, width: int = 34, max_lines: int = 3) -> str:
     return "\\N".join(lines[:max_lines])
 
 
+# Short captions (2026-12-26): user does not want many words on screen at
+# once — show at most ~5 words (and ~30 chars) per caption, each chunk
+# timed proportionally to its length inside the piece, so the caption
+# changes along with the narration instead of one long block.
+CAPTION_MAX_WORDS = 5
+CAPTION_MAX_CHARS = 30
+
+
+def _split_long_token(tok: str, limit: int = 24) -> list[str]:
+    """Split one very long no-space token (Burmese phrases often have no
+    spaces) without breaking before a combining mark or after a virama."""
+    out = []
+    while len(tok) > CAPTION_MAX_CHARS:
+        cut = limit
+        while cut > 10 and (unicodedata.category(tok[cut]).startswith("M")
+                            or tok[cut - 1] in "္်‍"):
+            cut -= 1
+        out.append(tok[:cut])
+        tok = tok[cut:]
+    if tok:
+        out.append(tok)
+    return out
+
+
+def caption_chunks(text: str) -> list[str]:
+    chunks, cur = [], []
+    for tok in str(text or "").split():
+        for part in _split_long_token(tok):
+            joined = " ".join(cur + [part])
+            if cur and (len(cur) >= CAPTION_MAX_WORDS
+                        or len(joined) > CAPTION_MAX_CHARS):
+                chunks.append(" ".join(cur))
+                cur = [part]
+            else:
+                cur.append(part)
+    if cur:
+        chunks.append(" ".join(cur))
+    return chunks
+
+
+def caption_chunk_spans(text: str, dur: float) -> list[tuple[float, float, str]]:
+    """[(offset_start, offset_end, chunk)] covering 0..dur, each chunk's
+    share proportional to its character length (spoken-time proxy)."""
+    chunks = caption_chunks(text)
+    if not chunks:
+        return []
+    dur = max(0.05, float(dur or 0))
+    weights = [max(1, len(c.replace(" ", ""))) for c in chunks]
+    total_w = sum(weights)
+    spans, t = [], 0.0
+    for i, (c, wt) in enumerate(zip(chunks, weights)):
+        end = dur if i == len(chunks) - 1 else t + dur * wt / total_w
+        spans.append((t, end, c))
+        t = end
+    return spans
+
+
 def build_ass(title: str, pieces: list[dict], w: int, h: int, opts: dict | None = None) -> str:
     scale = min(w, h) / 1080.0
     opts = opts or {}
@@ -1585,10 +1647,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if 0 <= px <= 1 and 0 <= py <= 1:
         pos_tag = "{\\pos(%d,%d)}" % (round(px * w), round(py * h))
     for p in pieces:
-        if p["kind"] == "speak" and p["text"]:
-            events.append(
-                f"Dialogue: 0,{ass_time(t)},{ass_time(t + p['out_dur'])},"
-                f"Caption,,0,0,0,,{pos_tag}{wrap_caption(p['text'])}")
+        if opts.get("auto_caption", True) and p["kind"] == "speak" and p["text"]:
+            # Short captions: ~5 words per screen, timed inside the piece
+            for cs, ce, chunk in caption_chunk_spans(p["text"], p["out_dur"]):
+                events.append(
+                    f"Dialogue: 0,{ass_time(t + cs)},{ass_time(t + ce)},"
+                    f"Caption,,0,0,0,,{pos_tag}{wrap_caption(chunk, 24, 2)}")
         t += p["out_dur"]
     return head + "\n".join(events) + "\n"
 
@@ -1814,9 +1878,11 @@ def _write_srt_mp3(work: Path, pieces: list[dict]) -> None:
     lines, t, n = [], 0.0, 0
     for pc in pieces:
         if pc["kind"] == "speak" and pc["text"]:
-            n += 1
-            lines.append(f"{n}\n{_srt_time(t)} --> "
-                         f"{_srt_time(t + pc['out_dur'])}\n{pc['text']}\n")
+            # Same short ~5-word chunks as the burned captions
+            for cs, ce, chunk in caption_chunk_spans(pc["text"], pc["out_dur"]):
+                n += 1
+                lines.append(f"{n}\n{_srt_time(t + cs)} --> "
+                             f"{_srt_time(t + ce)}\n{chunk}\n")
         t += pc["out_dur"]
     (work / "narration.srt").write_text("\n".join(lines), encoding="utf-8")
     mix = work / "narration_mix.wav"
@@ -1903,7 +1969,7 @@ def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
         "blur_enabled", "blur_x", "blur_y", "blur_w", "blur_h",
         "blur_width_pct", "blur_left_pct", "blur_height_pct",
         "blur_bottom_pct", "watermark_on", "watermark_text",
-        "watermark_size", "watermark_opacity", "logo_on", "sub_font",
+        "watermark_size", "watermark_opacity", "logo_on", "auto_caption", "sub_font",
         "sub_size", "sub_color", "sub_outline", "sub_outline_color",
         "sub_bottom_pct", "sub_align", "sub_pos_x", "sub_pos_y",
         "trim_start", "trim_end", "mode")}
@@ -3627,7 +3693,7 @@ async def phone_plan(payload: dict):
         "blur_enabled", "blur_x", "blur_y", "blur_w", "blur_h",
         "blur_width_pct", "blur_left_pct", "blur_height_pct",
         "blur_bottom_pct", "watermark_on", "watermark_text",
-        "watermark_size", "watermark_opacity", "logo_on", "sub_font",
+        "watermark_size", "watermark_opacity", "logo_on", "auto_caption", "sub_font",
         "sub_size", "sub_color", "sub_outline", "sub_outline_color",
         "sub_bottom_pct", "sub_align", "sub_pos_x", "sub_pos_y",
         "trim_start", "trim_end", "mode")}
