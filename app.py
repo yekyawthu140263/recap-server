@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-26-1430"
+VERSION = "v2026-12-26-1530"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -403,7 +403,7 @@ def clean_options(raw: dict) -> dict:
         "border_on": str(raw.get("border_on", "0")).lower() in ("1","true","on","yes"),
         "border_color": _hex_color(raw.get("border_color"), "#000000"),
         "source_language": pick("source_language", ("auto", "zh", "en"), "auto"),
-        "output_language": pick("output_language", ("my",), "my"),
+        "output_language": pick("output_language", ("my", "en", "th"), "my"),
         "brand_apply": str(raw.get("brand_apply", "0")).lower() in ("1","true","on","yes"),
         "render_mode": pick("render_mode", ("phone", "server"), "server"),
         "logo_on": str(raw.get("logo_on", "0")).lower() in ("1","true","on","yes"),
@@ -921,7 +921,7 @@ def merge_transcript_lines(transcript: list[dict]) -> list[dict]:
     return lines
 
 
-def build_translation_prompt(lines: list[dict], mode: str = "ai", source_language: str = "auto") -> str:
+def build_translation_prompt(lines: list[dict], mode: str = "ai", source_language: str = "auto", output_language: str = "my") -> str:
     """The user's exact dubbing-translator prompt contract."""
     n = len(lines)
     inputs = "\n".join(
@@ -932,6 +932,13 @@ def build_translation_prompt(lines: list[dict], mode: str = "ai", source_languag
         "subtitle": " SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions. The ORIGINAL audio is kept and timing is unchanged — subtitles only, no narration voice.",
         "script": " SCRIPT MODE: retell as an engaging recap script in your own words, following the actions in order.",
     }.get(mode, "")
+    _out = {"en": "natural spoken English (English only)",
+            "th": "natural spoken Thai (Thai script only)"}.get(output_language)
+    if _out:
+        return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following {"English" if source_language == "en" else "Chinese"} subtitles into {_out}. Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+
+Inputs:
+{inputs}"""
     return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following {"English" if source_language == "en" else "Chinese"} subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Inputs:
@@ -2065,7 +2072,7 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
                         "non_speaking": gaps}, ensure_ascii=False, indent=1),
             encoding="utf-8")
         lines = merge_transcript_lines(transcript)
-        prompt = build_translation_prompt(lines, opts.get("mode", "ai"), opts.get("source_language", "auto"))
+        prompt = build_translation_prompt(lines, opts.get("mode", "ai"), opts.get("source_language", "auto"), opts.get("output_language", "my"))
         job_contexts[job_id] = {"video": video, "opts": opts, "total": total,
                                 "log": log, "lines": lines,
                                 "transcript": transcript,
@@ -2605,6 +2612,12 @@ async def preview_frame(video: UploadFile = File(...),
 
 
 _poster_sem = threading.Semaphore(1)
+# Poster cache: same head+tail slices re-selected/re-fetched return the
+# same JPEG instantly instead of re-running ffmpeg (and possibly
+# failing the 2nd time). Keyed by content hash, LRU-capped.
+_poster_cache: dict[str, tuple[bytes, int, int]] = {}
+_poster_cache_lock = threading.Lock()
+_POSTER_CACHE_MAX = 8
 
 
 @app.post("/api/preview-frame-partial")
@@ -2637,6 +2650,20 @@ async def preview_frame_partial(head: UploadFile = File(...),
     if total < len(head_data) or total > MAX_UPLOAD_MB * 1024 * 1024:
         total = len(head_data) + len(tail_data)
     at = min(max(float(time_sec or 1.0), 0.0), 60.0)
+    cache_key = hashlib.sha256(
+        name.encode() + b"|" + str(total).encode() + b"|"
+        + f"{at:.1f}".encode() + b"|" + head_data + tail_data
+    ).hexdigest()
+    with _poster_cache_lock:
+        hit = _poster_cache.pop(cache_key, None)
+        if hit is not None:
+            _poster_cache[cache_key] = hit  # LRU touch
+    if hit is not None:
+        data, cw, ch = hit
+        return Response(content=data, media_type="image/jpeg", headers={
+            "Cache-Control": "private, max-age=3600",
+            "X-Source-Width": str(cw), "X-Source-Height": str(ch),
+            "X-Poster-Cache": "hit"})
     work = JOBS_DIR / "_preview" / uuid.uuid4().hex[:12]
     work.mkdir(parents=True, exist_ok=True)
     try:
@@ -2653,7 +2680,7 @@ async def preview_frame_partial(head: UploadFile = File(...),
             # One poster decode at a time, threads=1, but NOT behind the
             # heavy slot: a single frame must not queue behind a render.
             if not _poster_sem.acquire(timeout=20):
-                return 0, 0, False
+                return 0, 0, None  # busy: client retries (503)
             try:
                 w0, h0 = probe_size(src)
                 vf = "scale='min(720,iw)':-2"
@@ -2677,12 +2704,21 @@ async def preview_frame_partial(head: UploadFile = File(...),
                 _poster_sem.release()
 
         src_w, src_h, ok = await asyncio.to_thread(_extract)
+        if ok is None:
+            raise HTTPException(503, "Preview ပုံ ထုတ်တာ အလုပ်များနေပါတယ် — "
+                                     "ခဏနေရင် အလိုအလျောက် ပြန်ကြိုးစားပါမယ်။")
         if not ok:
             raise HTTPException(400, "Preview ပုံ ထုတ်လို့ မရသေးပါ။")
-        return Response(content=out.read_bytes(), media_type="image/jpeg",
-                        headers={"Cache-Control": "no-store",
+        data = out.read_bytes()
+        with _poster_cache_lock:
+            _poster_cache[cache_key] = (data, src_w, src_h)
+            while len(_poster_cache) > _POSTER_CACHE_MAX:
+                _poster_cache.pop(next(iter(_poster_cache)))
+        return Response(content=data, media_type="image/jpeg",
+                        headers={"Cache-Control": "private, max-age=3600",
                                  "X-Source-Width": str(src_w),
-                                 "X-Source-Height": str(src_h)})
+                                 "X-Source-Height": str(src_h),
+                                 "X-Poster-Cache": "miss"})
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -3168,6 +3204,7 @@ def download(job_id: str, name: str):
 async def phone_transcribe(audio: UploadFile = File(...),
                            source_language: str = Form("auto"),
                            mode: str = Form("ai"),
+                           output_language: str = Form("my"),
                            offset_sec: float = Form(0),
                            chunk_index: int = Form(0),
                            chunk_total: int = Form(1),
@@ -3229,7 +3266,8 @@ async def phone_transcribe(audio: UploadFile = File(...),
                     "speech_duration": round(sum(l["end"] - l["start"] for l in lines), 2),
                     "line_count": len(lines),
                     "prompt_text": build_translation_prompt(
-                        lines, mode if mode in MODES else "ai", source_language) if lines else "",
+                        lines, mode if mode in MODES else "ai", source_language,
+                        output_language if output_language in ("my", "en", "th") else "my") if lines else "",
                     "log": log}
     try:
         return await asyncio.to_thread(_process)
