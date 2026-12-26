@@ -155,7 +155,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-26-1800 */
+/* DeepClip exact-match palette v2026-12-26-1830 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -209,7 +209,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-26-1800 */
+/* DeepClip studio exact match v2026-12-26-1830 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -276,7 +276,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-26-1800 */
+/* Editor preview compact DeepClip match v2026-12-26-1830 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -383,8 +383,6 @@ body{padding-bottom:96px}
     <button data-t="zoom2" data-d="0.01">＋</button></div>
     <label class="lab">မူရင်းဘာသာ</label>
     <select id="sourceLangSel"><option value="auto">အလိုအလျောက်</option><option value="zh">တရုတ်</option><option value="en">English</option></select>
-    <label class="lab">စကားမပြောတဲ့အပိုင်း</label>
-    <select id="gap_speed"><option value="2">2x မြန်ကျော်မယ်</option><option value="3" selected>3x မြန်ကျော်မယ်</option><option value="4">4x မြန်ကျော်မယ်</option><option value="trim">ဖြတ်ထုတ်မယ်</option></select>
     <label class="lab">Output Quality (အရည်အသွေး)</label>
     <select id="output_quality"><option value="fast" selected>⚡ Fast render — 540x960 (9:16) အမြန်ဆုံး</option><option value="hd">🎬 TikTok HD — 1080x1920 (9:16) ပိုကြည်တယ်၊ ပိုကြာတယ်</option></select>
     <label class="lab">Render လုပ်မည့်နေရာ</label>
@@ -793,7 +791,7 @@ body{padding-bottom:96px}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-1800</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-1830</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1543,7 +1541,7 @@ fd.append('output_language',settings.output_lang||'my');
 fd.append('brand_apply',settings.brand_apply?'1':'0');
 if(_logoBlob){fd.append('brand_logo',_logoBlob,'brand_logo.png');fd.append('logo_on','1');}
 fd.append('ratio',state.ratio);fd.append('fit',$('fit').value);
-['voice','voice_speed_60','pitch','clarity','gap_speed','output_quality',
+['voice','voice_speed_60','pitch','clarity','output_quality',
 'blur_width_pct','blur_height_pct','blur_left_pct','blur_bottom_pct','watermark_text','watermark_size','watermark_opacity',
 'sub_font','sub_size','sub_color','sub_outline','sub_outline_color','sub_bottom_pct']
 .forEach(id=>fd.append(id,$(id).value));
@@ -2623,15 +2621,25 @@ function ysSyncSpeakTiming(srcDur,audioDur){
   return {out_dur:Math.round(Math.max(src,audio/tempo)*1000)/1000,
     audio_tempo:Math.round(tempo*10000)/10000};
 }
-function ysBuildPieces(ttsLines,total,gapSpeed,videoSpeedPct){
-  // Same logic as server build_timeline (v1700 sync alignment).
-  const GAP_MIN=1.2,GAP_MAX_OUT=4.0,pieces=[];let cursor=0;
-  const addGap=(start,end)=>{
+function ysAutoGapOut(len,edge){
+  // Mirror of server auto_gap_timing (v1830): no user selector.
+  // Short pause kept 1x; internal gaps fast-forward harder the
+  // longer they are (<=3s 2x, <=8s 3x, <=16s 4x, cap 4s on screen);
+  // leading/trailing silence cut down to at most 2s on screen.
+  if(len<1.2)return len;
+  if(edge)return Math.min(2.0,Math.max(0.8,len/4));
+  if(len<=3)return len/2;
+  if(len<=8)return len/3;
+  if(len<=16)return len/4;
+  return 4.0;
+}
+function ysBuildPieces(ttsLines,total,videoSpeedPct){
+  // Same logic as server build_timeline (v1700 sync + v1830 auto gaps).
+  const pieces=[];let cursor=0;
+  const addGap=(start,end,edge)=>{
     const len=end-start;
-    if(len<=0.01||gapSpeed==='trim')return;
-    // Short gaps kept at 1x, never jump-cut: dropping them made the
-    // narration start before the picture reached its content.
-    const out=len<GAP_MIN?len:Math.min(GAP_MAX_OUT,len/parseFloat(gapSpeed));
+    if(len<=0.01)return;
+    const out=ysAutoGapOut(len,edge);
     pieces.push({kind:'gap',start:Math.round(start*1000)/1000,
       end:Math.round(end*1000)/1000,out_dur:Math.round(out*1000)/1000,
       speed:Math.round(len/out*10000)/10000,text:''});
@@ -2639,14 +2647,14 @@ function ysBuildPieces(ttsLines,total,gapSpeed,videoSpeedPct){
   for(const seg of [...ttsLines].sort((a,b)=>a.start-b.start)){
     const start=Math.max(cursor,Math.min(seg.start,total));
     const end=Math.max(start+0.3,Math.min(seg.end,total));
-    if(start>cursor)addGap(cursor,start);
+    if(start>cursor)addGap(cursor,start,pieces.length===0);
     const tm=ysSyncSpeakTiming(end-start,seg.audio_dur);
     pieces.push({kind:'speak',start:Math.round(start*1000)/1000,
       end:Math.round(end*1000)/1000,out_dur:tm.out_dur,
       audio_dur:seg.audio_dur,audio_tempo:tm.audio_tempo,text:seg.text});
     cursor=end;
   }
-  if(total>cursor)addGap(cursor,total);
+  if(total>cursor)addGap(cursor,total,true);
   let t=0;
   for(const pc of pieces){
     pc.out_start=Math.round(t*1000)/1000;t+=pc.out_dur;
@@ -2729,7 +2737,7 @@ function pfOptions(){
     trim_start:'0',trim_end:String(videoDur||0),
     sub_align:state.sub_align,
     sub_pos_x:state.sub_pos.x.toFixed(4),sub_pos_y:state.sub_pos.y.toFixed(4)};
-  ['voice','voice_speed_60','pitch','clarity','gap_speed','output_quality',
+  ['voice','voice_speed_60','pitch','clarity','output_quality',
    'blur_width_pct','blur_height_pct','blur_left_pct','blur_bottom_pct',
    'watermark_text','watermark_size','watermark_opacity','sub_font',
    'sub_size','sub_color','sub_outline','sub_outline_color','sub_bottom_pct',
@@ -3035,7 +3043,7 @@ async function phoneFirstFlow(file){
   histUpsert(currentJob,{status:'running',name:curFileName,duration:total});
   // 5/6 sync plan in browser + narration mix
   pfStep(72,'sync','🎯 အသံနဲ့ Video ချိန်ညှိနေဆဲ…',t0);
-  const pieces=ysBuildPieces(td.lines,total,$('gap_speed').value,
+  const pieces=ysBuildPieces(td.lines,total,
     Number($('video_speed_pct').value||100));
   const dims=srcDims();
   const pr=await fetch('/api/phone/plan',{method:'POST',
@@ -3181,7 +3189,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-26-1800 */
+/* DeepClip studio controls sync v2026-12-26-1830 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
@@ -3208,7 +3216,7 @@ syncSettingsUI();applyDefaults();
   voice.addEventListener('change',syncVoice);syncVoice();}
 })();
 
-/* Audit fix v2026-12-26-1800: previously display-only controls */
+/* Audit fix v2026-12-26-1830: previously display-only controls */
 (function(){
  const bb=document.getElementById('burgerBtn');
  if(bb)bb.onclick=()=>document.getElementById('settingsBtn').click();
@@ -3230,7 +3238,7 @@ syncSettingsUI();applyDefaults();
    summary();};}
 })();
 
-/* 40 sample voices v2026-12-26-1800 */
+/* 40 sample voices v2026-12-26-1830 */
 (function(){
  const V=[["voice01","အသံ 01","Thiha ပုံစံ"],["voice02","အသံ 02","Nilar ပုံစံ"],["voice03","အသံ 03","Thiha ပုံစံ"],["voice04","Recap 04","Nilar ပုံစံ"],["voice05","Recap 05","Nilar ပုံစံ"],["voice06","အသံ 06","Nilar ပုံစံ"],["voice07","အသံ 07","Thiha ပုံစံ"],["voice08","အသံ 08","Nilar ပုံစံ"],["voice09","အသံ 09","Thiha ပုံစံ"],["voice10","အသံ 10","Thiha ပုံစံ"],["voice11","Fast Recap 11","Thiha ပုံစံ"],["voice12","Fast Recap 12","Nilar ပုံစံ"],["voice13","Suspense 13","Thiha ပုံစံ"],["voice14","Drama 14","Nilar ပုံစံ"],["voice15","Storyteller 15","Thiha ပုံစံ"],["voice16","Documentary 16","Thiha ပုံစံ"],["voice17","Animation 17","Nilar ပုံစံ"],["voice18","အသံ 18","Thiha ပုံစံ"],["voice19","အသံ 19","Thiha ပုံစံ"],["voice20","အသံ 20","Nilar ပုံစံ"],["voice21","အသံ 21","Nilar ပုံစံ"],["voice22","အသံ 22","Thiha ပုံစံ"],["voice23","အသံ 23","Nilar ပုံစံ"],["voice24","အသံ 24","Nilar ပုံစံ"],["voice25","အသံ 25","Nilar ပုံစံ"],["voice26","အသံ 26","Thiha ပုံစံ"],["voice27","အသံ 27","Thiha ပုံစံ"],["voice28","အသံ 28","Nilar ပုံစံ"],["voice29","အသံ 29","Thiha ပုံစံ"],["voice30","အသံ 30","Nilar ပုံစံ"],["voice31","အသံ 31","Thiha ပုံစံ"],["voice32","အသံ 32","Thiha ပုံစံ"],["voice33","အသံ 33","Thiha ပုံစံ"],["voice34","အသံ 34","Thiha ပုံစံ"],["voice35","အသံ 35","Nilar ပုံစံ"],["voice36","အသံ 36","Nilar ပုံစံ"],["voice37","အသံ 37","Thiha ပုံစံ"],["voice38","အသံ 38","Nilar ပုံစံ"],["voice39","အသံ 39","Thiha ပုံစံ"],["voice40","အသံ 40","Thiha ပုံစံ"]];
  const vc=document.getElementById('voiceCards'),voice=document.getElementById('voice'),sv=document.getElementById('set_voice');
