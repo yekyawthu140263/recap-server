@@ -155,7 +155,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-26-2900 */
+/* DeepClip exact-match palette v2026-12-26-3000 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -209,7 +209,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-26-2900 */
+/* DeepClip studio exact match v2026-12-26-3000 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -276,7 +276,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-26-2900 */
+/* Editor preview compact DeepClip match v2026-12-26-3000 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -301,7 +301,7 @@ body{padding-bottom:96px}
 .cropbox .hd{width:26px;height:26px}
 .hd.tl{left:-13px;top:-13px}.hd.tr{right:-13px;top:-13px}.hd.bl{left:-13px;bottom:-13px}.hd.br{right:-13px;bottom:-13px}
 
-/* Compact scrollable voice list v2026-12-26-2900 */
+/* Compact scrollable voice list v2026-12-26-3000 */
 .voicewrap{max-height:276px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border:1.5px solid #e5e7f2;border-radius:16px;padding:8px;background:#fbfbfe;scrollbar-width:thin;scrollbar-color:#c7c9f5 transparent}
 .voicewrap::-webkit-scrollbar{width:6px}.voicewrap::-webkit-scrollbar-thumb{background:#c7c9f5;border-radius:999px}
 .voicewrap .voicegrid{gap:8px}
@@ -314,7 +314,7 @@ body{padding-bottom:96px}
 .voicehint{display:flex;justify-content:space-between;gap:10px;margin:0 2px 8px;color:#6b7280;font-size:13px}
 @media(max-width:420px){.voicewrap{max-height:262px}.voicewrap .voicecard{min-height:88px;padding:9px 4px 8px}.voicewrap .voicecard b{font-size:12.5px}}
 
-/* Compact boxed editor like DeepClip recording v2026-12-26-2900 */
+/* Compact boxed editor like DeepClip recording v2026-12-26-3000 */
 body{font-size:14px;padding-bottom:78px;background:#f3f4f8}
 .wrap,#settingsView,#historyView{max-width:560px;padding:10px 10px}
 .top{height:54px;padding:0 12px}.logobox{width:34px;height:34px;border-radius:10px;font-size:13px}.logo{font-size:18px}.burger{font-size:20px}.setlink{font-size:14px}.histcircle{width:34px;height:34px;font-size:13px}.topl{gap:9px}
@@ -855,7 +855,7 @@ input[type=range]{accent-color:#4f46e5}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-2900</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-3000</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -870,7 +870,7 @@ window.__ysToast=toast;
 window.__ysHideToast=function(){var t=$('toast');if(t){clearTimeout(t._h);t.style.display='none';}};
 function fmtSize(n){if(!n&&n!==0)return'';var u=['B','KB','MB','GB'],i=0;
 while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(i?1:0)+' '+u[i];}
-/* Step-by-step UI v2026-12-26-2900: one stage at a time.
+/* Step-by-step UI v2026-12-26-3000: one stage at a time.
    upload (video only) -> editor (preview+settings+Run) ->
    prog -> manual (JSON only) -> prog -> done. */
 window.__ysStageName='upload';window.__ysHasVideo=false;
@@ -908,6 +908,17 @@ function hideLoading(){var ld=$('pvLoading');if(ld)ld.style.display='none';}
 window.__ysHidePvLoading=hideLoading;
 var copyToken=0;
 window.__ysStableFile=null;window.__ysStablePromise=null;
+window.__ysStableOk=false;window.__ysStablePct=0;window.__ysStableError=null;window.__ysEnsurePromise=null;
+var FILE_READ_MSG='Video ဖိုင် ဖတ်လို့ မရပါ — ဖုန်းက ဖိုင်ခွင့်ပြုချက် သက်တမ်းကုန်သွားတာ ဖြစ်နိုင်ပါတယ်။ အလိုအလျောက် ပြန်ကူးသိမ်းပြီး ပြန်ကြိုးစားပေးပါမယ်၊ မရသေးရင် ↺ Video ပြောင်းမယ် နှိပ်ပြီး ဖိုင်ကို ပြန်ရွေးပါ။';
+window.__ysFileReadMsg=FILE_READ_MSG;
+window.__ysIsFileReadError=function(e){var m=String((e&&e.message)||e||'');
+  return /could not be read|permission problems|NotReadableError|requested file/i.test(m);};
+function stableProgress(pc){window.__ysStablePct=Math.max(0,Math.min(100,pc|0));
+  var ld=$('pvLoading'),ln=$('pvLoadingName');
+  if(ln&&ld&&ld.style.display!=='none'&&!window.__ysPreviewOk)
+    ln.textContent='Video ပြင်နေဆဲ… '+window.__ysStablePct+'%';
+  try{window.dispatchEvent(new CustomEvent('ys-stable-progress',
+    {detail:{pct:window.__ysStablePct}}));}catch(e){}}
 function readSliceFR(blob){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(r.result)};r.onerror=function(){rej(r.error||new Error('read'))};r.readAsArrayBuffer(blob);});}
 async function readChunkRetry(f,off,end){
   var last;
@@ -928,9 +939,7 @@ async function copyStableOPFS(f,token){
       if(token!==copyToken)throw new Error('superseded');
       var buf=await readChunkRetry(f,off,Math.min(f.size,off+CH));
       await w.write(buf);
-      var pc=Math.round(Math.min(100,(off+CH)/f.size*100));
-      var ld=$('pvLoading'),ln=$('pvLoadingName');
-      if(ln&&ld&&ld.style.display!=='none'&&!window.__ysPreviewOk)ln.textContent='Video ကူးသိမ်းနေဆဲ… '+pc+'%';
+      stableProgress(Math.round(Math.min(100,(off+CH)/f.size*100)));
     }
     await w.close();
   }catch(e){try{await w.abort();}catch(_){}throw e;}
@@ -944,9 +953,7 @@ async function copyStable(f,token){
   for(var off=0;off<f.size;off+=CH){
     if(token!==copyToken)throw new Error('superseded');
     parts.push(await readChunkRetry(f,off,Math.min(f.size,off+CH)));
-    var pc=Math.round(Math.min(100,(off+CH)/f.size*100));
-    var ld=$('pvLoading'),ln=$('pvLoadingName');
-    if(ln&&ld&&ld.style.display!=='none'&&!window.__ysPreviewOk)ln.textContent='Video ကူးသိမ်းနေဆဲ… '+pc+'%';
+    stableProgress(Math.round(Math.min(100,(off+CH)/f.size*100)));
   }
   var type=f.type||'video/mp4';var stable;
   try{stable=new File(parts,f.name,{type:type,lastModified:f.lastModified||Date.now()});}
@@ -954,6 +961,210 @@ async function copyStable(f,token){
   if(stable.size!==f.size)throw new Error('size mismatch');
   window.__ysStableFile=stable;return stable;
 }
+async function copyStableFR(f,token){
+  /* FileReader-only chunked copy: some Android WebViews refuse
+     Blob.arrayBuffer() on a picked file but FileReader still works. */
+  var parts=[],CH=1024*1024;
+  for(var off=0;off<f.size;off+=CH){
+    if(token!==copyToken)throw new Error('superseded');
+    var end=Math.min(f.size,off+CH),buf=null,last=null;
+    for(var i=0;i<3&&!buf;i++){
+      try{buf=await readSliceFR(f.slice(off,end));}
+      catch(e){last=e;await new Promise(function(r){setTimeout(r,300*(i+1));});}}
+    if(!buf)throw last||new Error('read');
+    parts.push(buf);
+    stableProgress(Math.round(Math.min(100,end/f.size*100)));
+  }
+  var type=f.type||'video/mp4',stable;
+  try{stable=new File(parts,f.name,{type:type,lastModified:f.lastModified||Date.now()});}
+  catch(e){stable=new Blob(parts,{type:type});stable.name=f.name;stable.lastModified=f.lastModified||Date.now();}
+  if(stable.size!==f.size)throw new Error('size mismatch');
+  return stable;
+}
+async function opfsRoot(){if(!(navigator.storage&&navigator.storage.getDirectory))
+  throw new Error('no opfs');return navigator.storage.getDirectory();}
+async function clearOldOPFS(){
+  /* History renders (3 x ~20-30MB) + old stable copy can fill the
+     OPFS quota on Redmi, then every copy fails. Free them only when
+     quota is short / copy already failed. */
+  var cleared=0;
+  try{var root=await opfsRoot();
+    if(root.values){for await(var e of root.values()){
+      if(e.kind==='file'&&(/^ys-result-.+\.mp4$/.test(e.name)||
+          e.name==='ys-recap-render.mp4')){
+        try{await root.removeEntry(e.name);cleared++;}catch(_){}}}}
+  }catch(e){}
+  if(cleared)try{toast('နေရာလွတ်အောင် History Video အဟောင်း '+cleared+
+    ' ခု ရှင်းလိုက်ပါတယ်။');}catch(e){}
+  return cleared;
+}
+async function prepareOPFS(f){
+  try{if(navigator.storage&&navigator.storage.persist)
+    await navigator.storage.persist();}catch(e){}
+  try{if(navigator.storage&&navigator.storage.estimate){
+    var est=await navigator.storage.estimate();
+    window.__ysQuota=est;
+    if(est&&est.quota&&(est.quota-(est.usage||0))<f.size*1.15)
+      await clearOldOPFS();
+  }}catch(e){}
+}
+async function probeStable(stable,f){
+  if(!stable||stable.size!==f.size)throw new Error('size mismatch');
+  var spots=[0,Math.max(0,(f.size>>1)-512),Math.max(0,f.size-1024)];
+  for(var i=0;i<spots.length;i++){
+    var end=Math.min(f.size,spots[i]+1024);
+    if(end<=spots[i])continue;
+    var buf=await readChunkRetry(stable,spots[i],end);
+    if(!buf||buf.byteLength!==end-spots[i])throw new Error('probe read');
+  }
+  return stable;
+}
+async function copyStableOPFSBlob(f,token){
+  /* Write Blob slices directly (browser streams them, no arrayBuffer
+     of the picked file), small 512KB chunks for weak WebViews. */
+  await prepareOPFS(f);
+  var root=await opfsRoot();
+  var fh=await root.getFileHandle('ys-stable-video',{create:true});
+  var w=await fh.createWritable();var CH=512*1024;
+  try{
+    for(var off=0;off<f.size;off+=CH){
+      if(token!==copyToken)throw new Error('superseded');
+      var end=Math.min(f.size,off+CH);
+      try{await w.write(f.slice(off,end));}
+      catch(e){await w.write(await readChunkRetry(f,off,end));}
+      stableProgress(Math.round(Math.min(100,end/f.size*100)));
+    }
+    await w.close();
+  }catch(e){try{await w.abort();}catch(_){}throw e;}
+  var stable=await fh.getFile();
+  try{stable=new File([stable],f.name,
+    {type:f.type||stable.type||'video/mp4',
+     lastModified:f.lastModified||Date.now()});}catch(e){}
+  return probeStable(stable,f);
+}
+async function copyStableFRtoOPFS(f,token){
+  await prepareOPFS(f);
+  var root=await opfsRoot();
+  var fh=await root.getFileHandle('ys-stable-video',{create:true});
+  var w=await fh.createWritable();var CH=512*1024;
+  try{
+    for(var off=0;off<f.size;off+=CH){
+      if(token!==copyToken)throw new Error('superseded');
+      var end=Math.min(f.size,off+CH),buf=null,last=null;
+      for(var i=0;i<3&&!buf;i++){
+        try{buf=await readSliceFR(f.slice(off,end));}
+        catch(e){last=e;await new Promise(function(r){
+          setTimeout(r,300*(i+1));});}}
+      if(!buf)throw last||new Error('read');
+      await w.write(buf);
+      stableProgress(Math.round(Math.min(100,end/f.size*100)));
+    }
+    await w.close();
+  }catch(e){try{await w.abort();}catch(_){}throw e;}
+  var stable=await fh.getFile();
+  try{stable=new File([stable],f.name,
+    {type:f.type||stable.type||'video/mp4',
+     lastModified:f.lastModified||Date.now()});}catch(e){}
+  return probeStable(stable,f);
+}
+async function copyStableBlobParts(f,token){
+  /* Memory copy from Blob slice parts WITHOUT reading the whole file
+     into arrayBuffers; probe head/mid/tail so an expired reference
+     is detected here, not at Start. */
+  var parts=[],CH=1024*1024;
+  for(var off=0;off<f.size;off+=CH){
+    if(token!==copyToken)throw new Error('superseded');
+    parts.push(f.slice(off,Math.min(f.size,off+CH)));
+    stableProgress(Math.round(Math.min(100,(off+CH)/f.size*100)));
+  }
+  var type=f.type||'video/mp4',stable;
+  try{stable=new File(parts,f.name,
+    {type:type,lastModified:f.lastModified||Date.now()});}
+  catch(e){stable=new Blob(parts,{type:type});stable.name=f.name;
+    stable.lastModified=f.lastModified||Date.now();}
+  return probeStable(stable,f);
+}
+async function runStableCopy(f,token){
+  /* v3000: NEVER fall back to the original Android file reference.
+     It expires (permission problems after a reference was acquired)
+     and then Start/audio-extract dies with a raw English error.
+     Pipeline reads use ONLY a verified stable OPFS/memory copy. */
+  var attempts=[copyStableOPFSBlob,copyStableFRtoOPFS,copyStableBlobParts,
+    copyStable,
+    async function(ff,tk){await clearOldOPFS();return copyStableOPFSBlob(ff,tk);},
+    copyStableFR];
+  window.__ysStableDiag=[];
+  var last=null;
+  for(var i=0;i<attempts.length;i++){
+    if(token!==copyToken)return null;
+    try{
+      var stable=await attempts[i](f,token);
+      if(token!==copyToken)return null;
+      if(!stable||stable.size!==f.size)throw new Error('size mismatch');
+      window.__ysStableFile=stable;window.__ysStableOk=true;
+      window.__ysStableError=null;stableProgress(100);
+      try{window.dispatchEvent(new CustomEvent('ys-stable-ready'));}catch(e){}
+      return stable;
+    }catch(e){last=e;
+      try{window.__ysStableDiag.push((attempts[i].name||'copy')+':'+
+        String((e&&e.name)||'')+' '+String((e&&e.message)||e).slice(0,80));}catch(_){}
+      if(token!==copyToken)return null;
+      stableProgress(0);
+      await new Promise(function(r){setTimeout(r,400*(i+1));});}
+  }
+  if(token!==copyToken)return null;
+  window.__ysStableFile=null;window.__ysStableOk=false;
+  window.__ysStableError=last;
+  try{window.dispatchEvent(new CustomEvent('ys-stable-failed'));}catch(e){}
+  return null;
+}
+window.__ysEnsureStable=function(onProgress){
+  if(window.__ysStableOk&&window.__ysStableFile)
+    return Promise.resolve(window.__ysStableFile);
+  if(window.__ysEnsurePromise){
+    if(onProgress){onProgress(window.__ysStablePct||0);
+      var t=setInterval(function(){onProgress(window.__ysStablePct||0);},250);
+      return window.__ysEnsurePromise.then(
+        function(v){clearInterval(t);return v;},
+        function(e){clearInterval(t);throw e;});}
+    return window.__ysEnsurePromise;
+  }
+  var p=(async function(){
+  if(window.__ysStableOk&&window.__ysStableFile)return window.__ysStableFile;
+  var f=window.__ysOriginalFile;
+  if(!f)return null;
+  var token=copyToken;
+  var tick=null;
+  if(onProgress){onProgress(window.__ysStablePct||0);
+    tick=setInterval(function(){onProgress(window.__ysStablePct||0);},250);}
+  try{
+    if(window.__ysStablePromise){try{await window.__ysStablePromise;}catch(e){}}
+    if(window.__ysStableOk&&window.__ysStableFile)return window.__ysStableFile;
+    if(token!==copyToken)return null;
+    /* Copy failed silently in background: retry NOW (FileReader
+       chunked included) while Start waits with progress shown. */
+    window.__ysStablePromise=runStableCopy(f,token);
+    var stable=await window.__ysStablePromise;
+    if(stable&&window.__ysStableOk)return stable;
+    var err=new Error(FILE_READ_MSG);err.fileRead=true;throw err;
+  }finally{if(tick)clearInterval(tick);}
+  })();
+  window.__ysEnsurePromise=p;
+  p.then(function(){if(window.__ysEnsurePromise===p)window.__ysEnsurePromise=null;},
+         function(){if(window.__ysEnsurePromise===p)window.__ysEnsurePromise=null;});
+  return p;
+};
+window.__ysReadBlobBuffer=async function(blob){
+  try{return await blob.arrayBuffer();}
+  catch(e){
+    var parts=[],CH=4*1024*1024;
+    for(var off=0;off<blob.size;off+=CH)
+      parts.push(await readSliceFR(blob.slice(off,Math.min(blob.size,off+CH))));
+    var out=new Uint8Array(blob.size),pos=0;
+    parts.forEach(function(b){out.set(new Uint8Array(b),pos);pos+=b.byteLength;});
+    return out.buffer;
+  }
+};
 window.__ysPreviewToken=0;window.__ysPreviewOk=false;window.__ysPreviewFailed=false;
 function previewFailedOnce(token){
   if(token!==copyToken||window.__ysPreviewOk||window.__ysPreviewFailed)return;
@@ -965,6 +1176,7 @@ window.__ysPreviewFailedOnce=previewFailedOnce;
 function handleFile(f){
   if(!f)return;
   var token=++copyToken;window.__ysStableFile=null;
+  window.__ysStableOk=false;window.__ysStablePct=0;window.__ysStableError=null;window.__ysEnsurePromise=null;
   window.__ysPreviewToken=token;window.__ysPreviewOk=false;window.__ysPreviewFailed=false;
   window.__ysOriginalFile=f;
   var rb=$('reselectBtn');if(rb)rb.style.display='none';
@@ -1009,29 +1221,13 @@ function handleFile(f){
   try{window.dispatchEvent(new CustomEvent('ys-file',{detail:{name:f.name,size:f.size}}));}catch(e){}
   if(window.__ysAfterFile){try{window.__ysAfterFile(f);}catch(e){}}
   /* 4) Stable copy in BACKGROUND (Android permission refs expire).
-        Failure is NOT a reselect loop: keep editor + original file,
-        poster/proxy/Start all continue from what we have. */
-  window.__ysStablePromise=(async function(){
-    var stable;
-    try{stable=await copyStableOPFS(f,token);}
-    catch(e){
-      if(token!==copyToken)return null;
-      try{stable=await copyStable(f,token);}
-      catch(e2){
-        if(token!==copyToken)return null;
-        stable=f;window.__ysStableFile=f;
-        toast('Video ကူးသိမ်းလို့ မရပါ — မူရင်းဖိုင်နဲ့ပဲ Editor မှာ ဆက်လုပ်ပါမယ်။');
-      }
-    }
-    if(token!==copyToken)return null;
-    window.__ysStableFile=stable;
-    /* Do NOT swap preview src to the copy if local preview works:
-       swapping reloads/blacks/errors and looked like a reselect
-       loop. If preview failed, let poster/proxy retry with the
-       stable copy now that it exists. */
-    try{window.dispatchEvent(new CustomEvent('ys-stable-ready'));}catch(e){}
-    return stable;
-  })();
+        Preview shows at once; Start/poster/upload/render WAIT for
+        the verified copy (progress shown) and never read the
+        expired original reference. Copy failure auto-retries
+        (OPFS -> memory -> FileReader chunked) inside runStableCopy;
+        editor stays open either way, no reselect loop. Do NOT swap
+        preview src to the copy if local preview works. */
+  window.__ysStablePromise=runStableCopy(f,token);
   window.__ysStablePromise.catch(function(){});
 }
 window.__ysHandleFile=handleFile;
@@ -1072,8 +1268,14 @@ let downloadId='', blurCount=0, currentJob='';
 const state={mode:'ai',ratio:'9:16',ratioChosen:false,sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.80},
 autoCaption:true,blurBox:{enabled:true,x:0,y:0.70,w:1,h:0.12}}; // full-width default over original subtitles
 let objUrl=''; let videoDur=0, customFontFamily='';
-function getVideoFile(){return window.__ysStableFile||window.__ysOriginalFile||($('video').files&&$('video').files[0]);}
-async function awaitStableFile(){if(window.__ysStablePromise){try{await window.__ysStablePromise;}catch(e){}}return getVideoFile();}
+function getVideoFile(){return (window.__ysStableOk&&window.__ysStableFile)||null;}
+function friendlyErr(m){m=String(m||'');
+  if(/could not be read|permission problems|NotReadableError|requested file/i.test(m))
+    return window.__ysFileReadMsg||'Video ဖိုင် ဖတ်လို့ မရပါ — ↺ Video ပြောင်းမယ် နှိပ်ပြီး ဖိုင်ကို ပြန်ရွေးပါ။';
+  return m;}
+async function awaitStableFile(onProgress){
+  if(window.__ysEnsureStable)return window.__ysEnsureStable(onProgress);
+  return getVideoFile();}
 let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',previewPoll=null,previewXhr=null,previewReady=false,previewAbort=false; // translation: manual Copy/Paste via Gemini only
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
@@ -1096,7 +1298,7 @@ $('previewCard').style.display='block';$('preview').style.display='flex';$('play
 $('settingsCard').style.display='block';window.scrollTo(0,0);}
 try{summary();syncSubPrev();syncWm();}catch(e){}}
 function showUpload(){const pvEl=$('pv');pvEl.pause();pvEl.removeAttribute('src');pvEl.load();resetPreviewFrame(null,true);exitCropMode();
-downloadId='';window.__ysStableFile=null;window.__ysStablePromise=null;window.__ysOriginalFile=null;window.__ysPreviewOk=false;window.__ysPreviewFailed=false;$('video').value='';$('link').value='';$('fileName').textContent='';
+downloadId='';window.__ysStableFile=null;window.__ysStablePromise=null;window.__ysStableOk=false;window.__ysStablePct=0;window.__ysStableError=null;window.__ysEnsurePromise=null;window.__ysOriginalFile=null;window.__ysPreviewOk=false;window.__ysPreviewFailed=false;$('video').value='';$('link').value='';$('fileName').textContent='';
 $('sumTop').textContent='Video မရွေးရသေး';$('playBtn').textContent='▶';setVideoDuration(0);
 window.__ysHasVideo=false;window.__ysStage('upload');summary();
 window.scrollTo({top:0,behavior:'smooth'});}
@@ -1432,7 +1634,7 @@ throw new Error('Upload မအောင်မြင်ပါ');}
 // extracts the ~1s frame, show it under blur/subtitle overlays at once.
 // Full preview-proxy upload continues in parallel and replaces it.
 async function fetchPosterPartial(force){
-const f0=window.__ysOriginalFile||window.__ysStableFile||($('video').files&&$('video').files[0]);
+const f0=window.__ysOriginalFile||window.__ysStableFile;
 if(!f0)return;
 const key=posterKeyOf(f0);
 if(!force&&showCachedPoster(key))return;
@@ -1440,13 +1642,22 @@ if(posterBusy){if(posterBusyKey!==key)posterPending=true;return;}
 posterBusy=true;posterBusyKey=key;posterFor=key;showPosterRetry(false);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const curKey=()=>posterKeyOf(window.__ysOriginalFile||window.__ysStableFile||f0);
+let stableF=null;
+try{if($('frameStatus')&&!previewReady)
+$('frameStatus').textContent='Video ပြင်နေဆဲ… Preview ပုံ အရင် ထုတ်နေဆဲ (Blur ချိန်ဖို့)';
+stableF=await awaitStableFile(pc=>{if($('frameStatus')&&!previewReady)
+$('frameStatus').textContent='Video ပြင်နေဆဲ… '+pc+'%';});}
+catch(e){stableF=null;}
+if(!stableF){posterBusy=false;posterBusyKey='';posterFor='';
+if(curKey()===key&&!previewReady){showPosterRetry(true);
+if($('frameStatus'))$('frameStatus').textContent='⚠️ '+(window.__ysFileReadMsg||'Video ဖိုင် ဖတ်လို့ မရပါ');}
+return;}
 let lastErr=null;
 try{
 for(let attempt=1;attempt<=4;attempt++){
 try{
-// Later attempts prefer the stable copy: the original Android file
-// reference may have expired, which reads as a failed slice upload.
-const f=(attempt>1&&(window.__ysStableFile||f0))||f0;
+// Stable copy ONLY: the original Android reference may have expired.
+const f=stableF;
 const SLICE=8*1024*1024,fd=new FormData();
 if(f.size<=SLICE*2){fd.append('head',f,f0.name);}
 else{fd.append('head',f.slice(0,SLICE),f0.name);
@@ -1492,7 +1703,11 @@ setTimeout(()=>{if(curKey()===key&&!previewReady&&
 $('pvFrame').style.display!=='block')fetchPosterPartial(true);},12000);}}
 }finally{posterBusy=false;posterBusyKey='';
 if(posterPending){posterPending=false;fetchPosterPartial(false);}}}
-async function fetchPreviewFrame(manual){const f=await awaitStableFile();
+async function fetchPreviewFrame(manual){let f=null;
+try{f=await awaitStableFile(pc=>{if($('frameStatus')&&!previewReady)
+$('frameStatus').textContent='Video ပြင်နေဆဲ… '+pc+'%';});}
+catch(e){showPosterRetry(true);
+if($('frameStatus'))$('frameStatus').textContent='⚠️ '+friendlyErr(e.message);return;}
 if(!f){if(manual)$('frameStatus').textContent='Video ဖိုင် အရင် ရွေးပါ။';return;}
 const key=f.name+'|'+f.size+'|'+(f.lastModified||0);
 if(frameBusy||(!manual&&frameFor===key))return;
@@ -1547,6 +1762,28 @@ window.addEventListener('ys-stable-ready',()=>{
 if(window.__ysPreviewFailed&&!previewReady){
 if($('pvFrame').style.display!=='block')fetchPosterPartial(true);
 fetchPreviewFrame(false);}});
+let emergencyUploadKey='';
+window.addEventListener('ys-stable-failed',async()=>{
+  /* Last resort, immediately at select time (reference freshest):
+     chunk-upload the original to the server so Start can run from
+     the server upload_id instead of the expired phone reference. */
+  const f=window.__ysOriginalFile;if(!f||previewUploadId)return;
+  const key=f.name+'|'+f.size+'|'+(f.lastModified||0);
+  if(emergencyUploadKey===key)return;emergencyUploadKey=key;
+  if($('frameStatus'))$('frameStatus').textContent=
+    'Video ကူးသိမ်းလို့ မရလို့ Server ကို အပိုင်းလိုက် တင်နေဆဲ…';
+  try{
+    previewUploadId=await chunkedUpload(f,{preview:true,
+      onProgress:pc=>{if($('frameStatus')&&!previewReady)
+        $('frameStatus').textContent=
+          'Video ကူးသိမ်းလို့ မရလို့ Server ကို တင်နေဆဲ… '+pc+'%';}});
+    if($('frameStatus'))$('frameStatus').textContent=
+      '✅ Server ကို တင်ပြီးပြီ — ▶ စတင်ထုတ်မယ် နှိပ်လို့ ရပါပြီ';
+    pollPreviewProxy();
+  }catch(e){emergencyUploadKey='';
+    if($('frameStatus'))$('frameStatus').textContent=
+      '⚠️ '+friendlyErr(e.message);}
+});
 window.addEventListener('ys-preview-ok',()=>{const v=$('pv');
 if(v.videoWidth)setSrcDims(v.videoWidth,v.videoHeight);applyPreviewMode();});
 
@@ -1659,8 +1896,16 @@ markSwatches('borderSw','border_color');
 // start
 async function serverGoFlow(){
 await resolveRenderMode();
-const file=await awaitStableFile();
-if(!file&&!downloadId){alert('Video အရင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ');return;}
+let file=getVideoFile();
+if(!file&&!downloadId&&!(previewUploadId&&previewReady)){
+  if(!window.__ysOriginalFile){alert('Video အရင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ');return;}
+  window.__ysStage('prog');if(window.__resetProg)window.__resetProg();
+  try{file=await awaitStableFile(pc=>updateProcessing({status:'running',
+    step:'upload',percent:pc,step_label:'Video ပြင်နေဆဲ… '+pc+'%'}));}
+  catch(e){showFailure(friendlyErr(e.message));return;}
+}
+if(!file&&!downloadId&&!(previewUploadId&&previewReady)){
+  alert('Video အရင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ');return;}
 // Stop competing preview upload/poll: it eats mobile bandwidth + server
 // memory (512MB) and can reset the job upload. Reuse preview original
 // ONLY when its transcode already finished; otherwise upload file direct.
@@ -1913,7 +2158,7 @@ const _up=job&&(job.step==='upload'||cur===1&&job.status==='running'&&!job.step)
 $('progAmber').textContent=_up?
 '⚠️ ဒီစာမျက်နှာကို မပိတ်ပါနဲ့၊ တခြား app ကို မပြောင်းပါနဲ့၊ ဖုန်းကို lock မလုပ်ပါနဲ့ — Upload လုပ်နေပါတယ်။ အင်တာနက် ပြတ်ရင် Upload အစက ပြန်စရနိုင်ပါတယ်။':
 'ℹ️ Page ပိတ်ထားလည်း Server မှာ ဆက်လုပ်နေပါမည် (Server အိပ်မပျော်သရွေ့)။ ပြီးရင် Job History မှာ ပြန်ကြည့်နိုင်ပါတယ်။ 📱 ဖုန်း Render အဆင့်ရောက်ရင်တော့ Page မပိတ်ပါနဲ့။';}
-function showFailure(msg){progMax=0;
+function showFailure(msg){msg=friendlyErr(msg);progMax=0;
 if(window.__pfStopTimer)window.__pfStopTimer();
 $('progWarn').style.display='none';$('progAmber').style.display='none';
 window.__ysStage('prog');setRing(0);renderDots(1,true);
@@ -1932,7 +2177,7 @@ $('stopBtn').disabled=true;
 try{await fetch('/api/jobs/'+currentJob+'/cancel',{method:'POST'});}catch(e){}
 histUpsert(currentJob,{status:'cancelled'});
 $('stopBtn').disabled=false;showFailure('အလုပ်ကို ရပ်လိုက်ပါပြီ။');};
-$('retryBtn').onclick=()=>{if(getVideoFile()||downloadId||previewUploadId){$('go').click();}
+$('retryBtn').onclick=()=>{if(getVideoFile()||window.__ysOriginalFile||downloadId||previewUploadId){$('go').click();}
 else alert('Video ဖိုင် ပြန်ရွေးပြီး စတင်ပါ။');};
 $('backEditorBtn').onclick=()=>{window.__ysStage(window.__ysHasVideo?'editor':'upload');
 window.scrollTo({top:0,behavior:'smooth'});};
@@ -1983,26 +2228,54 @@ histUpsert(id,{local_video:true,video_size:f.size});
 ysPruneCachedResults(ysResultFileName(id));return true;}
 catch(e){await new Promise(r=>setTimeout(r,2500*attempt));}}
 return false;}
-function ysSaveBlob(blob,name){
-const url=URL.createObjectURL(blob);const a=document.createElement('a');
-a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
-setTimeout(()=>URL.revokeObjectURL(url),60000);}
+async function ysSaveBlob(blob,name){
+  /* Android Chrome/Luna: OPFS File often has empty MIME and a plain
+     a[download] click after async work can be silently ignored.
+     Wrap with correct MIME, try the Android share sheet (Save to
+     device), then anchor download, then open in a new tab. */
+  const mime=/\.mp4$/i.test(name)?'video/mp4':
+    (/\.txt$/i.test(name)?'text/plain;charset=utf-8':(blob.type||'application/octet-stream'));
+  let file;
+  try{file=new File([blob],name,{type:mime});}
+  catch(e){file=new Blob([blob],{type:mime});}
+  if(navigator.canShare&&navigator.share){
+    try{
+      if(navigator.canShare({files:[file]})){
+        await navigator.share({files:[file],title:name});
+        return true;
+      }
+    }catch(e){
+      if(e&&e.name==='AbortError')return true; /* user closed sheet */
+      /* fall through to anchor download */
+    }
+  }
+  const url=URL.createObjectURL(file);
+  const a=document.createElement('a');
+  a.href=url;a.download=name;a.rel='noopener';
+  document.body.appendChild(a);a.click();a.remove();
+  if(window.__ysToast)window.__ysToast(
+    'Download စတင်ပါပြီ — မရရင် Video ကို Tab အသစ်မှာ ဖွင့်ပေးပါမယ်၊ အဲ့ဒီမှာ ဖိထားပြီး Save ရွေးပါ။');
+  setTimeout(()=>{try{window.open(url,'_blank');}catch(e){}},1200);
+  setTimeout(()=>URL.revokeObjectURL(url),180000);
+  return true;
+}
 async function ysHistoryDownload(x,btn,isNewestDone){
 const old=btn.textContent;btn.disabled=true;btn.textContent='⏳ ယူနေဆဲ…';
 try{
 let f=await ysGetCachedResult(x.id,isNewestDone);
-if(f){ysSaveBlob(f,'recap.mp4');return;}
+if(f){await ysSaveBlob(f,'recap-'+x.id.slice(0,8)+'.mp4');return;}
 btn.textContent='⏳ Server က ယူနေဆဲ…';
 const ok=await ysCacheResultFromServer(x.id);
 f=ok?await ysGetCachedResult(x.id,false):null;
-if(f){ysSaveBlob(f,'recap.mp4');renderHistory();return;}
+if(f){await ysSaveBlob(f,'recap-'+x.id.slice(0,8)+'.mp4');renderHistory();return;}
 // Last try: direct fetch (covers browsers without OPFS)
 const r=await fetch('/api/jobs/'+x.id+'/download/recap.mp4');
-if(r.ok){ysSaveBlob(await r.blob(),'recap.mp4');return;}
+if(r.ok){await ysSaveBlob(await r.blob(),'recap-'+x.id.slice(0,8)+'.mp4');return;}
+if(r.status!==404)throw new Error('Server HTTP '+r.status);
 histUpsert(x.id,{expired:true,local_video:false});
 alert('⚠️ ဒီ Video ဖိုင် မရှိတော့ပါ ရဲကျော်သူ။\nServer Restart/Deploy ဖြစ်သွားရင် ပြီးထားတဲ့ ဖိုင် ပျောက်သွားပါတယ် — ပြန်ယူလို့ မရတော့လို့ Video ကို အစက ပြန်ထုတ်ပေးပါ။\nနောက်တစ်ခါ ပြီးတာနဲ့ ဖုန်းထဲမှာ အလိုအလျောက် သိမ်းထားပေးမှာမို့ Page ပျောက်သွားလည်း History က ပြန်ဒေါင်းလို့ ရပါမယ်။');
 renderHistory();
-}catch(e){alert('⚠️ Download မရပါ — အင်တာနက် စစ်ပြီး ထပ်နှိပ်ကြည့်ပါ။ ('+((e&&e.message)||e)+')');}
+}catch(e){alert('⚠️ Download မရသေးပါ — အင်တာနက် စစ်ပြီး ထပ်နှိပ်ကြည့်ပါ။ ဖိုင် ပျောက်သွားတာ မဟုတ်နိုင်ပါ။ ('+friendlyErr((e&&e.message)||e)+')');}
 finally{btn.disabled=false;btn.textContent=old;}}
 function renderHistory(){
 const h=loadHistory(),el=$('historyList');
@@ -2024,9 +2297,9 @@ el.querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>{
 const x=h.find(y=>y.id===b.dataset.dl);if(x)ysHistoryDownload(x,b,x.id===newestDone);});
 el.querySelectorAll('[data-cap]').forEach(b=>b.onclick=async()=>{
 const x=h.find(y=>y.id===b.dataset.cap);if(!x)return;
-if(x.caption){ysSaveBlob(new Blob([(x.title?x.title+'\n\n':'')+x.caption],{type:'text/plain;charset=utf-8'}),'caption.txt');return;}
+if(x.caption){await ysSaveBlob(new Blob([(x.title?x.title+'\n\n':'')+x.caption],{type:'text/plain;charset=utf-8'}),'caption.txt');return;}
 try{const r=await fetch('/api/jobs/'+x.id+'/download/caption.txt');
-if(r.ok){ysSaveBlob(await r.blob(),'caption.txt');return;}}catch(e){}
+if(r.ok){await ysSaveBlob(await r.blob(),'caption.txt');return;}}catch(e){}
 alert('⚠️ Caption ဖိုင် Server မှာ မရှိတော့ပါ။');});
 el.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{
 const x=h.find(y=>y.id===b.dataset.open);if(!x)return;
@@ -2232,7 +2505,9 @@ async function startPhoneRender(job){
     const trimOn=Number(plan.options.trim_start||0)>0.05||
       (_trimEnd>0&&(!_fullDur||_trimEnd<_fullDur-0.05));
     let srcBlob=null,srcNote='';
-    const localFile=getVideoFile();
+    let localFile=getVideoFile();
+    if(!localFile&&window.__ysOriginalFile){
+      try{localFile=await awaitStableFile();}catch(e){localFile=null;}}
     if(localFile&&!trimOn)srcBlob=localFile;
     const loadVideo=async(blob)=>{
       const v=document.createElement('video');
@@ -2532,7 +2807,7 @@ async function startPhoneRender(job){
       phoneProgress(98,'🎙 အသံ ပေါင်းနေဆဲ…');
       const AC=window.AudioContext||window.webkitAudioContext;
       const ac=new AC({sampleRate:48000});
-      const buf=await ac.decodeAudioData(await audioBlob.arrayBuffer());
+      const buf=await ac.decodeAudioData(await window.__ysReadBlobBuffer(audioBlob));
       const aQueue=[];
       const aEncoder=new AudioEncoder({
         output:(chunk,meta)=>{
@@ -2635,7 +2910,7 @@ function showResult(job,blobUrl){
   $('dlVideo').setAttribute('download','recap.mp4');
   $('dlVideo').onclick=blobUrl?null:async(ev)=>{
     const f=await ysGetCachedResult(currentJob,false);
-    if(f){ev.preventDefault();ysSaveBlob(f,'recap.mp4');}};
+    if(f){ev.preventDefault();await ysSaveBlob(f,'recap.mp4');}};
   $('dlAudio').href=base+'narration.mp3';
   // Phone-first subtitle: no server audio file (original audio is in
   // the video itself) — hide the dead download button.
@@ -3058,6 +3333,7 @@ function pfDiag(stage,status,detail){
   else if(status>=500)why='Server ဘက်က အမှားပါ — ခဏနေမှ ↻ ပြန်စမည် နှိပ်ပါ';
   else if(status===0||/failed to fetch|network|load failed/i.test(d))why='အင်တာနက်/VPN ပြတ်သွားပါတယ် — VPN ပိတ်ပြီး ↻ ပြန်စမည် နှိပ်ပါ';
   else if(/no speech|စကားပြောသံ မတွေ့|စာသား မရ�/i.test(d))why='စကားပြောသံ မတွေ့ပါ — မူရင်းဘာသာ (တရုတ်/English) ရွေးထားတာ စစ်ပြီး အသံပါတဲ့ Video နဲ့ ပြန်စမ်းပါ';
+  else if(/could not be read|permission problems|NotReadableError|requested file/i.test(d))why='Video ဖိုင် ဖတ်လို့ မရပါ — ↺ Video ပြောင်းမယ် နှိပ်ပြီး ဖိုင်ကို ပြန်ရွေးပါ';
   else if(/timeout|ကျော်/i.test(d))why='အချိန်အရမ်းကြာသွားပါတယ် — အင်တာနက် ကောင်းချိန် ↻ ပြန်စမည် နှိပ်ပါ';
   return stage+' မအောင်မြင်ပါ'+(status?' (HTTP '+status+')':'')+' — '+why+(d?'\nအသေးစိတ်: '+d:'');
 }
@@ -3108,7 +3384,17 @@ async function pfExtractAudio(file,t0){
   const AC=window.AudioContext||window.webkitAudioContext;
   const ac=new AC();
   let buf;
-  try{buf=await ac.decodeAudioData(await file.arrayBuffer());}
+  try{
+    let raw;
+    try{raw=await window.__ysReadBlobBuffer(file);}
+    catch(e){const er=new Error(window.__ysFileReadMsg||
+      'Video ဖိုင် ဖတ်လို့ မရပါ');er.fileRead=true;throw er;}
+    try{buf=await ac.decodeAudioData(raw);}
+    catch(e){if(window.__ysIsFileReadError&&window.__ysIsFileReadError(e)){
+        const er=new Error(window.__ysFileReadMsg||
+          'Video ဖိုင် ဖတ်လို့ မရပါ');er.fileRead=true;throw er;}
+      throw new Error('အသံ ထုတ် decode မရပါ — ဒီ Video codec ကို ဖုန်းက ဖတ်လို့ မရနိုင်ပါ');}
+  }
   finally{try{await ac.close();}catch(e){}}
   const dur=buf.duration,rate=16000;
   const off=new OfflineAudioContext(1,ysResampleCount(dur,rate),rate);
@@ -3417,17 +3703,33 @@ $('submitTrans').onclick=async()=>{
 };
 $('go').onclick=async()=>{
   await resolveRenderMode();
-  const file=await awaitStableFile();
+  let file=getVideoFile();
+  if(!file&&window.__ysOriginalFile&&!downloadId&&
+     !(renderModeChoice!=='phone'&&previewUploadId&&previewReady)){
+    /* Start WAITS for the verified stable copy (auto-retry inside),
+       progress shown — never reads the expired original reference. */
+    $('go').disabled=true;$('err').style.display='none';
+    window.__ysStage('prog');window.scrollTo(0,0);
+    if(window.__resetProg)window.__resetProg();
+    updateProcessing({status:'running',step:'upload',percent:0,
+      step_label:'Video ပြင်နေဆဲ… 0%'});
+    try{file=await awaitStableFile(pc=>updateProcessing({status:'running',
+      step:'upload',percent:pc,step_label:'Video ပြင်နေဆဲ… '+pc+'%'}));}
+    catch(e){
+      if(previewUploadId){$('go').disabled=false;return serverGoFlow();}
+      showFailure(friendlyErr(e.message));return;}
+    $('go').disabled=false;
+  }
   const customFont=$('subtitle_font').files[0];
   if(file&&!downloadId&&renderModeChoice==='phone'&&!customFont){
     try{if(window.__resetProg)window.__resetProg();await phoneFirstFlow(file);return;}
     catch(e){
       if(phoneRenderCancel){showFailure('ရပ်လိုက်ပါပြီ။');return;}
       // Decode/extract failure (HEVC etc.) -> server chunk-upload flow.
-      const msg=String((e&&e.message)||e);
-      if(/decode|EncodingError|NotSupported|no audio|အသံ ထုတ်/i.test(msg)
+      const msg=friendlyErr(String((e&&e.message)||e));
+      if(!e.fileRead&&/decode|EncodingError|NotSupported|no audio|အသံ ထုတ်/i.test(msg)
          &&!currentJob){
-        toast('ဖုန်းမှာ အသံ ထုတ်လို့ မရလို့ Server နဲ့ ဆက်လုပ်မယ်…');
+        if(window.__ysToast)window.__ysToast('ဖုန်းမှာ အသံ ထုတ်လို့ မရလို့ Server နဲ့ ဆက်လုပ်မယ်…');
         $('go').disabled=false;
         return serverGoFlow();
       }
@@ -3536,7 +3838,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-26-2900 */
+/* DeepClip studio controls sync v2026-12-26-3000 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
@@ -3563,7 +3865,7 @@ syncSettingsUI();applyDefaults();
   voice.addEventListener('change',syncVoice);syncVoice();}
 })();
 
-/* Audit fix v2026-12-26-2900: previously display-only controls */
+/* Audit fix v2026-12-26-3000: previously display-only controls */
 (function(){
  const bb=document.getElementById('burgerBtn');
  if(bb)bb.onclick=()=>document.getElementById('settingsBtn').click();
@@ -3585,7 +3887,7 @@ syncSettingsUI();applyDefaults();
    summary();};}
 })();
 
-/* 40 sample voices v2026-12-26-2900 */
+/* 40 sample voices v2026-12-26-3000 */
 (function(){
  const V=[["voice01","အသံ 01","Thiha ပုံစံ"],["voice02","အသံ 02","Nilar ပုံစံ"],["voice03","အသံ 03","Thiha ပုံစံ"],["voice04","Recap 04","Nilar ပုံစံ"],["voice05","Recap 05","Nilar ပုံစံ"],["voice06","အသံ 06","Nilar ပုံစံ"],["voice07","အသံ 07","Thiha ပုံစံ"],["voice08","အသံ 08","Nilar ပုံစံ"],["voice09","အသံ 09","Thiha ပုံစံ"],["voice10","အသံ 10","Thiha ပုံစံ"],["voice11","Fast Recap 11","Thiha ပုံစံ"],["voice12","Fast Recap 12","Nilar ပုံစံ"],["voice13","Suspense 13","Thiha ပုံစံ"],["voice14","Drama 14","Nilar ပုံစံ"],["voice15","Storyteller 15","Thiha ပုံစံ"],["voice16","Documentary 16","Thiha ပုံစံ"],["voice17","Animation 17","Nilar ပုံစံ"],["voice18","အသံ 18","Thiha ပုံစံ"],["voice19","အသံ 19","Thiha ပုံစံ"],["voice20","အသံ 20","Nilar ပုံစံ"],["voice21","အသံ 21","Nilar ပုံစံ"],["voice22","အသံ 22","Thiha ပုံစံ"],["voice23","အသံ 23","Nilar ပုံစံ"],["voice24","အသံ 24","Nilar ပုံစံ"],["voice25","အသံ 25","Nilar ပုံစံ"],["voice26","အသံ 26","Thiha ပုံစံ"],["voice27","အသံ 27","Thiha ပုံစံ"],["voice28","အသံ 28","Nilar ပုံစံ"],["voice29","အသံ 29","Thiha ပုံစံ"],["voice30","အသံ 30","Nilar ပုံစံ"],["voice31","အသံ 31","Thiha ပုံစံ"],["voice32","အသံ 32","Thiha ပုံစံ"],["voice33","အသံ 33","Thiha ပုံစံ"],["voice34","အသံ 34","Thiha ပုံစံ"],["voice35","အသံ 35","Nilar ပုံစံ"],["voice36","အသံ 36","Nilar ပုံစံ"],["voice37","အသံ 37","Thiha ပုံစံ"],["voice38","အသံ 38","Nilar ပုံစံ"],["voice39","အသံ 39","Thiha ပုံစံ"],["voice40","အသံ 40","Thiha ပုံစံ"]];
  const vc=document.getElementById('voiceCards'),voice=document.getElementById('voice'),sv=document.getElementById('set_voice');
@@ -3611,7 +3913,7 @@ syncSettingsUI();applyDefaults();
 })();
 </script>
 <script>
-/* Compact boxed editor v2026-12-26-2900: each function in its own frame */
+/* Compact boxed editor v2026-12-26-3000: each function in its own frame */
 (function(){
  document.querySelectorAll('#settingsCard .panel').forEach(function(panel){
   var kids=Array.prototype.slice.call(panel.children),box=null;
