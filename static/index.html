@@ -155,7 +155,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-26-3200 */
+/* DeepClip exact-match palette v2026-12-26-3300 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -209,7 +209,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-26-3200 */
+/* DeepClip studio exact match v2026-12-26-3300 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -276,7 +276,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-26-3200 */
+/* Editor preview compact DeepClip match v2026-12-26-3300 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -301,7 +301,7 @@ body{padding-bottom:96px}
 .cropbox .hd{width:26px;height:26px}
 .hd.tl{left:-13px;top:-13px}.hd.tr{right:-13px;top:-13px}.hd.bl{left:-13px;bottom:-13px}.hd.br{right:-13px;bottom:-13px}
 
-/* Compact scrollable voice list v2026-12-26-3200 */
+/* Compact scrollable voice list v2026-12-26-3300 */
 .voicewrap{max-height:276px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border:1.5px solid #e5e7f2;border-radius:16px;padding:8px;background:#fbfbfe;scrollbar-width:thin;scrollbar-color:#c7c9f5 transparent}
 .voicewrap::-webkit-scrollbar{width:6px}.voicewrap::-webkit-scrollbar-thumb{background:#c7c9f5;border-radius:999px}
 .voicewrap .voicegrid{gap:8px}
@@ -314,7 +314,7 @@ body{padding-bottom:96px}
 .voicehint{display:flex;justify-content:space-between;gap:10px;margin:0 2px 8px;color:#6b7280;font-size:13px}
 @media(max-width:420px){.voicewrap{max-height:262px}.voicewrap .voicecard{min-height:88px;padding:9px 4px 8px}.voicewrap .voicecard b{font-size:12.5px}}
 
-/* Compact boxed editor like DeepClip recording v2026-12-26-3200 */
+/* Compact boxed editor like DeepClip recording v2026-12-26-3300 */
 body{font-size:14px;padding-bottom:78px;background:#f3f4f8}
 .wrap,#settingsView,#historyView{max-width:560px;padding:10px 10px}
 .top{height:54px;padding:0 12px}.logobox{width:34px;height:34px;border-radius:10px;font-size:13px}.logo{font-size:18px}.burger{font-size:20px}.setlink{font-size:14px}.histcircle{width:34px;height:34px;font-size:13px}.topl{gap:9px}
@@ -859,7 +859,7 @@ input[type=range]{accent-color:#4f46e5}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-3200</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-3300</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -874,7 +874,7 @@ window.__ysToast=toast;
 window.__ysHideToast=function(){var t=$('toast');if(t){clearTimeout(t._h);t.style.display='none';}};
 function fmtSize(n){if(!n&&n!==0)return'';var u=['B','KB','MB','GB'],i=0;
 while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(i?1:0)+' '+u[i];}
-/* Step-by-step UI v2026-12-26-3200: one stage at a time.
+/* Step-by-step UI v2026-12-26-3300: one stage at a time.
    upload (video only) -> editor (preview+settings+Run) ->
    prog -> manual (JSON only) -> prog -> done. */
 window.__ysStageName='upload';window.__ysHasVideo=false;
@@ -2068,9 +2068,13 @@ function validateJsonInput(){
     catch(e){const m=clean.match(/\{[\s\S]*\}/);if(m)data=JSON.parse(m[0]);}
     const tr=data&&data.translations;
     if(state.mode==='long'&&data&&Array.isArray(data.segments)){
-      got=data.segments.filter(x=>x&&String(x.narration||x.text||'').trim()).length;
-      ok=got>=3;
-      const el2=$('jsonCount');if(el2){el2.textContent='🎬 Long Recap အကွက် '+got+' ခု'+(ok?' ✅':' — အနည်းဆုံး ၃ ခု လိုတယ်');el2.style.color=ok?'#16a34a':'#6b7280';}
+      const segs=data.segments.filter(x=>x&&String(x.narration||x.text||'').trim());
+      got=segs.length;ok=got>=3;
+      const est=segs.reduce((a,x)=>a+String(x.narration||x.text||'').trim().length,0)/17;
+      const target=+(( $('long_target_sec')||{}).value||360);
+      window.__ysLongWarn=(got<10||est<target*0.5)?
+        '⚠️ Long Recap အကွက် '+got+' ခုပဲ ရှိပြီး အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့်ပဲ ရှိပါတယ် (ရည်မှန်း '+target+' စက္ကန့်) — Output တိုသွားနိုင်ပါတယ်။ Gemini ကို အကွက် ၁၅-၄၀ ခု ပြန်တောင်းတာ ပိုကောင်းပါတယ်။ ဒီအတိုင်း ဆက်လုပ်မလား?':'';
+      const el2=$('jsonCount');if(el2){el2.textContent='🎬 Long Recap အကွက် '+got+' ခု · အသံခန့်မှန်း '+Math.round(est)+'/'+target+' စက္ကန့်'+(window.__ysLongWarn?' ⚠️ တိုနိုင်တယ်':(ok?' ✅':' — အနည်းဆုံး ၃ ခု လိုတယ်'));el2.style.color=window.__ysLongWarn?'#d97706':(ok?'#16a34a':'#6b7280');}
       $('submitTrans').disabled=!ok;return ok;}
     if(Array.isArray(tr)){got=tr.filter(x=>String(x||'').trim()).length;
       ok=want>0&&tr.length===want&&got===want;}
@@ -2089,6 +2093,7 @@ catch(e){const r=document.createRange();r.selectNodeContents($('promptText'));
 getSelection().removeAllRanges();getSelection().addRange(r);alert('စာသားကို ရွေးထားပေးပြီ — Copy နှိပ်ပါ');}};
 $('submitTrans').onclick=async()=>{const t=$('jsonInput').value.trim();
 if(!validateJsonInput()){alert('ဘာသာပြန် အရေအတွက် အတိအကျ ကိုက်အောင် ထည့်ပါ');return;}
+if(window.__ysLongWarn&&!confirm(window.__ysLongWarn))return;
 $('submitTrans').disabled=true;$('manualErr').style.display='none';
 try{const r=await fetch('/api/jobs/'+currentJob+'/translation',{method:'POST',
 headers:{'Content-Type':'application/json'},body:JSON.stringify({json_text:t})});
@@ -3229,24 +3234,25 @@ function ysBuildPrompt(lines,mode,sourceLanguage,outputLanguage){
   ' A third-person recap voice is fine, but the content must be that line only. Use modern colloquial Burmese, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {"translations": [exactly '+n+' strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nInputs:\n'+inputs;
 }
 
-function ysLongBlocks(lines){
-  const blocks=[];
-  for(const l of lines){
-    const b=blocks[blocks.length-1];
-    if(b&&l.end-b.start<=30&&l.start-b.end<8){b.end=l.end;b.text+=' '+l.text;}
-    else blocks.push({start:l.start,end:l.end,text:l.text});
-  }
+function ysLongBlocks(lines,total){
+  const endAll=total||(lines.length?lines[lines.length-1].end:0);
+  const n=Math.max(1,Math.ceil(endAll/30)||1),blocks=[];
+  for(let i=0;i<n;i++)blocks.push({start:i*30,end:Math.min(endAll,(i+1)*30)||(i+1)*30,text:'',speech:false});
+  for(const l of lines){const t=String(l.text||'').trim();if(!t)continue;
+    const b=blocks[Math.min(n-1,Math.max(0,Math.floor(l.start/30)))];
+    b.text=(b.text+' '+t).trim();b.speech=true;}
+  blocks.forEach(b=>{if(!b.speech)b.text='[non-speech / no dialogue in this part]';});
   return blocks;
 }
 function ysBuildLongPrompt(lines,total,targetSec,sourceLanguage,outputLanguage){
-  const blocks=ysLongBlocks(lines);
+  const blocks=ysLongBlocks(lines,total);
   total=total||(blocks.length?blocks[blocks.length-1].end:0);
   const target=Math.min(900,Math.max(180,+targetSec||360));
   const inputs=blocks.map(b=>'['+Math.round(b.start)+'-'+Math.round(b.end)+'s] '+b.text).join('\n');
-  const lang=outputLanguage==='en'?'natural spoken English (English only)':'natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides), modern colloquial storytelling, soften sentence endings with ပါ where it fits';
+  const lang=outputLanguage==='en'?'natural spoken English (English only)':'natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides), modern colloquial storytelling, soften sentence endings with ပါ (pa) where it fits, never end sentences with ရှင် (shin)';
   return 'You are a professional long-video recap writer. Read the WHOLE transcript below (video length '+Math.round(total)+' seconds, timestamps in seconds) from start to end, understand the full story, then create an engaging recap of about '+target+' seconds spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice.\n'
-  +'Choose the most interesting scenes in story order: a strong HOOK opening scene first, then the key turning points, conflicts and emotional moments, and end on a cliffhanger/question that makes viewers want more. Skip boring/repeated parts. Choose 15-40 segments; each segment start/end must be real timestamps from the transcript, 8-45 seconds long, chronological, never overlapping. Between chosen scenes the video is CUT, so narration must bridge the story clearly.\n'
-  +'Write narration in '+lang+'. Intersperse the characters dialogue inside the narration (what they said, quoted or reported, faithful to the transcript) so it feels like a story being told, not a summary list. Never invent facts not in the transcript. Each segment narration must match what is seen in that segment. Total narration about '+(target*17)+' characters (about '+target+' seconds); each segment narration roughly 17 characters per spoken second, and spoken seconds roughly the segment length divided by 1.2.\n'
+  +'Choose the most interesting scenes in story order: a strong HOOK opening scene first, then the key turning points, conflicts and emotional moments, and end on a cliffhanger/question that makes viewers want more. Skip boring/repeated parts. Choose 15-40 segments (never fewer than 10); each segment start/end must be real timestamps from the transcript, 8-45 seconds long, chronological, never overlapping. Between chosen scenes the video is CUT, so narration must bridge the story clearly.\n'
+  +'Write narration in '+lang+'. Intersperse the characters dialogue inside the narration (what they said, quoted or reported, faithful to the transcript) so it feels like a story being told, not a summary list. Never invent facts not in the transcript. Each segment narration must match what is seen in that segment. Total narration MUST be at least '+Math.round(target*17*0.9)+' characters and about '+(target*17)+' characters (about '+target+' seconds) — do not return a short recap; add more scenes/narration if unsure; each segment narration roughly 17 characters per spoken second, and spoken seconds roughly the segment length divided by 1.2.\n'
   +'Also write post details: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE curiosity line, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp.\n'
   +'Return STRICTLY JSON {"segments": [{"start": 0, "end": 20, "narration": "..."}], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nTranscript:\n'+inputs;
 }
@@ -3645,7 +3651,7 @@ async function phoneFirstFlow(file){
   if(!lines.length)throw new Error(pfDiag('Transcript',0,'စာသား မရပါ'));
   const speechDur=lines.reduce((s,l)=>s+Math.max(0,l.end-l.start),0);
   pfStep(35,'transcribe','📝 စာသား ရပြီ — '+lines.length+' ကြောင်း',t0,
-    'Video '+fmt(total)+' · စကားပြော '+fmt(speechDur));
+    'Video '+fmt(total)+' · စကားပြော '+fmt(speechDur)+' · '+lines.length+' ကြောင်း');
   // 3/6 Gemini direct or manual
   const prompt=ysBuildPrompt(lines,state.mode,settings.source_lang||'auto',settings.output_lang||'my');
   let narration;
@@ -3760,10 +3766,12 @@ async function phoneFirstFlow(file){
   await startPhoneRender(pd.job);
 }
 const _origSubmitTrans=$('submitTrans').onclick;
+window.__ysLongConfirm=()=>!window.__ysLongWarn||confirm(window.__ysLongWarn);
 $('submitTrans').onclick=async()=>{
   if(phoneManualResolve){
     const t=$('jsonInput').value.trim();
     if(!validateJsonInput()){alert('ဘာသာပြန် အရေအတွက် အတိအကျ ကိုက်အောင် ထည့်ပါ');return;}
+    if(!window.__ysLongConfirm())return;
     $('manualErr').style.display='none';
     phoneManualResolve(t);return;
   }
@@ -3907,7 +3915,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-26-3200 */
+/* DeepClip studio controls sync v2026-12-26-3300 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
@@ -3934,7 +3942,7 @@ syncSettingsUI();applyDefaults();
   voice.addEventListener('change',syncVoice);syncVoice();}
 })();
 
-/* Audit fix v2026-12-26-3200: previously display-only controls */
+/* Audit fix v2026-12-26-3300: previously display-only controls */
 (function(){
  const bb=document.getElementById('burgerBtn');
  if(bb)bb.onclick=()=>document.getElementById('settingsBtn').click();
@@ -3956,7 +3964,7 @@ syncSettingsUI();applyDefaults();
    summary();};}
 })();
 
-/* 40 sample voices v2026-12-26-3200 */
+/* 40 sample voices v2026-12-26-3300 */
 (function(){
  const V=[["voice01","အသံ 01","Thiha ပုံစံ"],["voice02","အသံ 02","Nilar ပုံစံ"],["voice03","အသံ 03","Thiha ပုံစံ"],["voice04","Recap 04","Nilar ပုံစံ"],["voice05","Recap 05","Nilar ပုံစံ"],["voice06","အသံ 06","Nilar ပုံစံ"],["voice07","အသံ 07","Thiha ပုံစံ"],["voice08","အသံ 08","Nilar ပုံစံ"],["voice09","အသံ 09","Thiha ပုံစံ"],["voice10","အသံ 10","Thiha ပုံစံ"],["voice11","Fast Recap 11","Thiha ပုံစံ"],["voice12","Fast Recap 12","Nilar ပုံစံ"],["voice13","Suspense 13","Thiha ပုံစံ"],["voice14","Drama 14","Nilar ပုံစံ"],["voice15","Storyteller 15","Thiha ပုံစံ"],["voice16","Documentary 16","Thiha ပုံစံ"],["voice17","Animation 17","Nilar ပုံစံ"],["voice18","အသံ 18","Thiha ပုံစံ"],["voice19","အသံ 19","Thiha ပုံစံ"],["voice20","အသံ 20","Nilar ပုံစံ"],["voice21","အသံ 21","Nilar ပုံစံ"],["voice22","အသံ 22","Thiha ပုံစံ"],["voice23","အသံ 23","Nilar ပုံစံ"],["voice24","အသံ 24","Nilar ပုံစံ"],["voice25","အသံ 25","Nilar ပုံစံ"],["voice26","အသံ 26","Thiha ပုံစံ"],["voice27","အသံ 27","Thiha ပုံစံ"],["voice28","အသံ 28","Nilar ပုံစံ"],["voice29","အသံ 29","Thiha ပုံစံ"],["voice30","အသံ 30","Nilar ပုံစံ"],["voice31","အသံ 31","Thiha ပုံစံ"],["voice32","အသံ 32","Thiha ပုံစံ"],["voice33","အသံ 33","Thiha ပုံစံ"],["voice34","အသံ 34","Thiha ပုံစံ"],["voice35","အသံ 35","Nilar ပုံစံ"],["voice36","အသံ 36","Nilar ပုံစံ"],["voice37","အသံ 37","Thiha ပုံစံ"],["voice38","အသံ 38","Nilar ပုံစံ"],["voice39","အသံ 39","Thiha ပုံစံ"],["voice40","အသံ 40","Thiha ပုံစံ"]];
  const vc=document.getElementById('voiceCards'),voice=document.getElementById('voice'),sv=document.getElementById('set_voice');
@@ -3982,7 +3990,7 @@ syncSettingsUI();applyDefaults();
 })();
 </script>
 <script>
-/* Compact boxed editor v2026-12-26-3200: each function in its own frame */
+/* Compact boxed editor v2026-12-26-3300: each function in its own frame */
 (function(){
  document.querySelectorAll('#settingsCard .panel').forEach(function(panel){
   var kids=Array.prototype.slice.call(panel.children),box=null;
