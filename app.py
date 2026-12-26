@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-26-1630"
+VERSION = "v2026-12-26-1700"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -98,7 +98,16 @@ RENDER_PRESETS = {"fast": ("ultrafast", 26), "balanced": ("veryfast", 23),
                   "quality": ("veryfast", 23),
                   "hd": ("veryfast", 23)}
 GAP_MAX_OUT = 4.0      # a fast-forwarded gap never exceeds this many seconds
-GAP_MIN = 1.2          # gaps shorter than this are jump-cut away
+GAP_MIN = 1.2          # gaps shorter than this are kept at 1x (never jump-cut:
+                       # dropping them made narration start before the
+                       # picture reached the content it describes)
+# Narration-to-picture sync (v1700): a speak piece is never shorter than
+# its original segment, so the video is never sped up / trimmed ahead of
+# the narration. Short Burmese is slowed a little to spread over the
+# segment (then silence); long Burmese is sped a little to fit, and only
+# beyond that does the piece extend (video slows, never freezes early).
+SYNC_AUDIO_TEMPO_MIN = 0.85
+SYNC_AUDIO_TEMPO_MAX = 1.35
 
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="Y&S Recap Server")
@@ -928,7 +937,7 @@ def merge_transcript_lines(transcript: list[dict]) -> list[dict]:
             gap = ps - lines[-1]["end"] if lines else 99.0
             if (lines and lines[-1]["end"] - lines[-1]["start"] < 2.0
                     and 0 <= gap < 0.8
-                    and pe - lines[-1]["start"] <= 8.0):
+                    and pe - lines[-1]["start"] <= 4.0):  # cap 4s: merged text must not speak later content early
                 lines[-1]["end"] = pe
                 lines[-1]["text"] += pt
             else:
@@ -953,11 +962,11 @@ def build_translation_prompt(lines: list[dict], mode: str = "ai", source_languag
     _out = {"en": "natural spoken English (English only)",
             "th": "natural spoken Thai (Thai script only)"}.get(output_language)
     if _out:
-        return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following {"English" if source_language == "en" else "Chinese"} subtitles into {_out}. Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+        return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following {"English" if source_language == "en" else "Chinese"} subtitles into {_out}. Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration, but do NOT make it much shorter than its Duration either: use the full Duration naturally so the spoken line covers the same moment as the original line, never finishing the meaning long before the picture reaches it. Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Inputs:
 {inputs}"""
-    return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following {"English" if source_language == "en" else "Chinese"} subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+    return f"""You are a professional video dubbing translator.{mode_note} You MUST translate the following {"English" if source_language == "en" else "Chinese"} subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration, but do NOT make it much shorter than its Duration either: use the full Duration naturally so the spoken Burmese covers the same moment as the original line, never finishing the meaning long before the picture reaches it. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Inputs:
 {inputs}"""
@@ -1270,34 +1279,82 @@ def synthesize_segments(segments: list[dict], work: Path,
 
 # ------------------------------------------------------------ sync/render
 
+def sync_speak_timing(src_dur: float, audio_dur: float) -> tuple[float, float]:
+    """(out_dur, audio_tempo) aligning one narration line to its original
+    segment. The line starts exactly when its segment starts in the
+    output and the piece is never shorter than the segment, so the
+    picture is never sped up or trimmed ahead of the narration:
+    - Burmese shorter than the segment: slow it toward filling the
+      segment (atempo >= 0.85), silence pads the rest, video plays 1x.
+    - Burmese longer: speed it toward fitting (atempo <= 1.35); only
+      beyond that does the piece extend past the segment, slowing the
+      video instead of freezing it while narration runs ahead."""
+    src = max(0.3, float(src_dur))
+    audio = max(0.3, float(audio_dur))
+    if audio <= src:
+        tempo = max(SYNC_AUDIO_TEMPO_MIN, audio / src)
+        return round(src, 3), round(tempo, 4)
+    tempo = min(SYNC_AUDIO_TEMPO_MAX, audio / src)
+    return round(max(src, audio / tempo), 3), round(tempo, 4)
+
+
+def piece_audio_tempo(pc: dict) -> float:
+    """atempo for a speak piece; derived for legacy pieces that were
+    built before audio_tempo was stored."""
+    if pc.get("audio_tempo"):
+        return float(pc["audio_tempo"])
+    src = max(0.3, float(pc["end"]) - float(pc["start"]))
+    return sync_speak_timing(src, float(pc.get("audio_dur") or pc["out_dur"]))[1]
+
+
+def speak_video_speed(pc: dict, video_speed_pct: float = 100) -> float:
+    """Video speed for a speak piece: never above 1x, so the picture
+    cannot race ahead of (or be trimmed before) the narration. The
+    copyright video-speed setting may only slow it further."""
+    src = max(0.3, float(pc["end"]) - float(pc["start"]))
+    out = max(0.3, float(pc["out_dur"]))
+    speed = min(1.0, src / out) * (float(video_speed_pct or 100) / 100.0)
+    return round(min(1.0, max(0.4, speed)), 4)
+
+
 def build_timeline(segments: list[dict], total: float,
                    gap_speed: str) -> list[dict]:
-    """Speaking pieces (exact, narration-timed) + non-speaking gaps
-    fast-forwarded (or trimmed). Each piece knows its output duration."""
+    """Narration aligned to the original segments: each speak piece
+    starts with its segment and lasts at least the segment duration
+    (see sync_speak_timing). Short non-speaking gaps (< GAP_MIN) are
+    kept at 1x instead of jump-cut away, so the setup action is seen
+    before the narration about it starts; longer gaps fast-forward at
+    the chosen gap_speed (or trim only if the user picked trim)."""
     pieces: list[dict] = []
     cursor = 0.0
     segs = sorted(segments, key=lambda s: s["start"])
 
     def add_gap(start: float, end: float) -> None:
         length = end - start
-        if length < GAP_MIN or gap_speed == "trim":
+        if length <= 0.01 or gap_speed == "trim":
             return
-        speed = float(gap_speed)
-        out_dur = min(GAP_MAX_OUT, length / speed)
-        pieces.append({"kind": "gap", "start": round(start, 2),
-                       "end": round(end, 2), "out_dur": round(out_dur, 3),
-                       "speed": round(length / out_dur, 2), "text": ""})
+        if length < GAP_MIN:
+            out_dur, speed = length, 1.0  # keep the pause: no early jump
+        else:
+            out_dur = min(GAP_MAX_OUT, length / float(gap_speed))
+            speed = length / out_dur
+        pieces.append({"kind": "gap", "start": round(start, 3),
+                       "end": round(end, 3), "out_dur": round(out_dur, 3),
+                       "speed": round(speed, 4), "text": ""})
 
     for seg in segs:
         start = max(cursor, min(seg["start"], total))
         end = max(start + 0.3, min(seg["end"], total))
         if start > cursor:
             add_gap(cursor, start)
-        pieces.append({"kind": "speak", "start": round(start, 2),
-                       "end": round(end, 2),
-                       "out_dur": round(max(0.3, seg["audio_dur"]), 3),
-                       "audio_dur": round(seg["audio_dur"], 3),
-                       "text": seg["text"], "audio": seg["audio"]})
+        out_dur, tempo = sync_speak_timing(end - start, seg["audio_dur"])
+        pc = {"kind": "speak", "start": round(start, 3),
+              "end": round(end, 3), "out_dur": out_dur,
+              "audio_dur": round(seg["audio_dur"], 3),
+              "audio_tempo": tempo,
+              "text": seg["text"], "audio": seg["audio"]}
+        pc["speed"] = speak_video_speed(pc)
+        pieces.append(pc)
         cursor = end
     if total > cursor:
         add_gap(cursor, total)
@@ -1357,10 +1414,19 @@ def sync_report(pieces: list[dict], narration: Path | None = None,
                 out_path: Path | None = None) -> dict:
     """Max per-line drift + total timeline vs narration/output duration."""
     total = round(sum(pc["out_dur"] for pc in pieces), 3)
-    drifts = [abs(pc.get("audio_dur", pc["out_dur"]) - pc["out_dur"]) * 1000
+    # Drift = narration running past its piece (ahead of the picture).
+    # Silence padding after a short line is intentional, not drift.
+    drifts = [max(0.0, pc.get("audio_dur", pc["out_dur"])
+                  / piece_audio_tempo(pc) - pc["out_dur"]) * 1000
               for pc in pieces if pc["kind"] == "speak"]
+    speak_speeds = [speak_video_speed(pc) for pc in pieces
+                    if pc["kind"] == "speak"]
     rep = {"total_out": total,
-           "max_drift_ms": round(max(drifts) if drifts else 0.0, 1)}
+           "max_drift_ms": round(max(drifts) if drifts else 0.0, 1),
+           "max_speak_video_speed": max(speak_speeds) if speak_speeds else 1.0,
+           "kept_small_gaps": sum(1 for pc in pieces
+                                  if pc["kind"] == "gap"
+                                  and pc.get("speed") == 1.0)}
     if narration is not None and narration.exists():
         rep["narration_dur"] = round(probe_duration(narration), 3)
         rep["narration_diff_ms"] = round(
@@ -1527,12 +1593,14 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
         if subtitle_mode:
             speed = 1.0  # original timing/audio untouched
         elif p["kind"] == "speak":
-            speed = min(1.25, max(0.85, src_dur / out_dur))
+            # Never speed the picture ahead of the narration (was up to
+            # 1.25x + trim, which made Burmese speak content the video
+            # had not reached yet).
+            speed = speak_video_speed(p, opts.get("video_speed_pct") or 100)
         else:
             speed = src_dur / out_dur  # fast-forward factor
-        if not subtitle_mode:
-            # Copyright video-speed: motion faster/slower, segment out_dur
-            # unchanged so narration sync is preserved exactly.
+            # Copyright video-speed on gaps only; speak speed above is
+            # already capped at 1x for sync.
             speed *= float(opts.get("video_speed_pct") or 100) / 100.0
         fade_out = max(0.0, out_dur - 0.08)
         # per-piece ASS: title for the whole piece + this piece's caption
@@ -1588,7 +1656,9 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
                          "anullsrc=r=48000:cl=stereo",
                          "-t", f"{out_dur:.3f}", str(aud_out)])
         elif p["kind"] == "speak":
-            af = (f"apad,atrim=duration={out_dur:.3f},"
+            _tempo = piece_audio_tempo(p)
+            af = ((f"atempo={_tempo:.4f}," if abs(_tempo - 1.0) > 0.001 else "")
+                  + f"apad,atrim=duration={out_dur:.3f},"
                   f"afade=t=in:st=0:d=0.05,"
                   f"afade=t=out:st={max(0.0, out_dur - 0.05):.3f}:d=0.05")
             r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-i", str(p["audio"]), "-af", af,
@@ -1679,7 +1749,9 @@ def _build_audio_mix(pieces: list[dict], work: Path) -> Path:
         out_dur = max(0.3, pc["out_dur"])
         aud_out = work / f"piece_{i:03d}.wav"
         if pc["kind"] == "speak":
-            af = (f"apad,atrim=duration={out_dur:.3f},"
+            _tempo = piece_audio_tempo(pc)
+            af = ((f"atempo={_tempo:.4f}," if abs(_tempo - 1.0) > 0.001 else "")
+                  + f"apad,atrim=duration={out_dur:.3f},"
                   f"afade=t=in:st=0:d=0.05,"
                   f"afade=t=out:st={max(0.0, out_dur - 0.05):.3f}:d=0.05")
             r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
@@ -1730,8 +1802,7 @@ def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
         if opts.get("mode") == "subtitle":
             speed = 1.0
         elif pc["kind"] == "speak":
-            speed = min(1.25, max(0.85, src_dur / out_dur))
-            speed *= float(opts.get("video_speed_pct") or 100) / 100.0
+            speed = speak_video_speed(pc, opts.get("video_speed_pct") or 100)
         else:
             speed = src_dur / out_dur
             speed *= float(opts.get("video_speed_pct") or 100) / 100.0
@@ -3394,7 +3465,21 @@ async def phone_plan(payload: dict):
         ctx["segments"] = segs
     else:
         segs = sorted(ctx["segments"], key=lambda x: x.get("_idx", 0))
-    pieces, speak_i = [], 0
+    if not subtitle_mode:
+        # Rebuild the timeline server-side with v1700 alignment instead
+        # of trusting client pieces: a cached old page would otherwise
+        # keep speeding/trimming the picture ahead of the narration.
+        total_src = max([float(pc.get("end") or 0) for pc in pieces_in]
+                        + [float(sg["end"]) for sg in segs])
+        pieces = build_timeline(segs, total_src, opts["gap_speed"])
+        pct = float(opts.get("video_speed_pct") or 100)
+        for pc in pieces:
+            if pc["kind"] == "speak":
+                pc["speed"] = speak_video_speed(pc, pct)
+            else:
+                pc["speed"] = round(pc["speed"] * pct / 100.0, 4)
+        pieces_in = []  # skip client-piece parsing below
+    pieces, speak_i = (pieces if not subtitle_mode else []), 0
     for pc in pieces_in:
         kind = "speak" if pc.get("kind") == "speak" else "gap"
         piece = {"kind": kind, "start": float(pc.get("start") or 0),
