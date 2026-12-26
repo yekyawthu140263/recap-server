@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-26-3000"
+VERSION = "v2026-12-26-3100"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -141,7 +141,15 @@ OUTPUT_QUALITIES = {
     "hd": {"label": "🎬 HD (1080)", "preset": "veryfast", "crf": 23, "fps": 30,
            "ratios": RATIOS, "max_long_side": 1920},
 }
-MODES = ("ai", "pro", "subtitle", "script")
+MODES = ("pro", "subtitle")
+LEGACY_MODES = {"ai": "pro", "script": "pro"}
+
+
+def normalize_mode(mode) -> str:
+    """v3100: one recap mode only (Pro). Legacy ai/script -> pro."""
+    m = str(mode or "pro").strip().lower()
+    m = LEGACY_MODES.get(m, m)
+    return m if m in MODES else "pro"
 TRANSLATION_MODES = ("manual", "auto")
 FITS = ("blur", "crop", "black")
 CLARITIES = ("normal", "clear", "clearest")
@@ -433,7 +441,7 @@ def clean_options(raw: dict) -> dict:
             "output_quality", tuple(OUTPUT_QUALITIES),
             "hd" if str(raw.get("render_preset") or "").lower()
             in ("balanced", "quality", "hd") else "fast"),
-        "mode": pick("mode", MODES, "ai"),
+        "mode": normalize_mode(raw.get("mode")),
         "translation_mode": pick("translation_mode", TRANSLATION_MODES, "manual"),
         "blur_count": int(num("blur_count", 0, 0, 5)),
         "blur_full": str(raw.get("blur_full", "1")).lower() in ("1","true","on","yes"),
@@ -485,7 +493,7 @@ def clean_options(raw: dict) -> dict:
         "border_on": str(raw.get("border_on", "0")).lower() in ("1","true","on","yes"),
         "border_color": _hex_color(raw.get("border_color"), "#000000"),
         "source_language": pick("source_language", ("auto", "zh", "en"), "auto"),
-        "output_language": pick("output_language", ("my", "en", "th"), "my"),
+        "output_language": pick("output_language", ("my", "en"), "my"),
         "brand_apply": str(raw.get("brand_apply", "0")).lower() in ("1","true","on","yes"),
         "render_mode": pick("render_mode", ("phone", "server"), "server"),
         "logo_on": str(raw.get("logo_on", "0")).lower() in ("1","true","on","yes"),
@@ -1108,7 +1116,7 @@ def merge_transcript_lines(transcript: list[dict]) -> list[dict]:
     return lines
 
 
-def build_translation_prompt(lines: list[dict], mode: str = "ai", source_language: str = "auto", output_language: str = "my") -> str:
+def build_translation_prompt(lines: list[dict], mode: str = "pro", source_language: str = "auto", output_language: str = "my") -> str:
     """Faithful per-line dubbing prompt (v2500 exact sync).
 
     The voice speaks at ONE fixed speed and the video segment is
@@ -1118,6 +1126,7 @@ def build_translation_prompt(lines: list[dict], mode: str = "ai", source_languag
     and be short enough to speak naturally in about its Duration.
     TargetChars (~17 Burmese chars/sec at natural fixed speed; v2600 fuller lines so output is not too short)
     gives Gemini a concrete length to hit per line."""
+    mode = normalize_mode(mode)
     n = len(lines)
     inputs = "\n".join(
         f'ID: {l["id"]} | Duration: {l["duration"]}s | '
@@ -1129,8 +1138,7 @@ def build_translation_prompt(lines: list[dict], mode: str = "ai", source_languag
         "subtitle": " SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions. The ORIGINAL audio is kept and timing is unchanged — subtitles only, no narration voice.",
         "script": " SCRIPT MODE: retell in your own words in exact action order, still one line per ID, never previewing later action.",
     }.get(mode, "")
-    _out = {"en": "natural spoken English (English only)",
-            "th": "natural spoken Thai (Thai script only)"}.get(output_language)
+    _out = {"en": "natural spoken English (English only)",}.get(output_language)
     if _out:
         return f"""You are a professional video dubbing translator.{mode_note} Translate each {"English" if source_language == "en" else "Chinese"} line into {_out} for a recap narration spoken at ONE fixed natural speed; the video segment will be adjusted to match the voice. CRITICAL SYNC RULES: each translation contains ONLY the content of its own ID line at that exact moment — never summarize the story, never preview the next line, never repeat the previous line, never add facts not in that line. Aim for 90-105% of TargetChars so it speaks in about its Duration; do NOT write much shorter than TargetChars — write fuller natural storytelling of ONLY this line (connectors, who is doing what in this line) to fill the time, without adding new facts. Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
@@ -1277,7 +1285,7 @@ def _narration_gemini(prompt: str, api_key: str, model: str) -> str:
 
 def make_narration(transcript: list[dict], api_key: str, model: str,
                    provider: str = "gemini", total: float = 0.0,
-                   mode: str = "ai") -> dict:
+                   mode: str = "pro") -> dict:
     provider = (provider or "gemini").strip().lower()
     if provider not in PROVIDERS:
         raise RuntimeError("Provider မှားနေပါတယ် — Gemini ဒါမှမဟုတ် OpenRouter ရွေးပါ။")
@@ -2441,7 +2449,7 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
                         "non_speaking": gaps}, ensure_ascii=False, indent=1),
             encoding="utf-8")
         lines = merge_transcript_lines(transcript)
-        prompt = build_translation_prompt(lines, opts.get("mode", "ai"), opts.get("source_language", "auto"), opts.get("output_language", "my"))
+        prompt = build_translation_prompt(lines, opts.get("mode", "pro"), opts.get("source_language", "auto"), opts.get("output_language", "my"))
         job_contexts[job_id] = {"video": video, "opts": opts, "total": total,
                                 "log": log, "lines": lines,
                                 "transcript": transcript,
@@ -2456,7 +2464,7 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
             return
         step(2)
         narration = make_narration(transcript, api_key, model, provider,
-                                   total=total, mode=opts.get("mode", "ai"))
+                                   total=total, mode=opts.get("mode", "pro"))
         api_key = ""
         _finish_job(job_id, narration)
     except JobCancelled:
@@ -3152,7 +3160,7 @@ async def create_job(video: UploadFile | None = File(None),
                      gap_speed: str = Form("auto"),  # legacy, ignored: gaps are automatic
                      render_preset: str = Form("fast"),
                      output_quality: str = Form("fast"),
-                     mode: str = Form("ai"),
+                     mode: str = Form("pro"),
                      translation_mode: str = Form("manual"),
                      blur_count: str = Form("0"), blur_full: str = Form("1"),
                      blur_enabled: str = Form(""),
@@ -3592,7 +3600,7 @@ def download(job_id: str, name: str):
 @app.post("/api/phone/transcribe")
 async def phone_transcribe(audio: UploadFile = File(...),
                            source_language: str = Form("auto"),
-                           mode: str = Form("ai"),
+                           mode: str = Form("pro"),
                            output_language: str = Form("my"),
                            offset_sec: float = Form(0),
                            chunk_index: int = Form(0),
@@ -3655,8 +3663,8 @@ async def phone_transcribe(audio: UploadFile = File(...),
                     "speech_duration": round(sum(l["end"] - l["start"] for l in lines), 2),
                     "line_count": len(lines),
                     "prompt_text": build_translation_prompt(
-                        lines, mode if mode in MODES else "ai", source_language,
-                        output_language if output_language in ("my", "en", "th") else "my") if lines else "",
+                        lines, normalize_mode(mode), source_language,
+                        output_language if output_language in ("my", "en") else "my") if lines else "",
                     "log": log}
     try:
         return await asyncio.to_thread(_process)
