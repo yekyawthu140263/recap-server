@@ -151,7 +151,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-26-1400 */
+/* DeepClip exact-match palette v2026-12-26-1430 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -205,7 +205,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-26-1400 */
+/* DeepClip studio exact match v2026-12-26-1430 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -272,7 +272,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-26-1400 */
+/* Editor preview compact DeepClip match v2026-12-26-1430 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -356,7 +356,7 @@ body{padding-bottom:96px}
     <div class="modes" id="modes">
       <div class="mode on" data-v="ai"><b>AI Recap</b><small>ဇာတ်ပြောပုံစံနဲ့ ပြောမယ်</small></div>
       <div class="mode" data-v="pro"><span class="probadge">PRO</span><b>Pro AI Recap</b><small>ပိုကောင်းတဲ့ ဇာတ်ပြောပုံစံ</small></div>
-      <div class="mode" data-v="subtitle"><b>Subtitle Mode</b><small>မူရင်းအတိုင်း စာတန်းထိုး</small></div>
+      <div class="mode" data-v="subtitle"><b>Subtitle Mode</b><small>မူရင်းအသံထား · မြန်မာစာတန်းပဲ ထိုး</small></div>
     </div>
     <label class="lab">အချိုး</label>
     <div class="seg" id="ratioSeg">
@@ -789,7 +789,7 @@ body{padding-bottom:96px}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-1400</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-1430</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -955,7 +955,7 @@ $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classLis
 segWire('subAlignSeg',v=>{state.sub_align=v;state.sub_pos.x=v==='left'?0.08:v==='right'?0.92:0.5;syncSubPrev();});
 segWire('ratioSeg',v=>{state.ratio=v;state.ratioChosen=(v!=='original');$('ratioBadge').textContent=v==='original'?'မူရင်း':v;state.crop=null;applyPreviewMode();if(state.cropMode){defaultCrop();renderCrop();}summary();updateEta();});
 $('modes').querySelectorAll('.mode').forEach(m=>m.onclick=()=>{
-$('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.classList.add('on');state.mode=m.dataset.v;});
+$('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.classList.add('on');state.mode=m.dataset.v;summary();});
 $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $('tabs').querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
 document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));$(b.dataset.p).classList.add('on');});
@@ -1122,7 +1122,7 @@ else{lo=Math.max(2,mins*1.7);hi=Math.max(3,mins*2.5);}
 el.textContent='⏱ ခန့်မှန်းကြာချိန်: '+fmt(dur)+' Video ('+(q==='hd'?'🎬 HD 1080':'⚡ Fast render 540x960')+') ဆို Server လုပ်ချိန် ~'+Math.round(lo)+'–'+Math.round(hi)+' မိနစ်။ Upload + Gemini စောင့်ချိန် မပါဘူး၊ အခမဲ့ Server နှေးရင် ပိုကြာနိုင်တယ်။';}
 if($('output_quality'))$('output_quality').onchange=()=>{updateEta();summary();};
 function summary(){const fit=$('fit').value==='blur'?'Blur':$('fit').value==='crop'?'Crop':'အမည်း';
-$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · '+(($('output_quality')&&$('output_quality').value==='hd')?'🎬 HD 1080':'⚡ Fast render 540x960')+' · စာတန်းဖွင့် · မြန်မာ · Gemini Manual';}
+$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · '+(($('output_quality')&&$('output_quality').value==='hd')?'🎬 HD 1080':'⚡ Fast render 540x960')+' · '+(state.mode==='subtitle'?'📝 Subtitle (မူရင်းအသံ)':'စာတန်းဖွင့်')+' · မြန်မာ · Gemini Manual';}
 try{syncSliders();summary();updateEta();}catch(e){console.warn(e);}
 
 
@@ -1932,11 +1932,18 @@ async function startPhoneRender(job){
           'ဒီ Video codec (HEVC ဖြစ်နိုင်) ကို ဖုန်း Browser က ဖတ်လို့ မရပါ — ☁️ Server Render ကို သုံးပါ။');
       }
     }
-    // Narration audio
-    phoneProgress(86,'🎙 Narration အသံ ယူနေဆဲ…');
-    const ar=await fetch(plan.audio_url);
-    if(!ar.ok)throw new Error('Narration အသံ ယူလို့ မရပါ။');
-    const audioBlob=await ar.blob();
+    // Audio: subtitle mode keeps the ORIGINAL audio from the source
+    // file itself; recap fetches the narration mix from the server.
+    let audioBlob;
+    if(plan.original_audio){
+      phoneProgress(86,'🎙 မူရင်းအသံ သုံးမယ် (Subtitle Mode)…');
+      audioBlob=srcBlob;
+    }else{
+      phoneProgress(86,'🎙 Narration အသံ ယူနေဆဲ…');
+      const ar=await fetch(plan.audio_url);
+      if(!ar.ok)throw new Error('Narration အသံ ယူလို့ မရပါ။');
+      audioBlob=await ar.blob();
+    }
     // Font
     let fontFamily='"Noto Sans Myanmar",sans-serif';
     try{
@@ -2154,7 +2161,17 @@ async function startPhoneRender(job){
         error:e=>{encErr=e;}});
       aEncoder.configure({codec:'mp4a.40.2',sampleRate:48000,
         numberOfChannels:1,bitrate:160000});
-      const ch=buf.getChannelData(0),sr=buf.sampleRate,step=1024;
+      // Downmix to mono (original audio may be stereo)
+      let ch=buf.getChannelData(0);
+      if(buf.numberOfChannels>1){
+        const mix=new Float32Array(buf.length);
+        for(let c=0;c<buf.numberOfChannels;c++){
+          const d=buf.getChannelData(c);
+          for(let i=0;i<buf.length;i++)mix[i]+=d[i]/buf.numberOfChannels;
+        }
+        ch=mix;
+      }
+      const sr=buf.sampleRate,step=1024;
       for(let off=0;off<ch.length;off+=step){
         if(phoneRenderCancel)throw new Error('__cancelled__');
         const slice=ch.subarray(off,Math.min(ch.length,off+step));
@@ -2229,6 +2246,10 @@ function showResult(job,blobUrl){
   $('dlVideo').href=blobUrl||(base+'recap.mp4');
   $('dlVideo').setAttribute('download','recap.mp4');
   $('dlAudio').href=base+'narration.mp3';
+  // Phone-first subtitle: no server audio file (original audio is in
+  // the video itself) — hide the dead download button.
+  $('dlAudio').style.display=
+    (blobUrl&&job.plan&&job.plan.original_audio)?'none':'';
   $('dlSrt').href=base+'narration.srt';
   $('dlNarration').href=base+'narration.txt';
   $('dlCaption').href=base+'caption.txt';
@@ -2493,7 +2514,7 @@ function ysBuildPrompt(lines,mode,sourceLanguage){
   const inputs=lines.map(l=>'ID: '+l.id+' | Duration: '+l.duration+
     's | Text: "'+l.text+'"').join('\n');
   const modeNote={pro:' PRO MODE: use richer, more polished storytelling and stronger hooks, still natural spoken Burmese.',
-    subtitle:' SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions.',
+    subtitle:' SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions. The ORIGINAL audio is kept and timing is unchanged — subtitles only, no narration voice.',
     script:' SCRIPT MODE: retell as an engaging recap script in your own words, following the actions in order.'}[mode]||'';
   return 'You are a professional video dubbing translator.'+modeNote+
   ' You MUST translate the following '+(sourceLanguage==='en'?'English':'Chinese')+
@@ -2555,6 +2576,33 @@ function ysBuildPieces(ttsLines,total,gapSpeed,videoSpeedPct){
     speed*= (videoSpeedPct||100)/100;
     pc.speed=Math.round(speed*10000)/10000;
   }
+  return pieces;
+}
+function ysBuildSubtitlePieces(segments,total){
+  // Subtitle-only: original timing untouched, full 0..total coverage,
+  // speed 1 everywhere — no TTS, no fast-forward, original audio kept.
+  const pieces=[];let cursor=0;
+  for(const seg of [...segments].sort((a,b)=>a.start-b.start)){
+    const start=Math.max(cursor,Math.min(seg.start,total));
+    const end=Math.max(start,Math.min(seg.end,total));
+    if(end-start<0.05)continue;
+    if(start>cursor+0.01)pieces.push({kind:'gap',
+      start:Math.round(cursor*1000)/1000,end:Math.round(start*1000)/1000,
+      out_dur:Math.round((start-cursor)*1000)/1000,speed:1,text:''});
+    pieces.push({kind:'speak',start:Math.round(start*1000)/1000,
+      end:Math.round(end*1000)/1000,
+      out_dur:Math.round((end-start)*1000)/1000,
+      audio_dur:Math.round((end-start)*1000)/1000,speed:1,text:seg.text});
+    cursor=end;
+  }
+  if(total>cursor+0.01)pieces.push({kind:'gap',
+    start:Math.round(cursor*1000)/1000,end:Math.round(total*1000)/1000,
+    out_dur:Math.round((total-cursor)*1000)/1000,speed:1,text:''});
+  if(!pieces.length)pieces.push({kind:'gap',start:0,
+    end:Math.round(total*1000)/1000,
+    out_dur:Math.round(total*1000)/1000,speed:1,text:''});
+  let t=0;
+  for(const pc of pieces){pc.out_start=Math.round(t*1000)/1000;t+=pc.out_dur;}
   return pieces;
 }
 function ysAudioBytes(durationSec,kbps){return Math.round(durationSec*kbps*1000/8);}
@@ -2828,8 +2876,31 @@ async function phoneFirstFlow(file){
     phoneManualResolve=null;
     $('manualCard').style.display='none';
   }
-  // 4/6 Thiha TTS in small batches: live per-line counter + ETA
   const opts=pfOptions();
+  if(state.mode==='subtitle'){
+    // Subtitle-only: skip Thiha TTS entirely. Original audio + original
+    // timing; Burmese captions burned at transcript times on the phone.
+    pfStep(65,'voice','📝 Subtitle Mode — မူရင်းအသံ ထားပြီး မြန်မာစာတန်းပဲ ထိုးမယ် (Thiha မထုတ်ပါ)',t0,
+      narration.segments.length+' ကြောင်း');
+    const pieces=ysBuildSubtitlePieces(narration.segments,total);
+    const dims=srcDims();
+    const pr=await fetch('/api/phone/plan',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({job_id:currentJob||undefined,pieces:pieces,
+        segments:narration.segments,
+        title:narration.title,caption:narration.caption,
+        hashtags:narration.hashtags,options:opts,
+        src_w:dims.w,src_h:dims.h})});
+    const pd=await pr.json().catch(()=>({}));
+    if(!pr.ok)throw new Error(pd.detail||'Subtitle plan မရပါ');
+    currentJob=pd.job.job_id;
+    histUpsert(currentJob,{status:'running',name:curFileName,duration:total});
+    pfStep(83,'render','Fast render (hardware) — သင့် Hardware မှာ ထုတ်နေပါတယ်',t0,
+      'အခုထိ '+fmtDur((Date.now()-t0)/1000));
+    await startPhoneRender(pd.job);
+    return;
+  }
+  // 4/6 Thiha TTS in small batches: live per-line counter + ETA
   const voiceTotal=narration.segments.length,voiceT0=Date.now();
   let voiceDone=0;const ttsLines=[];let td=null;
   pfStep(55,'voice','🎙 အသံထုတ်နေဆဲ… 0/'+voiceTotal+' ကြောင်း',t0);
@@ -3025,7 +3096,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-26-1400 */
+/* DeepClip studio controls sync v2026-12-26-1430 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
