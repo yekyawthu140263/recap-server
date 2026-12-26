@@ -49,9 +49,9 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 
 # x264/ffmpeg threads: 2 is the 512 MB sweet spot (was "-threads 0" = every
 # host core, each with frame buffers -> OOM/restart on Render free).
-FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
-TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-26-2200"
+FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
+TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
+VERSION = "v2026-12-26-2300"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -136,9 +136,9 @@ RATIOS = {"9:16": (1080, 1920), "3:4": (1080, 1440), "16:9": (1920, 1080), "1:1"
 RATIOS_FAST = {"9:16": (540, 960), "3:4": (540, 720), "16:9": (960, 540),
                "1:1": (540, 540), "4:5": (540, 676)}
 OUTPUT_QUALITIES = {
-    "fast": {"label": "⚡ မြန် (540)", "preset": "ultrafast", "crf": 28, "maxrate": "2500k", "bufsize": "5000k",
+    "fast": {"label": "⚡ မြန် (540)", "preset": "ultrafast", "crf": 28, "maxrate": "2500k", "bufsize": "5000k", "fps": 24,
              "ratios": RATIOS_FAST, "max_long_side": 960},
-    "hd": {"label": "🎬 HD (1080)", "preset": "veryfast", "crf": 23,
+    "hd": {"label": "🎬 HD (1080)", "preset": "veryfast", "crf": 23, "fps": 30,
            "ratios": RATIOS, "max_long_side": 1920},
 }
 MODES = ("ai", "pro", "subtitle", "script")
@@ -505,24 +505,30 @@ def scaled_dims(w: int, h: int, quality: str = "fast") -> tuple[int, int]:
     return output_dims("original", w, h, quality)
 
 
-def fit_filter(w: int, h: int, fit: str) -> str:
+def fit_filter(w: int, h: int, fit: str, zoom: float = 1.0) -> str:
     """Filter graph fragment: input label [0:v] is pre-processed by caller
     via {pre}; this returns the fit part operating on stream [in] -> [out].
     Kept pure/string-only so it is unit-testable."""
+    # v2300 speed: fast_bilinear scales; blur background is built at
+    # quarter size + small gblur then upscaled (full-size gblur sigma14
+    # was ~half the render time; quarter-size looks the same blurred).
     if fit == "blur":
-        # sigma scales with output size: 720-class needs less blur work
-        sigma = max(10, round(28 * min(w, h) / 1080))
+        bw, bh = max(2, w // 4 // 2 * 2), max(2, h // 4 // 2 * 2)
+        sigma = max(3, round(7 * min(w, h) / 1080))
         return (f"[in]split=2[bg][fg];"
-                f"[bg]scale={w}:{h}:force_original_aspect_ratio=increase,"
-                f"crop={w}:{h},gblur=sigma={sigma},eq=brightness=-0.08[bg2];"
-                f"[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2];"
+                f"[bg]scale={bw}:{bh}:force_original_aspect_ratio=increase:flags=fast_bilinear,"
+                f"crop={bw}:{bh},gblur=sigma={sigma},eq=brightness=-0.08,"
+                f"scale={w}:{h}:flags=fast_bilinear[bg2];"
+                f"[fg]scale={w}:{h}:force_original_aspect_ratio=decrease:flags=fast_bilinear[fg2];"
                 f"[bg2][fg2]overlay=(W-w)/2:(H-h)/2,setsar=1[out]")
     if fit == "black":
-        return (f"[in]scale={w}:{h}:force_original_aspect_ratio=decrease,"
+        return (f"[in]scale={w}:{h}:force_original_aspect_ratio=decrease:flags=fast_bilinear,"
                 f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1[out]")
-    # crop fill, with the 1.03 copyright-safer zoom
-    zw, zh = int(w * 1.03) // 2 * 2, int(h * 1.03) // 2 * 2
-    return (f"[in]scale={zw}:{zh}:force_original_aspect_ratio=increase,"
+    # crop fill, with the 1.03 copyright-safer zoom; user zoom folded
+    # into this single scale (v2300: was a second full-frame scale+crop)
+    z = 1.03 * max(1.0, zoom)
+    zw, zh = int(w * z) // 2 * 2, int(h * z) // 2 * 2
+    return (f"[in]scale={zw}:{zh}:force_original_aspect_ratio=increase:flags=fast_bilinear,"
             f"crop={w}:{h},setsar=1[out]")
 
 
@@ -605,25 +611,31 @@ def blur_box_filter(opts: dict, w: int, h: int, cur: str = "0:v") -> tuple[str, 
     if not px:
         return "", cur
     bw, bh, bx, by = px
-    radius = max(2, min(24, bw // 2 - 1, bh // 2 - 1))
+    # v2300: blur at quarter size then upscale — same covered look,
+    # ~4x less boxblur work (full-width boxblur lp=3 was a top cost).
+    sw, sh = max(2, bw // 4 // 2 * 2), max(2, bh // 4 // 2 * 2)
+    radius = max(2, min(8, sw // 2 - 1, sh // 2 - 1))
     frag = (f"[{cur}]split=2[base][cropin];"
             f"[cropin]crop={bw}:{bh}:{bx}:{by},"
-            f"boxblur=lr={radius}:lp=3:cr={max(1, radius // 2)}:cp=3,"
-            f"eq=brightness=-0.12:saturation=0.7[blurred];"
+            f"scale={sw}:{sh}:flags=fast_bilinear,"
+            f"boxblur=lr={radius}:lp=2:cr={max(1, radius // 2)}:cp=2,"
+            f"eq=brightness=-0.12:saturation=0.7,"
+            f"scale={bw}:{bh}:flags=fast_bilinear[blurred];"
             f"[base][blurred]overlay={bx}:{by}[boxed]")
     return frag, "boxed"
 
 
-def copyright_filter(opts: dict) -> str:
+def copyright_filter(opts: dict, w: int = 0, h: int = 0, skip_zoom: bool = False) -> str:
     """ffmpeg fragment applied per segment before fit: zoom center-crop,
     hflip, eq (brightness/contrast/saturation), hue. '' parts skipped.
     Zoom scales then center-crops back to input size. Pure/string-only."""
     parts = []
     zoom = float(opts.get("zoom") or 1.0)
-    if zoom > 1.001:
+    if zoom > 1.001 and not skip_zoom:
         parts.append(
-            f"scale=trunc(iw*{zoom:.3f}/2)*2:trunc(ih*{zoom:.3f}/2)*2,"
-            f"crop=trunc(iw/{zoom:.3f}/2)*2:trunc(ih/{zoom:.3f}/2)*2")
+            f"scale=trunc(iw*{zoom:.3f}/2)*2:trunc(ih*{zoom:.3f}/2)*2:flags=fast_bilinear,"
+            + (f"crop={w}:{h}" if w and h else
+               f"crop=trunc(iw/{zoom:.3f}/2)*2:trunc(ih/{zoom:.3f}/2)*2"))
     if opts.get("hflip"):
         parts.append("hflip")
     b = float(opts.get("brightness") or 0)
@@ -685,7 +697,8 @@ def encoder_args(encoder: str, preset_name: str) -> list[str]:
     if encoder == "h264_videotoolbox":
         return ["-c:v", encoder, "-q:v", str(max(1, 100 - crf * 3)),
                 "-pix_fmt", "yuv420p"]
-    args = ["-c:v", "libx264", "-preset", preset, "-crf", str(crf)]
+    args = ["-c:v", "libx264", "-preset", preset, "-crf", str(crf),
+            "-x264-params", "scenecut=0:aq-mode=0", "-g", "120"]
     if preset_name == "fast":
         args += ["-maxrate", "2500k", "-bufsize", "5000k"]
     return args + ["-threads", str(FFMPEG_THREADS), "-pix_fmt", "yuv420p"]
@@ -1792,14 +1805,15 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
                        encoding="utf-8")
         # Scale early: crop box first, fit-scale to output size, THEN
         # copyright zoom/eq/hue at output resolution (not source 4K).
+        fps = OUTPUT_QUALITIES.get(quality, {}).get("fps", 30)
         graph = (f"[0:v]{crop_f}setpts=PTS/{speed:.4f}[in];"
-                 + fit_filter(w, h, eff_fit).replace("[out]", "[fit]")
-                 + f";[fit]fps=30,{copyright_filter(opts)}"
-                   # zoom crop can drift a few px; restore exact output size
-                   f"scale={w}:{h},"
+                 + fit_filter(w, h, eff_fit, float(opts.get("zoom") or 1) if eff_fit == "crop" else 1.0).replace("[out]", "[fit]")
+                 + f";[fit]fps={fps},{copyright_filter(opts, w, h, skip_zoom=(eff_fit == "crop"))}"
                    f"tpad=stop_mode=clone:stop_duration={out_dur:.2f},"
                    f"trim=duration={out_dur:.3f},setpts=PTS-STARTPTS"
-                   + ("" if subtitle_mode else
+                   # v2300: per-piece video fades dropped in fast mode
+                   # (full-frame alpha pass per piece; audio fade stays)
+                   + ("" if subtitle_mode or quality == "fast" else
                       f",fade=t=in:st=0:d=0.08,"
                       f"fade=t=out:st={fade_out:.3f}:d=0.08")
                    + "[vbase];"
@@ -1817,7 +1831,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
                  "-filter_complex", graph,
                  "-filter_complex_threads", str(FFMPEG_THREADS),
                  "-map", "[vout]", *enc,
-                 "-r", "30", str(seg_out)])
+                 "-r", str(fps), str(seg_out)])
         if r.returncode != 0:
             raise RuntimeError(f"Render အပိုင်း {i + 1} မအောင်မြင်ပါ။")
         piece_videos.append(seg_out)
@@ -1869,7 +1883,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     alist.write_text("".join(f"file '{p.name}'\n" for p in piece_audios))
     narration = work / "narration_mix.wav"
     _af = (f"apad,atrim=duration={total_out:.3f}" if subtitle_mode else
-           f"loudnorm=I=-14:TP=-1.5:LRA=11,apad,atrim=duration={total_out:.3f}")
+           f"dynaudnorm=f=200:g=7:p=0.9:m=5,alimiter=limit=0.89,apad,atrim=duration={total_out:.3f}")  # v2300: loudnorm upsampled to 192k, ~9x slower
     r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-f", "concat", "-safe", "0", "-i", str(alist),
              "-af", _af,
              "-ar", "48000", str(narration)])
@@ -1957,7 +1971,7 @@ def _build_audio_mix(pieces: list[dict], work: Path) -> Path:
     narration = work / "narration_mix.wav"
     r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1",
              "-f", "concat", "-safe", "0", "-i", str(alist),
-             "-af", f"loudnorm=I=-14:TP=-1.5:LRA=11,apad,atrim=duration={total_out:.3f}",
+             "-af", f"dynaudnorm=f=200:g=7:p=0.9:m=5,alimiter=limit=0.89,apad,atrim=duration={total_out:.3f}",
              "-ar", "48000", str(narration)])
     if r.returncode != 0:
         raise RuntimeError("Narration အသံ ဆက်လို့ မရပါ။")
@@ -2011,7 +2025,7 @@ def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
         "trim_start", "trim_end", "mode")}
     return {
         "job_id": job_id, "title": narration["title"],
-        "width": w, "height": h, "fps": 30, "quality": quality,
+        "width": w, "height": h, "fps": OUTPUT_QUALITIES.get(quality, {}).get("fps", 30), "quality": quality,
         "bitrate": 8000000 if quality == "hd" else 2500000,
         "total_out": round(t, 3), "source_width": src_w,
         "source_height": src_h, "pieces": plan_pieces, "options": safe_opts,
@@ -2057,7 +2071,7 @@ def _do_server_render(job_id: str) -> None:
     set_job(job_id, status="done", percent=100, step_label="ပြီးပါပြီ",
             duration=round(probe_duration(out), 1), log=log,
             encoder=info["encoder"], output_width=info["width"],
-            output_height=info["height"], output_fps=30,
+            output_height=info["height"], output_fps=OUTPUT_QUALITIES.get(opts.get("output_quality") or "fast", {}).get("fps", 30),
             output_quality=opts.get("output_quality", "fast"),
             output_size=f"{info['width']}x{info['height']}")
 
@@ -2145,7 +2159,7 @@ def _finish_job(job_id: str, narration: dict) -> None:
                         duration=plan["total_out"], log=log, plan=plan,
                         encoder="phone-hardware",
                         output_width=plan["width"],
-                        output_height=plan["height"], output_fps=30,
+                        output_height=plan["height"], output_fps=plan.get("fps", 30),
                         output_quality=opts.get("output_quality", "fast"),
                         output_size=f"{plan['width']}x{plan['height']}")
                 keep_ctx = True
@@ -2212,7 +2226,7 @@ def _finish_job(job_id: str, narration: dict) -> None:
                     duration=plan["total_out"], log=log, plan=plan,
                     encoder="phone-hardware",
                     output_width=plan["width"], output_height=plan["height"],
-                    output_fps=30,
+                    output_fps=plan.get("fps",30),
                     output_quality=opts.get("output_quality", "fast"),
                     output_size=f"{plan['width']}x{plan['height']}")
             keep_ctx = True
@@ -2699,11 +2713,16 @@ def _set_preview(up_id: str, **kw) -> None:
 
 
 def _transcode_preview(up_id: str, src: Path, work: Path) -> None:
-    # Queues behind a running render/transcript instead of stacking a
-    # second x264 encode into 512 MB.
-    with heavy_slot(on_wait=lambda: _set_preview(
-            up_id, status="queued", percent=0)):
+    # v2300: preview must never block a real job. If heavy work is
+    # running, skip the proxy transcode (poster frame still shows);
+    # queueing it ahead of render added minutes on Render free.
+    if not _heavy_lock.acquire(blocking=False):
+        _set_preview(up_id, status="skipped-busy", percent=0)
+        return
+    try:
         _transcode_preview_inner(up_id, src, work)
+    finally:
+        _heavy_lock.release()
 
 
 def _transcode_preview_inner(up_id: str, src: Path, work: Path) -> None:
@@ -2721,7 +2740,7 @@ def _transcode_preview_inner(up_id: str, src: Path, work: Path) -> None:
         cmd = ["ffmpeg", "-nostats", "-loglevel", "error", "-y",
                "-threads", str(FFMPEG_THREADS), "-i", str(src),
                "-map", "0:v:0", "-map", "0:a:0?",
-               "-vf", "scale='min(360,iw)':-2", "-r", "24",
+               "-vf", "scale='min(270,iw)':-2:flags=fast_bilinear", "-r", "15",
                "-filter_threads", str(FFMPEG_THREADS),
                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30",
                "-threads", str(FFMPEG_THREADS),
@@ -3750,7 +3769,7 @@ async def phone_plan(payload: dict):
         "sub_bottom_pct", "sub_align", "sub_pos_x", "sub_pos_y",
         "trim_start", "trim_end", "mode")}
     plan = {"job_id": job_id, "title": title, "width": w, "height": h,
-            "fps": 30, "quality": quality,
+            "fps": OUTPUT_QUALITIES.get(quality, {}).get("fps", 30), "quality": quality,
             "bitrate": 8000000 if quality == "hd" else 2500000,
             "total_out": total_out, "source_width": src_w,
             "source_height": src_h,
@@ -3774,7 +3793,7 @@ async def phone_plan(payload: dict):
             duration=total_out, log=log, plan=plan,
             voice_used=ctx.get("voice_label"),
             encoder="phone-hardware", output_width=w, output_height=h,
-            output_fps=30, output_quality=quality,
+            output_fps=plan["fps"], output_quality=quality,
             output_size=f"{w}x{h}", updated_at=time.time())
     with jobs_lock:
         job = dict(jobs.get(job_id) or {})
