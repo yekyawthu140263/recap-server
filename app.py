@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-26-2500"
+VERSION = "v2026-12-26-2600"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -156,9 +156,11 @@ SUB_ALIGNS = {"left": 1, "center": 2, "right": 3}
 RENDER_PRESETS = {"fast": ("ultrafast", 26), "balanced": ("veryfast", 23),
                   "quality": ("veryfast", 23),
                   "hd": ("veryfast", 23)}
-GAP_MAX_OUT = 2.0      # v2500: internal gap on screen at most this
-GAP_EDGE_MAX_OUT = 1.0  # leading/trailing silence cut down harder
-GAP_MIN = 0.8          # pauses shorter than this kept at 1x (natural breath)
+GAP_MAX_OUT = 4.5      # v2600: internal gap kept longer (DeepClip-like)
+GAP_EDGE_MAX_OUT = 2.5  # leading/trailing kept longer than v2500
+GAP_MIN = 1.2          # pauses shorter than this kept at 1x (natural breath)
+BREATH_MIN = 0.25      # v2600 natural pause after each narration line
+BREATH_MAX = 0.6
 # Narration-to-picture sync (v2500, user rule 2026-12-26 20:32): the AI
 # voice speed is ONE constant fixed speed for the whole video — never
 # slowed/sped per line (no atempo fitting). The VIDEO segment is adjusted
@@ -168,7 +170,7 @@ GAP_MIN = 0.8          # pauses shorter than this kept at 1x (natural breath)
 # the narration (source tail trimmed, or last frame held via tpad), so
 # narration onset/end anchors never drift.
 SPEAK_VIDEO_SPEED_MIN = 0.5
-SPEAK_VIDEO_SPEED_MAX = 2.0
+SPEAK_VIDEO_SPEED_MAX = 1.6
 # v2400 exact-anchor sync: transcript lines are short (<=4s) and anchored
 # to WORD timestamps, so narration content cannot span a long merged cue
 # and start describing later action early / finish long before it.
@@ -1114,12 +1116,12 @@ def build_translation_prompt(lines: list[dict], mode: str = "ai", source_languag
     what its own original line says at that moment — no summary,
     no preview of the next line, no recap of the previous one —
     and be short enough to speak naturally in about its Duration.
-    TargetChars (~14 Burmese chars/sec at natural fixed speed)
+    TargetChars (~17 Burmese chars/sec at natural fixed speed; v2600 fuller lines so output is not too short)
     gives Gemini a concrete length to hit per line."""
     n = len(lines)
     inputs = "\n".join(
         f'ID: {l["id"]} | Duration: {l["duration"]}s | '
-        f'TargetChars: ~{max(10, round(float(l["duration"]) * 14))} | '
+        f'TargetChars: ~{max(10, round(float(l["duration"]) * 17))} | '
         f'Text: "{l["text"]}"'
         for l in lines)
     mode_note = {
@@ -1130,11 +1132,11 @@ def build_translation_prompt(lines: list[dict], mode: str = "ai", source_languag
     _out = {"en": "natural spoken English (English only)",
             "th": "natural spoken Thai (Thai script only)"}.get(output_language)
     if _out:
-        return f"""You are a professional video dubbing translator.{mode_note} Translate each {"English" if source_language == "en" else "Chinese"} line into {_out} for a recap narration spoken at ONE fixed natural speed; the video segment will be adjusted to match the voice. CRITICAL SYNC RULES: each translation contains ONLY the content of its own ID line at that exact moment — never summarize the story, never preview the next line, never repeat the previous line, never add facts not in that line. Keep each line close to its TargetChars so it speaks in about its Duration; shorter is better than longer, do not pad. Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+        return f"""You are a professional video dubbing translator.{mode_note} Translate each {"English" if source_language == "en" else "Chinese"} line into {_out} for a recap narration spoken at ONE fixed natural speed; the video segment will be adjusted to match the voice. CRITICAL SYNC RULES: each translation contains ONLY the content of its own ID line at that exact moment — never summarize the story, never preview the next line, never repeat the previous line, never add facts not in that line. Aim for 90-105% of TargetChars so it speaks in about its Duration; do NOT write much shorter than TargetChars — write fuller natural storytelling of ONLY this line (connectors, who is doing what in this line) to fill the time, without adding new facts. Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Inputs:
 {inputs}"""
-    return f"""You are a professional video dubbing translator.{mode_note} Translate each {"English" if source_language == "en" else "Chinese"} line into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides) for a recap narration spoken at ONE fixed natural speed; the video segment will be adjusted to match the voice. CRITICAL SYNC RULES: each translation contains ONLY the content of its own ID line at that exact moment — never summarize the story, never preview the next line, never repeat the previous line, never add facts not in that line. A third-person recap voice is fine, but the content must be that line only. Keep each line close to its TargetChars so it speaks in about its Duration; shorter is better than longer, do not pad with extra words. Use modern colloquial Burmese, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+    return f"""You are a professional video dubbing translator.{mode_note} Translate each {"English" if source_language == "en" else "Chinese"} line into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides) for a recap narration spoken at ONE fixed natural speed; the video segment will be adjusted to match the voice. CRITICAL SYNC RULES: each translation contains ONLY the content of its own ID line at that exact moment — never summarize the story, never preview the next line, never repeat the previous line, never add facts not in that line. A third-person recap voice is fine, but the content must be that line only. Aim for 90-105% of TargetChars so it speaks in about its Duration; do NOT write much shorter than TargetChars — write fuller natural storytelling of ONLY this line (connectors like ဒါပေမဲ့/အဲ့ဒီနောက်, who is doing what in this line, ပါ endings) to fill the time, without adding new facts. Use modern colloquial Burmese, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Inputs:
 {inputs}"""
@@ -1459,7 +1461,12 @@ def sync_speak_timing(src_dur: float, audio_dur: float) -> tuple[float, float]:
     sped/slowed to match it (see speak_video_speed). audio_tempo is
     always 1.0 — kept in the piece/plan shape for compatibility."""
     audio = max(0.3, float(audio_dur))
-    return round(audio, 3), 1.0
+    # v2600: natural breath after the line (video keeps playing the
+    # segment, slightly slower) so total length is DeepClip-like
+    # (~0.77x original) instead of v2500's too-short 0.57x. Voice
+    # itself is untouched; caption hides during the breath.
+    breath = min(BREATH_MAX, max(BREATH_MIN, float(src_dur) * 0.12))
+    return round(audio + breath, 3), 1.0
 
 
 def piece_audio_tempo(pc: dict) -> float:
@@ -1475,7 +1482,8 @@ def caption_duration(pc: dict) -> float:
     out_dur = max(0.0, float(pc.get("out_dur") or 0))
     if pc.get("kind") != "speak" or not pc.get("text") or out_dur <= 0:
         return 0.0
-    return round(out_dur, 3)
+    audio = float(pc.get("audio_dur") or out_dur)
+    return round(min(out_dur, audio), 3)
 
 
 def speak_video_speed(pc: dict, video_speed_pct: float = 100) -> float:
@@ -1497,16 +1505,16 @@ def auto_gap_timing(length: float, edge: bool = False) -> tuple[float, float]:
 
     DeepClip-style: speaking parts exact; gaps are cut/sped so the
     next narration line starts with its picture without dead air.
-    - Pause < GAP_MIN (0.8s): kept at 1x, natural breath.
-    - Internal gap: sped ~3x, at most GAP_MAX_OUT (2s) on screen.
-    - Leading/trailing: at most GAP_EDGE_MAX_OUT (1s) on screen.
+    - Pause < GAP_MIN (1.2s): kept at 1x, natural breath.
+    - Internal gap: sped ~1.6x, at most GAP_MAX_OUT (4.5s) on screen.
+    - Leading/trailing: at most GAP_EDGE_MAX_OUT (2.5s) on screen.
     Returns (out_dur, speed)."""
     if length < GAP_MIN:
         return length, 1.0
     if edge:
-        out_dur = min(GAP_EDGE_MAX_OUT, max(0.4, length / 4.0))
+        out_dur = min(GAP_EDGE_MAX_OUT, max(0.5, length / 2.5))
     else:
-        out_dur = min(GAP_MAX_OUT, max(0.5, length / 3.0))
+        out_dur = min(GAP_MAX_OUT, max(0.8, length / 1.6))
     return out_dur, length / out_dur
 
 
