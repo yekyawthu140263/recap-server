@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-26-3300"
+VERSION = "v2026-12-26-3400"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -130,6 +130,17 @@ def formant_chain(opts):
         return ""
     f = v[4]
     return f",aresample=48000,asetrate=48000*{f:.2f},aresample=48000,atempo={1/f:.3f}"
+def tts_audio_chain(opts, used_voice):
+    """ONE chain for render TTS and voice preview (v3400): preview must
+    sound exactly like the rendered narration for the selected voice."""
+    af = ("silenceremove=start_periods=1:start_threshold=-45dB:"
+          "start_silence=0.01,areverse,"
+          "silenceremove=start_periods=1:start_threshold=-45dB:"
+          "start_silence=0.01,areverse," + clarity_chain(opts["clarity"])
+          + (formant_chain(opts) if used_voice != "gtts" else ""))
+    if used_voice == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
+        af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
+    return af
 RATIOS = {"9:16": (1080, 1920), "3:4": (1080, 1440), "16:9": (1920, 1080), "1:1": (1080, 1080), "4:5": (1080, 1350)}
 # Output quality: ⚡ fast = DeepClip Fast render size (540x960 for 9:16,
 # other ratios proportional 540-class, ultrafast, default) vs 🎬 hd
@@ -1545,13 +1556,7 @@ def synthesize_segments(segments: list[dict], work: Path,
             used.add(used_voice)
         # Trim head/tail silence so measured duration = actual speech;
         # segment out_dur then matches narration exactly (no drift).
-        af = ("silenceremove=start_periods=1:start_threshold=-45dB:"
-              "start_silence=0.01,areverse,"
-              "silenceremove=start_periods=1:start_threshold=-45dB:"
-              "start_silence=0.01,areverse," + clarity_chain(opts["clarity"])
-              + (formant_chain(opts) if used_voice != "gtts" else ""))
-        if used_voice == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
-            af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
+        af = tts_audio_chain(opts, used_voice)
         with _audio_ffmpeg_sem:
             r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
                      "-threads", "1", "-i", str(mp3), "-af", af,
@@ -2699,8 +2704,9 @@ def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
     opts = clean_options({"voice": voice, "voice_speed_60": voice_speed_60,
                           "pitch": pitch, "clarity": clarity})
     key = hashlib.sha1(json.dumps(
-        {k: opts[k] for k in ("voice", "voice_speed_60", "pitch", "clarity")},
-        sort_keys=True).encode()).hexdigest()[:16]
+        {"v": VERSION, "variant": voice_variant(opts),
+         **{k: opts[k] for k in ("voice", "voice_speed_60", "pitch", "clarity")}},
+        sort_keys=True, default=str).encode()).hexdigest()[:16]
     cache = Path(os.environ.get("RECAP_PREVIEW_DIR",
                                 "/tmp/recap-voice-preview"))
     cache.mkdir(parents=True, exist_ok=True)
@@ -2726,13 +2732,7 @@ def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
                      f"ခဏနေမှ ထပ်နှိပ်ကြည့်ပါ။ ({e})")
         # Trim head/tail silence so measured duration = actual speech;
         # segment out_dur then matches narration exactly (no drift).
-        af = ("silenceremove=start_periods=1:start_threshold=-45dB:"
-              "start_silence=0.01,areverse,"
-              "silenceremove=start_periods=1:start_threshold=-45dB:"
-              "start_silence=0.01,areverse," + clarity_chain(opts["clarity"])
-              + formant_chain(opts))
-        if opts["voice"] == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
-            af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
+        af = tts_audio_chain(opts, opts["voice"])
         with _audio_ffmpeg_sem:
             r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
                      "-threads", "1", "-i", str(raw), "-af", af,
