@@ -151,7 +151,7 @@ input[type=range]{accent-color:#4f46e5}
 .storebox{background:#f6f7fb;border:1px solid #eceef4;border-radius:15px;padding:15px;line-height:1.7}
 .tl{font-size:13px;line-height:1.7;background:#f6f7fb;border-radius:10px;padding:12px;white-space:pre-wrap;margin-top:10px}
 
-/* DeepClip exact-match palette v2026-12-26-1430 */
+/* DeepClip exact-match palette v2026-12-26-1600 */
 body{background:#eef1f8;color:#101828;font-size:17px}
 .wrap,#settingsView,#historyView{max-width:920px;padding:14px 12px}
 .card{border:0;border-radius:24px;padding:24px 20px;box-shadow:0 6px 24px rgba(28,39,76,.08)}
@@ -205,7 +205,7 @@ label.lab{font-size:19px;font-weight:800}
 .step{background:#f1efff;border-color:#e3e7f2}
 .bigsave{border-radius:16px}
 
-/* DeepClip studio exact match v2026-12-26-1430 */
+/* DeepClip studio exact match v2026-12-26-1600 */
 body{background:#f5f6fa;color:#111827;font-size:16px}
 .wrap,#settingsView,#historyView{max-width:680px;padding:14px 14px}
 .top{height:68px;padding:0 16px;background:#fff;border-bottom:1px solid #e5e7f2}
@@ -272,7 +272,7 @@ input[type=range]{accent-color:#4f46e5}
 .histrow a,#dlSrt,#dlNarration,#dlCaption{color:#4f46e5!important}
 @media(max-width:420px){.mode b{font-size:14px}.tabs button{font-size:14px}.setlink{font-size:14px}}
 
-/* Editor preview compact DeepClip match v2026-12-26-1430 */
+/* Editor preview compact DeepClip match v2026-12-26-1600 */
 body{padding-bottom:96px}
 #previewCard{padding:14px 14px 16px}
 #editorName{font-size:16px!important}
@@ -297,7 +297,7 @@ body{padding-bottom:96px}
 .cropbox .hd{width:26px;height:26px}
 .hd.tl{left:-13px;top:-13px}.hd.tr{right:-13px;top:-13px}.hd.bl{left:-13px;bottom:-13px}.hd.br{right:-13px;bottom:-13px}
 </style></head><body>
-<div class="top"><div class="topl"><span class="burger">☰</span><span class="logobox">D▶</span><span class="logo">Y&amp;S Recap</span></div><span class="topr"><button class="setlink" id="settingsBtn" title="ဆက်တင်">Auto Recap</button><button class="histcircle" id="historyBtn" title="Job History">0</button></span></div>
+<div class="top"><div class="topl"><button class="burger" id="burgerBtn" title="ဆက်တင်" style="border:0;background:none;cursor:pointer;font-family:inherit;padding:4px">☰</button><span class="logobox">D▶</span><span class="logo">Y&amp;S Recap</span></div><span class="topr"><button class="setlink" id="settingsBtn" title="ဆက်တင်">Auto Recap</button><button class="histcircle" id="historyBtn" title="Job History">0</button></span></div>
 <div class="wrap" id="mainWrap">
 
 <div class="card" id="stepsCard">
@@ -319,7 +319,7 @@ body{padding-bottom:96px}
   <div class="linkrow"><input type="text" id="link" placeholder="TikTok / YouTube link">
   <button class="btn" id="pasteBtn">Paste</button>
   <button class="btn dark" id="dlLink">ဒေါင်းမည်</button></div>
-  <div class="linkchips"><span class="linkchip">▶ YouTube</span><span class="linkchip">♪ TikTok</span></div>
+  <div class="linkchips"><button type="button" class="linkchip" data-linkchip="YouTube" style="font-family:inherit;cursor:pointer">▶ YouTube</button><button type="button" class="linkchip" data-linkchip="TikTok" style="font-family:inherit;cursor:pointer">♪ TikTok</button></div>
   <div class="note">ℹ️ ဘာသာပြန်တာကို Gemini မှာ ကိုယ်တိုင် လုပ်ရမယ် — Transcript + Prompt ထွက်လာရင် Copy ကူးပြီး Gemini မှာ ဘာသာပြန်၊ JSON ပြန်ထည့်ရုံပဲ။</div>
 </div>
 
@@ -342,7 +342,7 @@ body{padding-bottom:96px}
   </div>
   <div class="playbar" id="playbar"><button class="btn" id="playBtn">▶</button>
   <input type="range" id="seek" min="0" max="100" value="0"><span id="time">0:00 / 0:00</span>
-  <span class="badge" id="ratioBadge">9:16</span><span aria-hidden="true">⛶</span></div><div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="btn" id="frameBtn" style="padding:9px 12px;font-size:14px">🎬 Preview ထုတ်မယ်</button><span class="note" id="frameStatus" style="margin:0"></span></div><div class="amber" id="durationWarn" style="display:none"></div><div class="note" id="cropHint" style="display:none">⛶ Crop အကွက်ကို လက်နဲ့ ဆွဲရွှေ့ပါ၊ ထောင့်အဝိုင်းတွေကို ဆွဲပြီး အရွယ်ချိန်ပါ။ ပြီးရင် ✓ ပြီးပြီ နှိပ်ပါ။ စာတန်းကိုလည်း ဖိဆွဲပြီး နေရာရွှေ့လို့ရပါတယ်။</div>
+  <span class="badge" id="ratioBadge">9:16</span><button type="button" id="fsBtn" title="အပြည့်မြင်ကွင်း" style="border:0;background:none;cursor:pointer;font-size:18px;padding:4px">⛶</button></div><div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="btn" id="frameBtn" style="padding:9px 12px;font-size:14px">🎬 Preview ထုတ်မယ်</button><button class="btn" id="posterRetryBtn" style="padding:9px 12px;font-size:14px;display:none">↻ Preview ပုံ ပြန်ထုတ်မယ်</button><span class="note" id="frameStatus" style="margin:0"></span></div><div class="amber" id="durationWarn" style="display:none"></div><div class="note" id="cropHint" style="display:none">⛶ Crop အကွက်ကို လက်နဲ့ ဆွဲရွှေ့ပါ၊ ထောင့်အဝိုင်းတွေကို ဆွဲပြီး အရွယ်ချိန်ပါ။ ပြီးရင် ✓ ပြီးပြီ နှိပ်ပါ။ စာတန်းကိုလည်း ဖိဆွဲပြီး နေရာရွှေ့လို့ရပါတယ်။</div>
 </div>
 
 <div class="card" id="settingsCard" style="display:none">
@@ -705,7 +705,7 @@ body{padding-bottom:96px}
 <div class="card"><b style="font-size:20px">မူလ ရွေးချယ်မှုများ</b>
 <div class="note">Editor ကို ဖွင့်တိုင်း ဒီတန်ဖိုးတွေ ကြိုထည့်ပေးမယ်။</div>
 <label class="lab">Output ဘာသာ</label>
-<select id="set_output_lang"><option value="my">မြန်မာ</option></select>
+<select id="set_output_lang"><option value="my">မြန်မာ</option><option value="en">English</option><option value="th">ไทย</option></select>
 <label class="lab">မူရင်းဘာသာ</label>
 <select id="set_source_lang"><option value="auto">အလိုအလျောက်</option><option value="zh">တရုတ်</option><option value="en">English</option></select>
 <label class="lab">မူလအသံ — မြန်မာ</label>
@@ -789,7 +789,7 @@ body{padding-bottom:96px}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-1430</span></div>
+<div class="bottom"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-1600</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -953,7 +953,7 @@ let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',pre
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
 segWire('subAlignSeg',v=>{state.sub_align=v;state.sub_pos.x=v==='left'?0.08:v==='right'?0.92:0.5;syncSubPrev();});
-segWire('ratioSeg',v=>{state.ratio=v;state.ratioChosen=(v!=='original');$('ratioBadge').textContent=v==='original'?'မူရင်း':v;state.crop=null;applyPreviewMode();if(state.cropMode){defaultCrop();renderCrop();}summary();updateEta();});
+segWire('ratioSeg',v=>{state.ratio=v;state.ratioChosen=(v!=='original');$('ratioBadge').textContent=v==='original'?'မူရင်း':v;/* keep crop: corners/logos already cut out; new ratio canvas is filled around it with Blur background */if(state.crop&&v!=='original')$('fit').value='blur';applyPreviewMode();renderCrop();summary();updateEta();});
 $('modes').querySelectorAll('.mode').forEach(m=>m.onclick=()=>{
 $('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.classList.add('on');state.mode=m.dataset.v;summary();});
 $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
@@ -962,14 +962,15 @@ document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));$(b.dat
 // upload / preview: file change is handled by the EARLY script above
 // (editor shows synchronously). Here we only sync settings afterwards.
 window.addEventListener('ys-file',()=>{downloadId='';});
-window.__ysAfterFile=()=>{resetPreviewFrame();try{applyDefaults();summary();syncSubPrev();syncWm();applyPreviewMode();}catch(e){}};
+window.__ysAfterFile=(f)=>{resetPreviewFrame(f);try{applyDefaults();summary();syncSubPrev();syncWm();applyPreviewMode();}catch(e){}
+const _v=$('pv');if(_v&&_v.error){fetchPosterPartial(false);fetchPreviewFrame(false);}};
 // In-place transform: upload card is replaced at the same top position by the editor.
 function showEditor(){if(window.__ysShowEditorNow)window.__ysShowEditorNow($('editorName').textContent,'');
 else{$('stepsCard').style.display='none';$('uploadCard').style.display='none';
 $('previewCard').style.display='block';$('preview').style.display='flex';$('playbar').style.display='flex';
 $('settingsCard').style.display='block';window.scrollTo(0,0);}
 try{summary();syncSubPrev();syncWm();}catch(e){}}
-function showUpload(){const pvEl=$('pv');pvEl.pause();pvEl.removeAttribute('src');pvEl.load();resetPreviewFrame();exitCropMode();
+function showUpload(){const pvEl=$('pv');pvEl.pause();pvEl.removeAttribute('src');pvEl.load();resetPreviewFrame(null,true);exitCropMode();
 downloadId='';window.__ysStableFile=null;window.__ysStablePromise=null;$('video').value='';$('link').value='';$('fileName').textContent='';
 $('sumTop').textContent='Video မရွေးရသေး';$('playBtn').textContent='▶';setVideoDuration(0);
 $('previewCard').style.display='none';$('settingsCard').style.display='none';
@@ -991,7 +992,7 @@ showEditor();$('pv').muted=true;$('pv').preload='metadata';$('pv').src='/api/lin
 $('blurBtn').onclick=()=>{$('fit').value='blur';$('fit').dispatchEvent(new Event('change'));exitCropMode();
 $('blurBtn').classList.add('on');$('cropBtn').classList.remove('on');summary();};
 $('cropBtn').onclick=()=>{$('fit').value='crop';enterCropMode();summary();};
-$('editBtn').onclick=()=>{$('previewCard').scrollIntoView({behavior:'smooth'});};
+$('editBtn').onclick=()=>{const c=$('settingsCard');c.style.display='block';c.scrollIntoView({behavior:'smooth'});};
 $('doneBtn').onclick=()=>{finishCropToBlur();};
 $('cropDonePill').onclick=()=>{finishCropToBlur();};
 $('cropRemovePill').onclick=()=>{state.crop={x:0,y:0,w:1,h:1};renderCrop();}; // DeepClip: remove crop = full frame, stay in crop mode
@@ -1122,7 +1123,7 @@ else{lo=Math.max(2,mins*1.7);hi=Math.max(3,mins*2.5);}
 el.textContent='⏱ ခန့်မှန်းကြာချိန်: '+fmt(dur)+' Video ('+(q==='hd'?'🎬 HD 1080':'⚡ Fast render 540x960')+') ဆို Server လုပ်ချိန် ~'+Math.round(lo)+'–'+Math.round(hi)+' မိနစ်။ Upload + Gemini စောင့်ချိန် မပါဘူး၊ အခမဲ့ Server နှေးရင် ပိုကြာနိုင်တယ်။';}
 if($('output_quality'))$('output_quality').onchange=()=>{updateEta();summary();};
 function summary(){const fit=$('fit').value==='blur'?'Blur':$('fit').value==='crop'?'Crop':'အမည်း';
-$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · '+(($('output_quality')&&$('output_quality').value==='hd')?'🎬 HD 1080':'⚡ Fast render 540x960')+' · '+(state.mode==='subtitle'?'📝 Subtitle (မူရင်းအသံ)':'စာတန်းဖွင့်')+' · မြန်မာ · Gemini Manual';}
+$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · '+(($('output_quality')&&$('output_quality').value==='hd')?'🎬 HD 1080':'⚡ Fast render 540x960')+' · '+(state.mode==='subtitle'?'📝 Subtitle (မူရင်းအသံ)':'စာတန်းဖွင့်')+' · '+({my:'မြန်မာ',en:'English',th:'ไทย'}[($('outLang')||{}).value]||'မြန်မာ')+' · Gemini Manual';}
 try{syncSliders();summary();updateEta();}catch(e){console.warn(e);}
 
 
@@ -1151,7 +1152,7 @@ function applyPreviewMode(){const ph=$('phone'),v=$('pv'),im=$('pvFrame');
 ph.classList.toggle('cropfull',!!state.cropMode);
 const blurBg=!state.cropMode&&$('fit').value==='blur';
 ph.classList.toggle('blurbg',blurBg);syncBlurBgSrc();
-[v,im].forEach(el=>{el.style.left='';el.style.top='';el.style.width='';el.style.height='';el.style.right='';el.style.bottom='';el.style.clipPath='';});
+[v,im,$('pvBg'),$('pvFrameBg')].forEach(el=>{if(el){el.style.left='';el.style.top='';el.style.width='';el.style.height='';el.style.right='';el.style.bottom='';el.style.clipPath='';el.style.transform='';}});
 const _ar=state.cropMode?(srcW&&srcH?srcW/srcH:16/9):({'9:16':9/16,'3:4':3/4,'1:1':1,'4:5':4/5,'16:9':16/9}[state.ratio]||(srcW&&srcH?srcW/srcH:9/16));
 ph.style.width='min(100%,'+Math.round(62*_ar*10)/10+'vh,'+(state.ratio==='16:9'?'620px':'360px')+')';
 if(state.cropMode){ // ENTIRE original frame, contain, no clipping
@@ -1172,6 +1173,15 @@ if(blurBg&&state.crop&&state.crop.w>0&&state.crop.h>0){
    el.style.left=(fx-c.x*ew)+'px';el.style.top=(fy-c.y*eh)+'px';
    el.style.right='auto';el.style.bottom='auto';
    el.style.clipPath='inset('+(c.y*eh)+'px '+(ew-c.x*ew-fw)+'px '+(eh-c.y*eh-fh)+'px '+(c.x*ew)+'px)';});
+  // Blur background = same CROPPED region scaled cover (cut-out logos/
+  // subtitles must not reappear, even blurred, in the filled area)
+  let bw=pw,bh=bw/cropA;if(bh<phh){bh=phh;bw=bh*cropA;}
+  const bew=bw/c.w,beh=bh/c.h,bfx=(pw-bw)/2,bfy=(phh-bh)/2;
+  [$('pvBg'),$('pvFrameBg')].forEach(el=>{if(!el)return;
+   el.style.objectFit='fill';el.style.width=bew+'px';el.style.height=beh+'px';
+   el.style.left=(bfx-c.x*bew)+'px';el.style.top=(bfy-c.y*beh)+'px';
+   el.style.right='auto';el.style.bottom='auto';el.style.transform='none';
+   el.style.clipPath='inset('+(c.y*beh)+'px '+(bew-c.x*bew-bw)+'px '+(beh-c.y*beh-bh)+'px '+(c.x*bew)+'px)';});
   renderCrop();syncBlurPrev();});
 }else{
 v.style.objectFit=blurBg?'contain':'cover';im.style.objectFit=blurBg?'contain':'cover';
@@ -1180,10 +1190,40 @@ if($('fit').value==='crop'&&state.crop){const c=state.crop;
 pos=Math.round((c.x+c.w/2)*100)+'% '+Math.round((c.y+c.h/2)*100)+'%';}
 v.style.objectPosition=pos;im.style.objectPosition=pos;}}
 requestAnimationFrame(()=>{renderCrop();syncBlurPrev();});}
-function resetPreviewFrame(){previewAbort=true;frameFor='';posterFor='';posterBusy=false;frameBusy=false;srcW=0;srcH=0;previewReady=false;if(previewXhr){try{previewXhr.abort();}catch(e){}previewXhr=null;}
-previewUploadId='';if(previewPoll){clearInterval(previewPoll);previewPoll=null;}
-const im=$('pvFrame');im.style.display='none';im.removeAttribute('src');
-if(frameUrl){URL.revokeObjectURL(frameUrl);frameUrl='';}
+// Poster cache: key -> {url,w,h}. Survives re-selecting the same file
+// (reset used to revoke+hide it, so the 2nd select showed black when
+// the re-fetch then failed silently). LRU, max 6 posters.
+let posterFor='',posterBusy=false,posterBusyKey='',posterPending=false;
+const posterCache=new Map();
+function posterKeyOf(f){return f?(f.name||'')+'|'+(f.size||0)+'|'+(f.lastModified||0):'';}
+function showPosterRetry(show){const b=$('posterRetryBtn');if(b)b.style.display=show?'':'none';}
+function cachePoster(key,url,w,h){const old=posterCache.get(key);
+if(old&&old.url!==url)URL.revokeObjectURL(old.url);
+posterCache.delete(key);posterCache.set(key,{url:url,w:w||0,h:h||0});
+while(posterCache.size>6){const k=posterCache.keys().next().value;
+if(k===key)break;URL.revokeObjectURL(posterCache.get(k).url);posterCache.delete(k);}}
+function showCachedPoster(key){const c=posterCache.get(key);if(!c)return false;
+posterCache.delete(key);posterCache.set(key,c); // LRU touch
+frameUrl=c.url;posterFor=key;const im=$('pvFrame');
+im.src=c.url;im.style.display='block';
+if(c.w&&c.h)setSrcDims(c.w,c.h);
+showPosterRetry(false);
+if(window.__ysHidePvLoading)window.__ysHidePvLoading();
+applyPreviewMode();syncBlurPrev();syncSubPrev();return true;}
+function resetPreviewFrame(file,forceClear){previewAbort=true;frameBusy=false;previewReady=false;
+if(previewXhr){try{previewXhr.abort();}catch(e){}previewXhr=null;}
+if(previewPoll){clearInterval(previewPoll);previewPoll=null;}
+const key=forceClear?'':posterKeyOf(file||window.__ysOriginalFile||window.__ysStableFile);
+// Same file re-selected: keep the cached poster on screen, do not clear.
+if(key&&showCachedPoster(key)){frameFor='';previewUploadId='';
+if($('frameStatus'))$('frameStatus').textContent='✅ Preview ပုံ ရပြီ — Blur အကွက်ကို မူရင်းစာတန်းပေါ် ဆွဲချိန်ပါ';
+if($('frameBtn'))$('frameBtn').disabled=false;return;}
+frameFor='';previewUploadId='';srcW=0;srcH=0;
+// Different/no file: hide current frame but KEEP the cache and any
+// in-flight poster fetch (it caches under its own key when done).
+if(!(posterBusy&&posterBusyKey===key)){posterFor='';
+const im=$('pvFrame');im.style.display='none';im.removeAttribute('src');frameUrl='';}
+showPosterRetry(false);
 if($('frameStatus'))$('frameStatus').textContent='';
 if($('frameBtn'))$('frameBtn').disabled=false;}
 
@@ -1261,41 +1301,60 @@ throw new Error('Upload မအောင်မြင်ပါ');}
 // box over the original subtitles. Send only first+last 8MB, server
 // extracts the ~1s frame, show it under blur/subtitle overlays at once.
 // Full preview-proxy upload continues in parallel and replaces it.
-let posterFor='',posterBusy=false;
-async function fetchPosterPartial(){
-const f=window.__ysOriginalFile||window.__ysStableFile||($('video').files&&$('video').files[0]);
-if(!f||posterBusy)return;
-const key=f.name+'|'+f.size+'|'+(f.lastModified||0);
-if(posterFor===key)return;
-posterBusy=true;posterFor=key;
+async function fetchPosterPartial(force){
+const f0=window.__ysOriginalFile||window.__ysStableFile||($('video').files&&$('video').files[0]);
+if(!f0)return;
+const key=posterKeyOf(f0);
+if(!force&&showCachedPoster(key))return;
+if(posterBusy){if(posterBusyKey!==key)posterPending=true;return;}
+posterBusy=true;posterBusyKey=key;posterFor=key;showPosterRetry(false);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const curKey=()=>posterKeyOf(window.__ysOriginalFile||window.__ysStableFile||f0);
+let lastErr=null;
 try{
+for(let attempt=1;attempt<=4;attempt++){
+try{
+// Later attempts prefer the stable copy: the original Android file
+// reference may have expired, which reads as a failed slice upload.
+const f=(attempt>1&&(window.__ysStableFile||f0))||f0;
 const SLICE=8*1024*1024,fd=new FormData();
-if(f.size<=SLICE*2){fd.append('head',f,f.name);}
-else{fd.append('head',f.slice(0,SLICE),f.name);
-fd.append('tail',f.slice(f.size-SLICE),f.name);}
-fd.append('total_size',String(f.size));
-fd.append('filename',f.name);fd.append('time_sec','1');
+if(f.size<=SLICE*2){fd.append('head',f,f0.name);}
+else{fd.append('head',f.slice(0,SLICE),f0.name);
+fd.append('tail',f.slice(f.size-SLICE),f0.name);}
+fd.append('total_size',String(f0.size));
+fd.append('filename',f0.name);fd.append('time_sec','1');
 if($('frameStatus')&&!previewReady)
-$('frameStatus').textContent='Preview ပုံ အရင် ထုတ်နေဆဲ… (Blur ချိန်ဖို့)';
-const r=await fetch('/api/preview-frame-partial',{method:'POST',body:fd});
+$('frameStatus').textContent=attempt===1?'Preview ပုံ အရင် ထုတ်နေဆဲ… (Blur ချိန်ဖို့)':'Preview ပုံ ပြန်ကြိုးစားနေဆဲ… '+attempt+'/4';
+const ctl=('AbortController' in window)?new AbortController():null;
+const timer=ctl?setTimeout(()=>ctl.abort(),60000):null;
+let r;
+try{r=await fetch('/api/preview-frame-partial',ctl?{method:'POST',body:fd,signal:ctl.signal}:{method:'POST',body:fd});}
+finally{if(timer)clearTimeout(timer);}
 if(!r.ok)throw new Error('HTTP '+r.status);
 const blob=await r.blob();
-if(posterFor!==key)return; // file changed meanwhile
-const im=$('pvFrame');
-if(frameUrl)URL.revokeObjectURL(frameUrl);
-frameUrl=URL.createObjectURL(blob);
-const hw=Number(r.headers.get('X-Source-Width')),hh=Number(r.headers.get('X-Source-Height'));
-if(hw&&hh)setSrcDims(hw,hh);
-im.onload=()=>{if(im.naturalWidth&&im.naturalHeight&&!(srcW&&srcH))
-setSrcDims(im.naturalWidth,im.naturalHeight);
-im.style.display='block';
-if(window.__ysHidePvLoading)window.__ysHidePvLoading();
-applyPreviewMode();syncBlurPrev();syncSubPrev();};
-im.src=frameUrl;
+if(!blob||blob.size<500)throw new Error('empty poster');
+const url=URL.createObjectURL(blob);
+// Verify the image actually decodes before showing/caching it.
+const dims=await new Promise((res,rej)=>{const t=new Image();
+t.onload=()=>res({w:t.naturalWidth,h:t.naturalHeight});
+t.onerror=()=>rej(new Error('poster decode'));t.src=url;});
+const hw=Number(r.headers.get('X-Source-Width'))||dims.w;
+const hh=Number(r.headers.get('X-Source-Height'))||dims.h;
+cachePoster(key,url,hw,hh);
+if(curKey()===key){showCachedPoster(key);
 if($('frameStatus')&&!previewReady)
-$('frameStatus').textContent='✅ Preview ပုံ ရပြီ — Blur အကွက်ကို မူရင်းစာတန်းပေါ် ဆွဲချိန်ပါ';
-}catch(e){posterFor='';/* full preview upload still coming */}
-finally{posterBusy=false;}}
+$('frameStatus').textContent='✅ Preview ပုံ ရပြီ — Blur အကွက်ကို မူရင်းစာတန်းပေါ် ဆွဲချိန်ပါ';}
+return;
+}catch(e){lastErr=e;
+if(attempt<4)await sleep(Math.min(8000,1000*Math.pow(2,attempt-1)));}}
+throw lastErr||new Error('poster failed');
+}catch(e){
+if(posterFor===key)posterFor='';
+// Keep any older cached poster on screen; show error + retry button.
+if(curKey()===key&&!previewReady){showCachedPoster(key);showPosterRetry(true);
+if($('frameStatus'))$('frameStatus').textContent='⚠️ Preview ပုံ ထုတ်လို့ မရသေးပါ — ↻ Preview ပုံ ပြန်ထုတ်မယ် နှိပ်ပါ။ ▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့လည်း ရပါတယ်။';}
+}finally{posterBusy=false;posterBusyKey='';
+if(posterPending){posterPending=false;fetchPosterPartial(false);}}}
 async function fetchPreviewFrame(manual){const f=await awaitStableFile();
 if(!f){if(manual)$('frameStatus').textContent='Video ဖိုင် အရင် ရွေးပါ။';return;}
 const key=f.name+'|'+f.size+'|'+(f.lastModified||0);
@@ -1311,7 +1370,8 @@ $('frameStatus').textContent='Preview ပြင်နေဆဲ… 0%';
 pollPreviewProxy();}
 catch(e){if(e.aborted)return;
 frameBusy=false;frameFor='';$('frameBtn').disabled=false;
-$('frameStatus').textContent='Preview ထုတ်လို့ မရပါ — ▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့ ရပါတယ်။';}}
+showPosterRetry(true);
+$('frameStatus').textContent='⚠️ Preview ထုတ်လို့ မရပါ — ↻ Preview ပုံ ပြန်ထုတ်မယ် နှိပ်ပါ၊ ဒါမှမဟုတ် ▶ စတင်ထုတ်မယ် နှိပ်ပြီး ဆက်လုပ်လို့ ရပါတယ်။';}}
 function pollPreviewProxy(){if(previewPoll)clearInterval(previewPoll);
 const tick=async()=>{if(!previewUploadId){clearInterval(previewPoll);return;}
 try{const r=await fetch('/api/preview-upload/'+previewUploadId);
@@ -1324,7 +1384,8 @@ if(d.status==='ready'){previewReady=true;clearInterval(previewPoll);previewPoll=
 frameBusy=false;$('frameBtn').disabled=false;
 const v=$('pv');v.muted=true;v.playsInline=true;v.preload='auto';
 v.src='/api/preview-upload/'+previewUploadId+'/video';if(v.load)v.load();
-$('pvFrame').style.display='none';
+const _hideFrame=()=>{$('pvFrame').style.display='none';syncBlurBgSrc();};
+if(v.readyState>=3)_hideFrame();else v.addEventListener('canplay',_hideFrame,{once:true});
 if(window.__ysHidePvLoading)window.__ysHidePvLoading();
 if(window.__ysHideToast)window.__ysHideToast();
 if(d.duration)setVideoDuration(d.duration);
@@ -1332,12 +1393,14 @@ $('frameStatus').textContent='✅ Preview ရပြီ — Video အပြည့
 applyPreviewMode();syncSubPrev();syncWm();}
 else if(d.status==='error'){clearInterval(previewPoll);previewPoll=null;
 frameBusy=false;frameFor='';$('frameBtn').disabled=false;
-$('frameStatus').textContent=d.error||'Preview ထုတ်လို့ မရပါ — ▶ စတင်ထုတ်မယ် နှိပ်လို့ ရပါတယ်။';}
+showPosterRetry(true);
+$('frameStatus').textContent=d.error||'⚠️ Preview ထုတ်လို့ မရပါ — ↻ Preview ပုံ ပြန်ထုတ်မယ် နှိပ်ပါ၊ ဒါမှမဟုတ် ▶ စတင်ထုတ်မယ် နှိပ်လို့ ရပါတယ်။';}
 else $('frameStatus').textContent='Preview ပြင်နေဆဲ… '+(d.percent||0)+'%';
 }catch(e){/* keep polling; connection may recover */}};
 tick();previewPoll=setInterval(tick,2000);}
-$('frameBtn').onclick=()=>{fetchPosterPartial();fetchPreviewFrame(true);};
-window.addEventListener('ys-preview-failed',()=>{fetchPosterPartial();fetchPreviewFrame(false);});
+$('frameBtn').onclick=()=>{fetchPosterPartial(true);fetchPreviewFrame(true);};
+if($('posterRetryBtn'))$('posterRetryBtn').onclick=()=>{showPosterRetry(false);fetchPosterPartial(true);fetchPreviewFrame(false);};
+window.addEventListener('ys-preview-failed',()=>{fetchPosterPartial(false);fetchPreviewFrame(false);});
 window.addEventListener('ys-preview-ok',()=>{const v=$('pv');
 if(v.videoWidth)setSrcDims(v.videoWidth,v.videoHeight);applyPreviewMode();});
 
@@ -1350,18 +1413,14 @@ v.addEventListener('pause',()=>bg.pause());
 v.addEventListener('seeked',()=>{try{bg.currentTime=v.currentTime;}catch(e){}});
 setInterval(()=>{if($('phone').classList.contains('blurbg')&&!v.paused&&Math.abs(bg.currentTime-v.currentTime)>0.35){try{bg.currentTime=v.currentTime;}catch(e){}}},1000);})();
 // ---- Crop editor DeepClip style: white rect, 4 corner handles, dark outside, free crop (ratio lock only after user picks ratio) ----
-function ratioVal(){if(!state.ratioChosen)return 0; // DeepClip free crop until user picks a ratio
-const m={'9:16':9/16,'3:4':3/4,'1:1':1,'4:5':4/5,'16:9':16/9};return m[state.ratio]||0;}
+function ratioVal(){return 0;} // free crop always: cut corners/logos/subtitles out; output ratio + Blur bg applied after Done
 function videoRect(){const ph=$('phone').getBoundingClientRect();
 if(!state.cropMode)return{x:0,y:0,w:ph.width,h:ph.height,phone:ph};
 // Crop mode: ENTIRE source frame inside phone (contain) — letterbox offsets
 const d=srcDims(),sa=d.w/d.h,ca=ph.width/ph.height;
 let w,h;if(sa>ca){w=ph.width;h=w/sa;}else{h=ph.height;w=h*sa;}
 return{x:(ph.width-w)/2,y:(ph.height-h)/2,w:w,h:h,phone:ph};}
-function defaultCrop(){const d=srcDims(),srcA=d.w/d.h,r=ratioVal();
-if(!r){state.crop={x:0.05,y:0.05,w:0.9,h:0.9};return;}
-let fw,fh;if(srcA>r){fh=1;fw=r/srcA;}else{fw=1;fh=srcA/r;}
-state.crop={x:(1-fw)/2,y:(1-fh)/2,w:fw,h:fh};}
+function defaultCrop(){state.crop={x:0.05,y:0.05,w:0.9,h:0.9};} // inset so corner logos/subtitles start outside
 function renderCrop(){const box=$('cropBox');
 if(!state.cropMode||!state.crop){box.style.display='none';return;}
 const vr=videoRect(),c=state.crop;box.style.display='block';
@@ -1371,7 +1430,7 @@ function enterCropMode(){state.cropMode=true;if(!state.crop)defaultCrop();
 $('cropBar').style.display='flex';
 $('cropBtn').classList.add('on');$('blurBtn').classList.remove('on');
 $('cropHint').style.display='block';
-$('cropHint').textContent='နေရာကို ဆွဲ၍ ရွေးပါ — အကွက်ကို ဆွဲရွှေ့၊ ထောင့်လေးခုကို ဆွဲပြီး အရွယ်ချိန်ပါ။ ဖြတ်ယူမှု ဖျက် = မူရင်းအပြည့်၊ ပြီးပြီ နှိပ်ရင် ဖြတ်ထားတဲ့ပုံ Blur နောက်ခံနဲ့ ပေါ်မယ်။';
+$('cropHint').textContent='နေရာကို ဆွဲ၍ ရွေးပါ — အကွက်ကို ဆွဲရွှေ့၊ ထောင့်လေးခုကို ဆွဲပြီး အရွယ်ချိန်ပါ။ ဖြတ်ယူမှု ဖျက် = မူရင်းအပြည့်၊ ထောင့်က Logo/စာတန်းတွေ ဖြတ်ထုတ်ပါ။ ပြီးပြီ နှိပ်ရင် ရွေးထားတဲ့ 1:1/3:4/9:16/16:9 Size ထဲမှာ ဖြတ်ထားတဲ့ပုံကို Blur နောက်ခံနဲ့ ဖြည့်ပြမယ်။';
 applyPreviewMode(); // full original frame (contain), then box over it
 $('previewCard').scrollIntoView({behavior:'smooth'});}
 function exitCropMode(){state.cropMode=false;$('cropHint').style.display='none';$('cropBar').style.display='none';
@@ -2509,13 +2568,17 @@ function ysAssemblySegments(data){
     end:Math.round(x.end*100)/100,text:x.text.trim()}))
     .filter(x=>x.end>x.start);
 }
-function ysBuildPrompt(lines,mode,sourceLanguage){
+function ysBuildPrompt(lines,mode,sourceLanguage,outputLanguage){
   const n=lines.length;
   const inputs=lines.map(l=>'ID: '+l.id+' | Duration: '+l.duration+
     's | Text: "'+l.text+'"').join('\n');
   const modeNote={pro:' PRO MODE: use richer, more polished storytelling and stronger hooks, still natural spoken Burmese.',
     subtitle:' SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions. The ORIGINAL audio is kept and timing is unchanged — subtitles only, no narration voice.',
     script:' SCRIPT MODE: retell as an engaging recap script in your own words, following the actions in order.'}[mode]||'';
+  const out={en:'natural spoken English (English only)',th:'natural spoken Thai (Thai script only)'}[outputLanguage];
+  if(out)return 'You are a professional video dubbing translator.'+modeNote+
+  ' You MUST translate the following '+(sourceLanguage==='en'?'English':'Chinese')+
+  ' subtitles into '+out+'. Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {"translations": [exactly '+n+' strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nInputs:\n'+inputs;
   return 'You are a professional video dubbing translator.'+modeNote+
   ' You MUST translate the following '+(sourceLanguage==='en'?'English':'Chinese')+
   ' subtitles into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides). Translate each line so it sounds natural in a movie recap narration. Do not translate word-for-word. Keep each line short enough to be spoken within its Duration. Use modern colloquial Burmese storytelling tone, soften sentence endings with "ပါ" where it fits, and TikTok-guidelines-safe wording. Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {"translations": [exactly '+n+' strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nInputs:\n'+inputs;
@@ -2854,7 +2917,7 @@ async function phoneFirstFlow(file){
   pfStep(35,'transcribe','📝 စာသား ရပြီ — '+lines.length+' ကြောင်း',t0,
     'Video '+fmt(total)+' · စကားပြော '+fmt(speechDur));
   // 3/6 Gemini direct or manual
-  const prompt=ysBuildPrompt(lines,state.mode,settings.source_lang||'auto');
+  const prompt=ysBuildPrompt(lines,state.mode,settings.source_lang||'auto',settings.output_lang||'my');
   let narration;
   if(gKey){
     pfStep(40,'narration','🤖 Gemini တိုက်ရိုက် ဘာသာပြန်နေဆဲ…',t0,
@@ -3038,6 +3101,8 @@ $('ratioBadge').textContent=settings.ratio==='original'?'မူရင်း':set
 state.crop=null;
 $('output_quality').value=settings.hd?'hd':'fast';$('output_quality').dispatchEvent(new Event('change'));
 $('sub_font').value=settings.sub_font;
+if($('outLang'))$('outLang').value=settings.output_lang||'my';
+if($('sourceLangSel'))$('sourceLangSel').value=settings.source_lang||'auto';
 if(settings.brand_apply){
 $('watermark_text').value=settings.watermark||'Y&SRECAP';
 $('wmOn').classList.add('on');}
@@ -3096,7 +3161,7 @@ settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
-/* DeepClip studio controls sync v2026-12-26-1430 */
+/* DeepClip studio controls sync v2026-12-26-1600 */
 (function(){
  const fitSeg=document.getElementById('fitSeg'),fit=document.getElementById('fit');
  function syncFitSeg(){if(!fitSeg)return;fitSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===fit.value));}
@@ -3121,5 +3186,27 @@ syncSettingsUI();applyDefaults();
  function syncVoice(){if(!vc||!voice)return;vc.querySelectorAll('.voicecard').forEach(c=>c.classList.toggle('on',c.dataset.v===voice.value));}
  if(vc&&voice){vc.querySelectorAll('.voicecard').forEach(c=>c.onclick=()=>{voice.value=c.dataset.v;syncVoice();voice.dispatchEvent(new Event('change'));});
   voice.addEventListener('change',syncVoice);syncVoice();}
+})();
+
+/* Audit fix v2026-12-26-1600: previously display-only controls */
+(function(){
+ const bb=document.getElementById('burgerBtn');
+ if(bb)bb.onclick=()=>document.getElementById('settingsBtn').click();
+ document.querySelectorAll('[data-linkchip]').forEach(b=>b.onclick=()=>{
+  const inp=document.getElementById('link');
+  inp.placeholder=b.dataset.linkchip+' link ဒီမှာ Paste လုပ်ပါ';
+  inp.focus();inp.scrollIntoView({behavior:'smooth',block:'center'});});
+ const fs=document.getElementById('fsBtn');
+ if(fs)fs.onclick=async()=>{const el=document.getElementById('phone');
+  try{if(document.fullscreenElement)await document.exitFullscreen();
+   else if(el.requestFullscreen)await el.requestFullscreen();
+   else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen();
+   else if(window.__ysToast)window.__ysToast('ဒီ Browser မှာ အပြည့်မြင်ကွင်း မရပါ');}
+  catch(e){if(window.__ysToast)window.__ysToast('အပြည့်မြင်ကွင်း ဖွင့်လို့ မရပါ');}};
+ const ol=document.getElementById('outLang');
+ if(ol){try{ol.value=settings.output_lang||'my';}catch(e){}
+  ol.onchange=()=>{try{settings.output_lang=ol.value;saveSettings();
+   const so=document.getElementById('set_output_lang');if(so)so.value=ol.value;}catch(e){}
+   summary();};}
 })();
 </script></body></html>
