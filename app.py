@@ -50,7 +50,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 2, 1, 4)
 TTS_WORKERS = _env_int("TTS_WORKERS", 4, 1, 4)
-VERSION = "v2026-12-26-1800"
+VERSION = "v2026-12-26-1830"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -155,7 +155,8 @@ SUB_ALIGNS = {"left": 1, "center": 2, "right": 3}
 RENDER_PRESETS = {"fast": ("ultrafast", 26), "balanced": ("veryfast", 23),
                   "quality": ("veryfast", 23),
                   "hd": ("veryfast", 23)}
-GAP_MAX_OUT = 4.0      # a fast-forwarded gap never exceeds this many seconds
+GAP_MAX_OUT = 4.0      # an internal fast-forwarded gap never exceeds this
+GAP_EDGE_MAX_OUT = 2.0  # leading/trailing silence is cut down harder
 GAP_MIN = 1.2          # gaps shorter than this are kept at 1x (never jump-cut:
                        # dropping them made narration start before the
                        # picture reached the content it describes)
@@ -394,7 +395,6 @@ def clean_options(raw: dict) -> dict:
         except (TypeError, ValueError):
             return default
 
-    gap = str(raw.get("gap_speed") or "3").strip().lower()
     # Voice speed: new 1-60 scale (1 = normal, faster upward); legacy multiplier field
     # ("speed", e.g. 1.0) still accepted for backward compatibility.
     if raw.get("voice_speed_60") not in (None, ""):
@@ -415,7 +415,7 @@ def clean_options(raw: dict) -> dict:
         "voice_speed_60": v60,
         "clarity": pick("clarity", CLARITIES, "clear"),
         "pitch": int(num("pitch", 4, -10, 10)),
-        "gap_speed": gap if gap in ("2", "3", "4", "trim") else "3",
+        "gap_speed": "auto",  # v1830: no selector; gaps handled automatically (legacy values ignored)
         "render_preset": pick("render_preset", tuple(RENDER_PRESETS), "fast"),
         # ⚡ fast default (user wants speed); legacy balanced/quality -> hd
         "output_quality": pick(
@@ -1378,27 +1378,51 @@ def speak_video_speed(pc: dict, video_speed_pct: float = 100) -> float:
     return round(min(1.0, max(0.4, speed)), 4)
 
 
+def auto_gap_timing(length: float, edge: bool = False) -> tuple[float, float]:
+    """Automatic non-speaking gap handling (v1830, no user selector).
+
+    DeepClip-style: speaking parts stay exact; what happens between
+    them is decided here, not by the user.
+    - Short pause (< GAP_MIN): kept at 1x, never jump-cut, so the
+      setup action is seen before narration about it starts.
+    - Internal gap: fast-forwarded, harder the longer it is
+      (<=3s: 2x, <=8s: 3x, <=16s: 4x), never longer than
+      GAP_MAX_OUT on screen (very long gaps are effectively trimmed
+      down to that cap).
+    - Leading/trailing silence (edge): cut down harder, at most
+      GAP_EDGE_MAX_OUT on screen.
+    Returns (out_dur, speed)."""
+    if length < GAP_MIN:
+        return length, 1.0
+    if edge:
+        out_dur = min(GAP_EDGE_MAX_OUT, max(0.8, length / 4.0))
+    elif length <= 3.0:
+        out_dur = length / 2.0
+    elif length <= 8.0:
+        out_dur = length / 3.0
+    elif length <= 16.0:
+        out_dur = length / 4.0
+    else:
+        out_dur = GAP_MAX_OUT
+    return out_dur, length / out_dur
+
+
 def build_timeline(segments: list[dict], total: float,
-                   gap_speed: str) -> list[dict]:
+                   gap_speed: str = "auto") -> list[dict]:
     """Narration aligned to the original segments: each speak piece
     starts with its segment and lasts at least the segment duration
-    (see sync_speak_timing). Short non-speaking gaps (< GAP_MIN) are
-    kept at 1x instead of jump-cut away, so the setup action is seen
-    before the narration about it starts; longer gaps fast-forward at
-    the chosen gap_speed (or trim only if the user picked trim)."""
+    (see sync_speak_timing). Non-speaking gaps are handled
+    automatically (see auto_gap_timing); gap_speed is accepted only
+    for backward compatibility with cached pages and ignored."""
     pieces: list[dict] = []
     cursor = 0.0
     segs = sorted(segments, key=lambda s: s["start"])
 
-    def add_gap(start: float, end: float) -> None:
+    def add_gap(start: float, end: float, edge: bool = False) -> None:
         length = end - start
-        if length <= 0.01 or gap_speed == "trim":
+        if length <= 0.01:
             return
-        if length < GAP_MIN:
-            out_dur, speed = length, 1.0  # keep the pause: no early jump
-        else:
-            out_dur = min(GAP_MAX_OUT, length / float(gap_speed))
-            speed = length / out_dur
+        out_dur, speed = auto_gap_timing(length, edge=edge)
         pieces.append({"kind": "gap", "start": round(start, 3),
                        "end": round(end, 3), "out_dur": round(out_dur, 3),
                        "speed": round(speed, 4), "text": ""})
@@ -1407,7 +1431,7 @@ def build_timeline(segments: list[dict], total: float,
         start = max(cursor, min(seg["start"], total))
         end = max(start + 0.3, min(seg["end"], total))
         if start > cursor:
-            add_gap(cursor, start)
+            add_gap(cursor, start, edge=not pieces)
         out_dur, tempo = sync_speak_timing(end - start, seg["audio_dur"])
         pc = {"kind": "speak", "start": round(start, 3),
               "end": round(end, 3), "out_dur": out_dur,
@@ -1418,7 +1442,7 @@ def build_timeline(segments: list[dict], total: float,
         pieces.append(pc)
         cursor = end
     if total > cursor:
-        add_gap(cursor, total)
+        add_gap(cursor, total, edge=True)
     t = 0.0
     for pc in pieces:  # cumulative timeline: no drift accumulation
         pc["out_start"] = round(t, 3)
@@ -2922,7 +2946,7 @@ async def create_job(video: UploadFile | None = File(None),
                      voice: str = Form("thiha"), speed: str = Form(""),
                      voice_speed_60: str = Form(""),
                      clarity: str = Form("clear"), pitch: str = Form("4"),
-                     gap_speed: str = Form("3"),
+                     gap_speed: str = Form("auto"),  # legacy, ignored: gaps are automatic
                      render_preset: str = Form("fast"),
                      output_quality: str = Form("fast"),
                      mode: str = Form("ai"),
