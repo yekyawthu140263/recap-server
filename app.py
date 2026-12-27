@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-27-0500"
+VERSION = "v2026-12-27-0600"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1229,7 +1229,7 @@ def _long_blocks(lines: list[dict], total: float = 0.0,
     n = max(1, math.ceil(end_all / block_sec)) if end_all > 0 else 1
     blocks = [{"start": i * block_sec,
                "end": min(end_all, (i + 1) * block_sec) if end_all else (i + 1) * block_sec,
-               "text": "", "speech": False} for i in range(n)]
+               "text": "", "speech": False, "ids": []} for i in range(n)]
     for l in lines:
         text = str(l.get("text") or "").strip()
         if not text:
@@ -1238,6 +1238,10 @@ def _long_blocks(lines: list[dict], total: float = 0.0,
         b = blocks[idx]
         b["text"] = (b["text"] + " " + text).strip()
         b["speech"] = True
+        try:
+            b["ids"].append(int(l.get("id")))
+        except (TypeError, ValueError):
+            pass
     for b in blocks:
         if not b["speech"]:
             b["text"] = "[non-speech / no dialogue in this part]"
@@ -1247,64 +1251,125 @@ def _long_blocks(lines: list[dict], total: float = 0.0,
 def build_long_prompt(lines: list[dict], total: float = 0.0,
                       target_sec: int = 360, source_language: str = "auto",
                       output_language: str = "my") -> str:
-    """Long Recap (v3200): read the WHOLE story, pick the interesting
-    scenes, intersperse dialogue, engaging narration recap."""
+    """Long Recap (v0600, user samples 2026-12-27): storytelling condense
+    of the WHOLE story — Hook (first 5s question/shocking) -> Setup &
+    emotion/low point -> Turning point -> Payoff (climax + ending MUST
+    be included), three-act, cause-effect bridges so viewers understand,
+    repetitive middle condensed to one line, present tense, short punchy
+    sentences, dialogue retold as story narration (not direct
+    translation). Minute target is a GUIDE only: completeness and the
+    ending win, exceeding the target is allowed. Every segment is
+    anchored to transcript IDs (start_id/end_id) so narration matches
+    the original action exactly — no early, no late; voice speed is ONE
+    fixed speed and the video segment adjusts to the voice."""
     total = total or max((float(l["end"]) for l in lines), default=0.0)
     blocks = _long_blocks(lines, total)
     target = min(900, max(180, int(target_sec or 360)))
+    def _ids(b):
+        return f"IDs {b['ids'][0]}-{b['ids'][-1]}" if b.get("ids") else "no IDs"
     inputs = "\n".join(
-        f'[{b["start"]:.0f}-{b["end"]:.0f}s] {b["text"]}' for b in blocks)
+        f'[{b["start"]:.0f}-{b["end"]:.0f}s | {_ids(b)}] {b["text"]}'
+        for b in blocks)
     lang = ("natural spoken English (English only)"
             if output_language == "en" else
             "natural spoken Burmese (Myanmar script ONLY, no English, "
             "no phonetic guides), modern colloquial storytelling, "
             "soften sentence endings with \u1015\u102b (pa) where it fits, "
             "never end sentences with \u101b\u103e\u1004\u103a (shin)")
-    return f"""You are a professional long-video recap writer. Read the WHOLE transcript below (video length {total:.0f} seconds, timestamps in seconds) from start to end, understand the full story, then create an engaging recap of about {target} seconds spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice.
-Choose the most interesting scenes in story order: a strong HOOK opening scene first, then the key turning points, conflicts and emotional moments, and end on a cliffhanger/question that makes viewers want more (do not spoil everything flatly). Skip boring/repeated parts. Choose 15-40 segments (never fewer than 10); each segment start/end must be real timestamps from the transcript, 8-45 seconds long, chronological, never overlapping. Between chosen scenes the video is CUT, so narration must bridge the story clearly.
-Write narration in {lang}. Intersperse the characters' dialogue inside the narration (what they said, quoted or reported, faithful to the transcript) so it feels like a story being told, not a summary list. Never invent facts not in the transcript. Each segment narration must match what is seen in that segment. Total narration MUST be at least {int(target * 17 * 0.9)} characters and about {target * 17} characters (about {target} seconds) — do not return a short recap; if unsure, add more scenes/narration; each segment narration roughly 17 characters per spoken second, and spoken seconds roughly the segment length divided by 1.2.
+    return f"""You are a professional long-video Story Recap writer. Read the WHOLE transcript below (video length {total:.0f} seconds; each block shows its timestamp range AND transcript ID range) from start to end, understand the full story and its meaning, then condense it into an engaging story recap spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice. The target length is about {target} seconds, but that is a GUIDE ONLY — completeness, clear cause-effect and the ENDING are more important than the minute limit; exceed the target if the story needs it, never cut the climax or ending to fit the target.
+
+STORY STRUCTURE (three acts, in this order, chronological):
+1. HOOK (act "hook", FIRST segment): open in the first 5 seconds with a question or a shocking moment, e.g. "သေခါနီးမှ ကိုယ်ချစ်ရတဲ့သူနဲ့ အချစ်ဆုံးသူငယ်ချင်းရဲ့ သစ္စာဖောက်မှုကို သိလိုက်ရရင် ခင်ဗျား ဘာလုပ်မလဲ။" Then bridge with cause: "သူက ဒီလိုမဖြစ်ခင် ဘာဖြစ်ခဲ့တယ်၊ သူ ဘာကြောင့် ဒီလို လုပ်ရတယ်" — he did this BECAUSE these things happened to him before. Anchor the hook to the opening/low-point scene actually shown in its IDs; the question may tease, but do not describe later action that is not in those IDs.
+2. SETUP & EMOTION (act "setup"): who the hero is, his normal life, how he is looked down on / betrayed / suffers — make viewers feel his emotion and low point, not just list facts.
+3. TURNING POINT (act "turning"): the inciting incident and key turning points, power/identity revealed, fighting back — raise the pace with strong words. Condense repetitive middle scenes (repeated bullying/fights with the same meaning) into ONE line; skip side characters, comedy and detail that do not change the story direction.
+4. PAYOFF (act "payoff", LAST segment, REQUIRED): the climax/final battle AND the final result — enemies regret, hero succeeds, how the story ENDS. The last segment MUST be anchored to the final IDs near {total:.0f}s and must tell the ending clearly. Never end on a cliffhanger instead of the ending; a short curiosity question may come only AFTER the ending is told.
+
+CONNECTED STORY, NOT SCENES: between chosen scenes the video is CUT, so every segment narration must bridge cause-effect ("ဒီလိုဖြစ်သွားတာကြောင့် သူ ဒါကို လုပ်လိုက်ရတယ်") so viewers who never saw the original understand why each thing happens. Never jump to a scene without saying why we are there.
+
+WRITING STYLE: narration in {lang}. Short punchy sentences. Present tense ("လုပ်လိုက်ပါပြီ / ရောက်လာပါပြီ", not "လုပ်ခဲ့တယ်"). Use connectors ဒါပေမဲ့ / အဲဒီအချိန်မှာပဲ / မထင်မှတ်ဘဲ at turning points. Few names: hero's name only, everyone else by role label (သူ့ရည်းစားဟောင်း၊ ဂိုဏ်းချုပ်ကြီး). Turn dialogue into story narration — retell what characters said as part of the story, do NOT directly translate line by line; quote directly only one short iconic line if truly needed. Never invent facts not in the transcript.
+
+EXACT SYNC (no early, no late): choose 15-40 segments (more only if completeness needs it), chronological, never overlapping, each 6-60 seconds. Each segment MUST give start_id and end_id = the transcript IDs whose action the narration describes, plus start/end = those IDs' timestamps. Narration of a segment contains ONLY what happens inside its own IDs — never preview the next scene, never repeat the previous one. Narration length per segment: about (end-start) x 14 to x 19 characters (spoken at ~17 chars/sec), so the fixed-speed voice starts and ends with that exact action. Total narration guide about {target * 17} characters; longer is allowed for a complete ending, a short recap that loses the story is not.
+
 Also write post details: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE curiosity line, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp.
-Return STRICTLY JSON {{"segments": [{{"start": 0, "end": 20, "narration": "..."}}], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+Return STRICTLY JSON {{"segments": [{{"act": "hook", "start_id": 1, "end_id": 8, "start": 0, "end": 20, "narration": "..."}}, {{"act": "payoff", "start_id": 900, "end_id": 920, "start": {max(0, int(total) - 30)}, "end": {int(total)}, "narration": "...ending..."}}], "ending_included": true, "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Transcript:
 {inputs}"""
 
 
 def parse_long_recap(content: str, total: float = 0.0,
-                     target_sec: int = 360) -> dict:
-    """Validate Gemini's chosen highlight segments: clamp to the video,
-    sort, drop/clamp overlaps, sane lengths. Same narration shape as
-    parse_translation so TTS/render/history reuse unchanged."""
+                     target_sec: int = 360,
+                     lines: list[dict] | None = None) -> dict:
+    """Validate Gemini's story segments (v0600): snap each segment to
+    its transcript IDs (start_id/end_id -> that ID's exact start/end)
+    so narration cannot run early/late against the action; without IDs
+    snap timestamps to the nearest transcript line boundary. Ending is
+    required by the prompt — missing payoff / last segment far from
+    the video end is a loud WARNING (user confirms), never a silent
+    pass; minute target over/under is likewise warn-only, completeness
+    wins. Same narration shape as parse_translation for TTS/render."""
     data = extract_json(content)
     raw = data.get("segments")
     if not isinstance(raw, list) or not raw:
         raise RuntimeError("Long Recap segments မရပါ — JSON မှာ segments ပါရမယ်။")
     log: list[str] = []
     title, caption, hashtags = _clean_post_details(data, log)
+    by_id = {}
+    for l in lines or []:
+        try:
+            by_id[int(l["id"])] = l
+        except (TypeError, ValueError, KeyError):
+            continue
+    line_starts = sorted(float(l["start"]) for l in by_id.values())
+    line_ends = sorted(float(l["end"]) for l in by_id.values())
+
+    def _snap(value: float, bounds: list[float]) -> float:
+        if not bounds:
+            return value
+        nearest = min(bounds, key=lambda b: abs(b - value))
+        return nearest if abs(nearest - value) <= 15 else value
+
     segs = []
-    for item in raw[:60]:
+    for item in raw[:80]:
         if not isinstance(item, dict):
             continue
-        try:
-            start = float(item.get("start"))
-            end = float(item.get("end"))
-        except (TypeError, ValueError):
-            continue
-        text = str(item.get("narration") or item.get("text") or "").strip()[:600]
+        text = str(item.get("narration") or item.get("text") or "").strip()[:900]
         if not text:
             continue
+        start = end = None
+        sid = eid = None
+        try:
+            sid = int(item.get("start_id"))
+            eid = int(item.get("end_id"))
+        except (TypeError, ValueError):
+            sid = eid = None
+        if sid in by_id and eid in by_id and eid >= sid:
+            # Exact anchor: segment = first ID start .. last ID end.
+            start = float(by_id[sid]["start"])
+            end = float(by_id[eid]["end"])
+        else:
+            sid = eid = None
+            try:
+                start = _snap(float(item.get("start")), line_starts)
+                end = _snap(float(item.get("end")), line_ends)
+            except (TypeError, ValueError):
+                continue
         if total > 0:
             start = min(max(0.0, start), total)
             end = min(max(0.0, end), total)
         else:
             start = max(0.0, start)
-        if end - start > 60:
-            end = start + 60
-            log.append("Segment တစ်ခုကို ၆၀ စက္ကန့် အထိ ဖြတ်ထားပါတယ်။")
+        if end - start > 75:
+            end = start + 75
+            log.append("Segment တစ်ခုကို ၇၅ စက္ကန့် အထိ ဖြတ်ထားပါတယ်။")
         if end - start < 3:
             continue
+        act = str(item.get("act") or "").strip().lower()
         segs.append({"start": round(start, 3), "end": round(end, 3),
-                     "text": text})
+                     "text": text,
+                     "act": act if act in ("hook", "setup", "turning",
+                                           "payoff") else "",
+                     "start_id": sid, "end_id": eid})
     segs.sort(key=lambda x: x["start"])
     out, cursor = [], 0.0
     for sg in segs:
@@ -1321,17 +1386,50 @@ def parse_long_recap(content: str, total: float = 0.0,
         sg["id"] = i
     est = sum(len(sg["text"]) for sg in out) / 17.0
     target = min(900, max(180, int(target_sec or 360)))
-    warning = ""
-    if len(out) < 10 or est < target * 0.5:
-        warning = (f"⚠️ Long Recap အကွက် {len(out)} ခုပဲ ရှိပြီး "
-                   f"အသံခန့်မှန်း {est:.0f} စက္ကန့်ပဲ ရှိပါတယ် "
-                   f"(ရည်မှန်း {target} စက္ကန့်) — Output တိုသွားနိုင်ပါတယ်။ "
-                   "Gemini ကို အကွက် ၁၅-၄၀ ခု၊ စာပိုရှည်အောင် ပြန်တောင်းပါ။")
-        log.append(warning)
-    log.append(f"🎬 Long Recap: စိတ်ဝင်စားတဲ့ အကွက် {len(out)} ခု "
-               f"ရွေးထားပါတယ် (အသံခန့်မှန်း {est:.0f}/{target} စက္ကန့်)။")
+    warnings: list[str] = []
+    acts = [sg["act"] for sg in out if sg["act"]]
+    has_payoff = "payoff" in acts
+    last_end = out[-1]["end"]
+    ending_ok = bool(data.get("ending_included")) or has_payoff
+    if total > 0 and last_end < total * 0.88:
+        ending_ok = False
+        warnings.append(
+            f"⚠️ ဇာတ်သိမ်း မပါသေးဘူး ထင်ပါတယ် — နောက်ဆုံး အကွက်က "
+            f"{last_end:.0f}s မှာပဲ ရပ်နေပြီး Video က {total:.0f}s ရှိပါတယ်။ "
+            "Gemini ကို climax + ဇာတ်သိမ်း (payoff) ပါအောင် ပြန်တောင်းပါ။")
+    elif acts and not has_payoff:
+        ending_ok = False
+        warnings.append("⚠️ Payoff (climax + ဇာတ်သိမ်း) အကွက် မပါပါ — "
+                        "ဇာတ်သိမ်း ပါမပါ စစ်ပါ။")
+    if acts and out[0]["act"] != "hook":
+        warnings.append("⚠️ ပထမ အကွက်က Hook မဟုတ်ပါ — အစ ၅ စက္ကန့် "
+                        "ဆွဲဆောင်မှု ပါမပါ စစ်ပါ။")
+    if est < target * 0.5:
+        warnings.append(
+            f"⚠️ Long Recap အကွက် {len(out)} ခုပဲ ရှိပြီး အသံခန့်မှန်း "
+            f"{est:.0f} စက္ကန့်ပဲ ရှိပါတယ် (ရည်မှန်း {target} စက္ကန့်) — "
+            "ဇာတ်ကြောင်း ပြည့်မပြည့် စစ်ပါ။")
+    if est > target * 1.6:
+        warnings.append(
+            f"ℹ️ အသံခန့်မှန်း {est:.0f} စက္ကန့် (ရည်မှန်း {target}) — "
+            "မိနစ် ကန့်သတ်ချက် မဟုတ်ပါ၊ ဇာတ်ကြောင်း ပြည့်ဖို့နဲ့ "
+            "ဇာတ်သိမ်း ပါဖို့က အဓိကပါ။ ဒီအတိုင်း ဆက်လုပ်နိုင်ပါတယ်။")
+    # Sync risk: narration far longer/shorter than its anchored action
+    # would clamp video speed and drift off the picture.
+    risky = sum(1 for sg in out
+                if not 0.55 <= (len(sg["text"]) / 17.0)
+                / max(1.0, sg["end"] - sg["start"]) <= 1.8)
+    if risky:
+        warnings.append(f"⚠️ အကွက် {risky} ခုမှာ အသံနဲ့ Video အကွက် "
+                        "ကြာချိန် အရမ်းကွာနေလို့ Sync လွဲနိုင်ပါတယ်။")
+    warning = "\n".join(warnings)
+    log.extend(warnings)
+    log.append(f"🎬 Long Recap: Hook→Setup→Turning→Payoff အကွက် {len(out)} ခု "
+               f"(အသံခန့်မှန်း {est:.0f}/{target} စက္ကန့်၊ "
+               f"ဇာတ်သိမ်း {'ပါ' if ending_ok else 'စစ်ရန်'})။")
     return {"title": title, "caption": caption, "hashtags": hashtags,
             "segments": out, "log": log, "warning": warning,
+            "ending_included": ending_ok,
             "est_narration_sec": round(est, 1)}
 
 
@@ -1382,7 +1480,8 @@ def parse_translation(content: str, lines: list[dict],
                       target_sec: int = 360) -> dict:
     if normalize_mode(mode) == "long":
         return parse_long_recap(content, total or max(
-            (float(l["end"]) for l in lines), default=0.0), target_sec)
+            (float(l["end"]) for l in lines), default=0.0), target_sec,
+            lines=lines)
     data = extract_json(content)
     translations = data.get("translations")
     if not isinstance(translations, list):
@@ -2172,7 +2271,10 @@ def build_timeline(segments: list[dict], total: float,
               "end": round(end, 3), "out_dur": out_dur,
               "audio_dur": round(seg["audio_dur"], 3),
               "audio_tempo": tempo,
-              "text": seg["text"], "audio": seg["audio"]}
+              "text": seg["text"], "audio": seg["audio"],
+              "id": seg.get("id"), "act": seg.get("act", ""),
+              "start_id": seg.get("start_id"),
+              "end_id": seg.get("end_id")}
         pc["caption_dur"] = caption_duration(pc)
         pc["speed"] = speak_video_speed(pc)
         pieces.append(pc)
@@ -2249,7 +2351,13 @@ def sync_report(pieces: list[dict], narration: Path | None = None,
     end_gaps = [max(0.0, pc["out_dur"] - pc.get("audio_dur", pc["out_dur"])
                     / piece_audio_tempo(pc)) * 1000
                 for pc in pieces if pc["kind"] == "speak"]
+    _cum, _anchor_drift = 0.0, 0.0
+    for pc in pieces:
+        _anchor_drift = max(_anchor_drift,
+                            abs(pc.get("out_start", _cum) - _cum) * 1000)
+        _cum += pc["out_dur"]
     rep = {"total_out": total,
+           "max_anchor_drift_ms": round(_anchor_drift, 1),
            "max_drift_ms": round(max(drifts) if drifts else 0.0, 1),
            "max_end_gap_ms": round(max(end_gaps) if end_gaps else 0.0, 1),
            "speak_lines": sum(1 for pc in pieces if pc["kind"] == "speak"),
