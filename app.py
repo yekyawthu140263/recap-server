@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-27-0200"
+VERSION = "v2026-12-27-0300"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -127,7 +127,8 @@ CLONE_LABELS = {k: f"{v[0]} Clone (OmniVoice)" for k, v in VOICE_VARIANTS.items(
 CLONE_BASE = os.environ.get("CLONE_BASE", "https://k2-fsa-omnivoice.hf.space").rstrip("/")
 CLONE_TIMEOUT = _env_int("CLONE_TIMEOUT_SEC", 240, 30, 900)
 CLONE_ATTEMPTS = _env_int("CLONE_ATTEMPTS", 2, 1, 3)
-CLONE_WORKERS = _env_int("CLONE_WORKERS", 2, 1, 4)
+CLONE_WORKERS = _env_int("CLONE_WORKERS", 4, 1, 4)  # v0300 parallel chunks
+CLONE_CHUNK_CHARS = _env_int("CLONE_CHUNK_CHARS", 420, 300, 500)  # v0300: one clone call per ~420 chars, not per line
 def voice_variant(opts):
     return VOICE_VARIANTS.get(opts.get("voice"))
 def formant_chain(opts):
@@ -1556,13 +1557,22 @@ def _hf_headers(opts):
 
 
 def _gradio_upload(base, path, name, mime, opts):
+    # v0300: reference sample uploaded once per mirror+voice, reused
+    _ck = f"{base}|{name}"
+    with _clone_cache_lock:
+        _hit = _clone_upload_cache.get(_ck)
+        if _hit and time.time() - _hit[0] < 1800:
+            return _hit[1]
     with open(path, "rb") as fh:
         r = httpx.post(f"{base}/gradio_api/upload", headers=_hf_headers(opts),
                        files={"files": (name, fh, mime)}, timeout=60)
     if r.status_code != 200:
         raise RuntimeError(f"upload HTTP {r.status_code}")
-    return {"path": r.json()[0], "orig_name": name, "mime_type": mime,
+    _fd = {"path": r.json()[0], "orig_name": name, "mime_type": mime,
             "meta": {"_type": "gradio.FileData"}}
+    with _clone_cache_lock:
+        _clone_upload_cache[_ck] = (time.time(), _fd)
+    return _fd
 
 
 def _gradio_call(base, api, data, opts, timeout=300):
@@ -1617,15 +1627,53 @@ def _download_audio(base, item, out, opts):
         raise RuntimeError("Clone အသံ ဗလာဖြစ်နေတယ်")
 
 
+_clone_warm: dict[str, bool] = {}
+
+
+def _clone_sample_hash(voice: str) -> str:
+    return hashlib.sha1(_clone_sample_path(voice).read_bytes()).hexdigest()[:12]
+
+
+def _clone_warmup(opts) -> bool:
+    """v0300: send reference sample ONCE to own Colab server; it caches
+    the voice-clone prompt, later chunks omit the sample file."""
+    base = opts.get("clone_server_url") or ""
+    if not base:
+        return False
+    key = f"{base}|{opts['voice']}"
+    if _clone_warm.get(key):
+        return True
+    sample = _clone_sample_path(opts["voice"])
+    try:
+        with open(sample, "rb") as fh:
+            r = httpx.post(f"{base}/warmup",
+                           data={"voice": opts["voice"],
+                                 "sample_hash": _clone_sample_hash(opts["voice"])},
+                           files={"sample": (sample.name, fh, "audio/mpeg")},
+                           timeout=httpx.Timeout(180, connect=30))
+        ok = r.status_code == 200
+    except Exception:
+        ok = False  # old notebook: fall back to sending sample per chunk
+    _clone_warm[key] = ok
+    return ok
+
+
 def _clone_custom(text, opts, out):
     """Own Colab clone server: POST {url}/clone {text,voice,speed} +
-    sample file -> audio bytes. Works for any voice01-40."""
+    sample file (omitted after warmup) -> audio bytes. Any voice01-40."""
     base = opts["clone_server_url"]
     sample = _clone_sample_path(opts["voice"])
+    data = {"text": text, "voice": opts["voice"],
+            "speed": str(opts.get("speed") or 1.0),
+            "sample_hash": _clone_sample_hash(opts["voice"])}
+    if _clone_warm.get(f"{base}|{opts['voice']}"):
+        r = httpx.post(f"{base}/clone", data=data,
+                       timeout=httpx.Timeout(600, connect=30))
+        if r.status_code == 200 and len(r.content) >= 500:
+            out.write_bytes(r.content); return
+        _clone_warm[f"{base}|{opts['voice']}"] = False  # re-send sample below
     with open(sample, "rb") as fh:
-        r = httpx.post(f"{base}/clone",
-                       data={"text": text, "voice": opts["voice"],
-                             "speed": str(opts.get("speed") or 1.0)},
+        r = httpx.post(f"{base}/clone", data=data,
                        files={"sample": (sample.name, fh, "audio/mpeg")},
                        timeout=httpx.Timeout(600, connect=30))
     if r.status_code != 200 or len(r.content) < 500:
@@ -1758,6 +1806,59 @@ def _synth_one(text: str, opts: dict, mp3: Path, force_gtts: bool) -> str:
     return "gtts"
 
 
+def clone_chunks(segments: list[dict], max_chars: int = None) -> list[list[dict]]:
+    """v0300: group consecutive narration lines into ~300-500 char
+    chunks — ONE clone call per chunk instead of per line (the per-line
+    queue round-trip was the slowness). Order/anchors preserved."""
+    cap = max_chars or CLONE_CHUNK_CHARS
+    chunks, cur, n = [], [], 0
+    for seg in segments:
+        t = len(str(seg.get("text") or ""))
+        if cur and n + t > cap:
+            chunks.append(cur); cur, n = [], 0
+        cur.append(seg); n += t
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def _split_chunk_audio(chunk_wav: Path, group: list[dict], work: Path,
+                       offset: int, opts: dict) -> list[dict]:
+    """Split one chunk's clone audio back to its lines proportionally to
+    text length, in ONE ffmpeg pass. Sum of line durations = measured
+    chunk duration, so sync stays exact (video retimed per line)."""
+    total = probe_duration(chunk_wav)
+    weights = [max(1, len(str(g.get("text") or "").replace(" ", "")))
+               for g in group]
+    wsum = sum(weights) or 1
+    spans, acc = [], 0.0
+    for j in range(len(group)):
+        dur = total - acc if j == len(group) - 1 else total * weights[j] / wsum
+        spans.append((acc, acc + dur)); acc += dur
+    wavs = [work / f"voice_{int(g.get('_idx', offset + j)):03d}.wav"
+            for j, g in enumerate(group)]
+    if len(group) == 1:
+        shutil.copyfile(chunk_wav, wavs[0])
+    else:
+        fc = f"[0:a]asplit={len(group)}" + "".join(
+            f"[s{j}]" for j in range(len(group))) + ";"
+        fc += ";".join(
+            f"[s{j}]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS[o{j}]"
+            for j, (a, b) in enumerate(spans))
+        cmd = ["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+               "-threads", "1", "-i", str(chunk_wav), "-filter_complex", fc]
+        for j, wav in enumerate(wavs):
+            cmd += ["-map", f"[o{j}]", "-ac", "1", "-ar", "48000", str(wav)]
+        with _audio_ffmpeg_sem:
+            r = run(cmd)
+        if r.returncode != 0:
+            raise RuntimeError("Clone အသံ ဖြတ်လို့ မရပါ။")
+    return [{**seg, "_idx": int(seg.get("_idx", offset + j)),
+             "audio": wavs[j], "audio_dur": probe_duration(wavs[j]),
+             "voice_used": f"clone:{opts['voice']}"}
+            for j, seg in enumerate(group)]
+
+
 def synthesize_segments(segments: list[dict], work: Path,
                         opts: dict, offset: int = 0,
                         progress_cb=None, allow_partial: bool = False) -> tuple[list[dict], str, list[str]]:
@@ -1772,6 +1873,86 @@ def synthesize_segments(segments: list[dict], work: Path,
     if opts["voice"] == "gtts":
         edge_failed.set()
     log_lock = threading.Lock()
+
+    # v0300 fast clone: chunk lines (~420 chars/call), 4 chunks parallel,
+    # reference warmed up once. Fallback per chunk = warned Thiha lines.
+    if clone_wanted(opts):
+        _clone_warmup(opts)
+        for _i, _sg in enumerate(segments):
+            if _sg.get('_idx') is None:
+                _sg['_idx'] = offset + _i
+        groups = clone_chunks(segments)
+        results: dict[int, dict] = {}
+        done_n = [0]
+
+        def chunk_job(gi_group):
+            gi, group = gi_group
+            joined = " ".join(str(g.get("text") or "").strip() for g in group)
+            raw = work / f"clone_chunk_{gi:03d}.audio"
+            cwav = work / f"clone_chunk_{gi:03d}.wav"
+            try:
+                _synth_clone(joined, opts, raw)
+                af = tts_audio_chain(opts, f"clone:{opts['voice']}")
+                with _audio_ffmpeg_sem:
+                    r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                             "-threads", "1", "-i", str(raw), "-af", af,
+                             "-ac", "1", "-ar", "48000", str(cwav)])
+                if r.returncode != 0:
+                    raise RuntimeError("Clone အသံဖိုင် ပြောင်းလို့ မရပါ။")
+                return _split_chunk_audio(cwav, group, work, offset, opts), None
+            except Exception as ce:
+                if not clone_failed.is_set():
+                    clone_failed.set()
+                    with log_lock:
+                        log.append(
+                            f"⚠️ Clone Server မရလို့ "
+                            f"{VOICE_LABELS[opts['voice']]} အစားထိုး "
+                            f"သုံးထားပါတယ် — Clone အသံ မဟုတ်ပါ။ ({ce})")
+                return None, ce
+
+        with ThreadPoolExecutor(max_workers=min(CLONE_WORKERS, len(groups))) as pool:
+            futs = {pool.submit(chunk_job, (gi, g)): g
+                    for gi, g in enumerate(groups)}
+            for fut in as_completed(futs):
+                group = futs[fut]
+                done_rows, _err = fut.result()
+                if done_rows is None:  # warned fallback, line by line
+                    done_rows = []
+                    for seg in group:
+                        idx = int(seg.get("_idx", offset))
+                        mp3 = work / f"voice_{idx:03d}.mp3"
+                        wav = work / f"voice_{idx:03d}.wav"
+                        try:
+                            uv = _synth_one(seg["text"], opts, mp3,
+                                            edge_failed.is_set())
+                        except Exception:
+                            uv = _synth_one(seg["text"], opts, mp3, True)
+                        af = tts_audio_chain(opts, uv)
+                        with _audio_ffmpeg_sem:
+                            run(["ffmpeg", "-nostats", "-loglevel", "error",
+                                 "-y", "-threads", "1", "-i", str(mp3),
+                                 "-af", af, "-ac", "1", "-ar", "48000",
+                                 str(wav)])
+                        done_rows.append({**seg, "_idx": idx, "audio": wav,
+                                          "audio_dur": probe_duration(wav),
+                                          "voice_used": uv})
+                for row in done_rows:
+                    results[row["_idx"]] = row
+                    with log_lock:
+                        used.add(row["voice_used"])
+                done_n[0] += len(group)
+                if progress_cb:
+                    progress_cb(min(done_n[0], len(segments)), len(segments))
+        ordered = [results[int(seg.get("_idx", offset + i))]
+                   for i, seg in enumerate(segments)
+                   if int(seg.get("_idx", offset + i)) in results]
+        if used == {f"clone:{opts['voice']}"}:
+            label = CLONE_LABELS[opts["voice"]]
+        else:
+            label = " + ".join(
+                CLONE_LABELS.get(v[6:], v) if str(v).startswith("clone:")
+                else VOICE_LABELS.get(v, v) for v in sorted(used))
+        return ordered, label, log
 
     def one(i: int, seg: dict) -> dict:
         _idx = int(seg.get("_idx", offset + i))
