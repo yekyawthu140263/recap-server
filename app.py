@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-27-0300"
+VERSION = "v2026-12-27-0400"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -156,7 +156,7 @@ RATIOS = {"9:16": (1080, 1920), "3:4": (1080, 1440), "16:9": (1920, 1080), "1:1"
 RATIOS_FAST = {"9:16": (540, 960), "3:4": (540, 720), "16:9": (960, 540),
                "1:1": (540, 540), "4:5": (540, 676)}
 OUTPUT_QUALITIES = {
-    "fast": {"label": "⚡ မြန် (540)", "preset": "ultrafast", "crf": 28, "maxrate": "2500k", "bufsize": "5000k", "fps": 24,
+    "fast": {"label": "⚡ မြန် (540)", "preset": "ultrafast", "crf": 28, "maxrate": "2500k", "bufsize": "5000k", "fps": 30,
              "ratios": RATIOS_FAST, "max_long_side": 960},
     "hd": {"label": "🎬 HD (1080)", "preset": "veryfast", "crf": 23, "fps": 30,
            "ratios": RATIOS, "max_long_side": 1920},
@@ -2478,10 +2478,24 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
         piece_frames = max(1, round((cum_out + out_dur) * fps)
                            - round(cum_out * fps))
         cum_out += out_dur
+        # v0400 smoothness: constant 30fps; when narration is much
+        # longer than the segment (speed clamped slow) READ PAST the
+        # segment end into following footage instead of freezing on
+        # the last frame (tpad clone = visible stutter/repeat).
+        # Slow pieces get light frame blending (minterpolate blend)
+        # so duplicated frames become smooth motion.
+        read_dur = src_dur
+        if not subtitle_mode and speed < 0.99:
+            read_dur = min(src_dur + 10.0, out_dur * speed + 0.5)
+            avail = max(0.05, probe_duration(source) - p["start"])
+            if read_dur > avail:  # near EOF: slow more, never hold frame
+                read_dur = avail
+                speed = max(0.1, (read_dur - 0.05) / out_dur)
+        smooth = (f"minterpolate=fps={fps}:mi_mode=blend,"
+                  if not subtitle_mode and speed < 0.85 else "")
         graph = (f"[0:v]{crop_f}setpts=(PTS-STARTPTS)/{speed:.4f}[in];"
                  + fit_filter(w, h, eff_fit, float(opts.get("zoom") or 1) if eff_fit == "crop" else 1.0).replace("[out]", "[fit]")
-                 + f";[fit]fps={fps},{copyright_filter(opts, w, h, skip_zoom=(eff_fit == "crop"))}"
-                   f"tpad=stop_mode=clone:stop_duration={out_dur + 1:.2f},"
+                 + f";[fit]{smooth}fps={fps}:round=near,{copyright_filter(opts, w, h, skip_zoom=(eff_fit == "crop"))}"
                    f"trim=end_frame={piece_frames},setpts=PTS-STARTPTS"
                    # v2300: per-piece video fades dropped in fast mode
                    # (full-frame alpha pass per piece; audio fade stays)
@@ -2499,7 +2513,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
         r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
                  "-threads", str(FFMPEG_THREADS),
                  "-ss", f"{p['start']:.3f}",
-                 "-t", f"{src_dur:.3f}", "-i", str(source), *logo_inputs, "-an",
+                 "-t", f"{read_dur:.3f}", "-i", str(source), *logo_inputs, "-an",
                  "-filter_complex", graph,
                  "-filter_complex_threads", str(FFMPEG_THREADS),
                  "-map", "[vout]", *enc,
