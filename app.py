@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-26-3500"
+VERSION = "v2026-12-27-0100"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -72,10 +72,11 @@ VOICES = {"thiha": "my-MM-ThihaNeural", "nilar": "my-MM-NilarNeural",
 VOICE_LABELS = {"thiha": "သီဟ (Thiha) အမျိုးသားအသံ",
                 "nilar": "နီလာ (Nilar) အမျိုးသမီးအသံ",
                 "gtts": "Google အမျိုးသမီး AI အသံ (gTTS)"}
-# 40 user voice samples (2026-12-26): HONEST — no free clone engine can run
-# reliably on Render free 512MB (OmniVoice public server queues/fails), so
-# each is a Thiha/Nilar variant tuned by the sample's measured pitch (F0)
-# + style rate/formant. NOT a true clone of the sample speaker.
+# 40 user voice samples (2026-12-26). v2026-12-27-0100: Clone Server ON by
+# default for voice01-40 — each sample mp3 is the OmniVoice (k2-fsa free
+# public HF server) reference, Burmese clone per line. Thiha/Nilar variant
+# below is ONLY the warned fallback when the clone queue fails/times out,
+# or when the user turns Clone Server off in Settings.
 # key: (label, base, pitch_offset_hz, rate_offset_pct, formant_factor)
 VOICE_VARIANTS = {
  "voice01": ("အသံ 01", "thiha", 8, 0, 1.02),
@@ -122,6 +123,11 @@ VOICE_VARIANTS = {
 for _k, (_lab, _base, *_rest) in VOICE_VARIANTS.items():
     VOICES[_k] = VOICES[_base]
     VOICE_LABELS[_k] = f"{_lab} ({'Thiha' if _base=='thiha' else 'Nilar'} ပုံစံချိန်)"
+CLONE_LABELS = {k: f"{v[0]} Clone (OmniVoice)" for k, v in VOICE_VARIANTS.items()}
+CLONE_BASE = os.environ.get("CLONE_BASE", "https://k2-fsa-omnivoice.hf.space").rstrip("/")
+CLONE_TIMEOUT = _env_int("CLONE_TIMEOUT_SEC", 240, 30, 900)
+CLONE_ATTEMPTS = _env_int("CLONE_ATTEMPTS", 2, 1, 3)
+CLONE_WORKERS = _env_int("CLONE_WORKERS", 2, 1, 4)
 def voice_variant(opts):
     return VOICE_VARIANTS.get(opts.get("voice"))
 def formant_chain(opts):
@@ -137,7 +143,8 @@ def tts_audio_chain(opts, used_voice):
           "start_silence=0.01,areverse,"
           "silenceremove=start_periods=1:start_threshold=-45dB:"
           "start_silence=0.01,areverse," + clarity_chain(opts["clarity"])
-          + (formant_chain(opts) if used_voice != "gtts" else ""))
+          + (formant_chain(opts) if used_voice != "gtts"
+             and not str(used_voice).startswith("clone:") else ""))
     if used_voice == "gtts" and abs(opts["speed"] - 1.0) > 0.01:
         af += f",atempo={opts['speed']:.2f}"  # gTTS has no rate control
     return af
@@ -442,6 +449,12 @@ def clean_options(raw: dict) -> dict:
         "ratio": pick("ratio", (*RATIOS, "original"), "9:16"),
         "fit": pick("fit", FITS, "blur"),
         "voice": pick("voice", tuple(VOICES), "thiha"),
+        # Clone Server (OmniVoice) for voice01-40; absent = ON (user asked
+        # for sample-exact clone), Settings toggle sends 0 to disable.
+        "clone_enabled": (str(raw.get("clone_enabled")).lower()
+                          in ("1", "true", "on", "yes")
+                          if raw.get("clone_enabled") not in (None, "")
+                          else True),
         "speed": speed_mult,
         "voice_speed_60": v60,
         "clarity": pick("clarity", CLARITIES, "clear"),
@@ -1482,6 +1495,140 @@ def clarity_chain(clarity: str) -> str:
     return "highpass=f=60"
 
 
+# ------------------------------------------------------- Clone Server
+# OmniVoice (k2-fsa) free public Gradio server — same protocol as the
+# user's Voice Clone Studio: POST /gradio_api/upload (sample) ->
+# POST /gradio_api/call/_clone_fn {data:[text,"Burmese",fileData,refText,
+# "",32,2.0,true,speed,null,true,true]} -> GET .../call/_clone_fn/{id}
+# SSE event: complete -> [{url}] audio. refText "" = server auto (the
+# 40 samples have no verified transcript; never invent one).
+_clone_upload_cache: dict[str, tuple[float, dict]] = {}
+_clone_cache_lock = threading.Lock()
+
+
+def clone_wanted(opts: dict) -> bool:
+    return bool(opts.get("clone_enabled")) and opts.get("voice") in VOICE_VARIANTS
+
+
+def _clone_sample_path(voice: str) -> Path:
+    return BASE / "static" / "voices" / f"{voice}.mp3"
+
+
+def _clone_upload(voice: str) -> dict:
+    now = time.time()
+    with _clone_cache_lock:
+        hit = _clone_upload_cache.get(voice)
+        if hit and now - hit[0] < 1800:
+            return hit[1]
+    sample = _clone_sample_path(voice)
+    if not sample.exists() or sample.stat().st_size < 1000:
+        raise RuntimeError(f"Clone နမူနာ {voice}.mp3 မတွေ့ပါ")
+    with open(sample, "rb") as fh:
+        r = httpx.post(f"{CLONE_BASE}/gradio_api/upload",
+                       files={"files": (sample.name, fh, "audio/mpeg")},
+                       timeout=60)
+    if r.status_code != 200:
+        raise RuntimeError(f"Clone Server နမူနာ လက်မခံပါ (HTTP {r.status_code})")
+    paths = r.json()
+    if not paths or not paths[0]:
+        raise RuntimeError("Clone Server နမူနာ လက်မခံပါ")
+    fd = {"path": paths[0], "orig_name": sample.name,
+          "mime_type": "audio/mpeg", "meta": {"_type": "gradio.FileData"}}
+    with _clone_cache_lock:
+        _clone_upload_cache[voice] = (now, fd)
+    return fd
+
+
+def _clone_once(text: str, opts: dict, out: Path) -> None:
+    voice = opts["voice"]
+    fd = _clone_upload(voice)
+    data = [text, "Burmese", fd, "", "", 32, 2.0, True,
+            float(opts.get("speed") or 1.0), None, True, True]
+    r = httpx.post(f"{CLONE_BASE}/gradio_api/call/_clone_fn",
+                   json={"data": data}, timeout=60)
+    if r.status_code != 200:
+        with _clone_cache_lock:
+            _clone_upload_cache.pop(voice, None)
+        raise RuntimeError(f"Clone Server လက်မခံပါ (HTTP {r.status_code})")
+    event_id = (r.json() or {}).get("event_id")
+    if not event_id:
+        raise RuntimeError("Clone Server event_id မရပါ")
+    audio_url = None
+    with httpx.stream("GET", f"{CLONE_BASE}/gradio_api/call/_clone_fn/{event_id}",
+                      timeout=httpx.Timeout(CLONE_TIMEOUT, connect=30)) as resp:
+        if resp.status_code != 200:
+            raise RuntimeError(f"Clone Server ပြန်မဖြေပါ (HTTP {resp.status_code})")
+        event = ""
+        for line in resp.iter_lines():
+            if line.startswith("event:"):
+                event = line[6:].strip()
+                if event == "error":
+                    raise RuntimeError("Clone Server အမှား ပြန်ပို့တယ် (တန်းစီ ပြည့်နိုင်တယ်)")
+            elif line.startswith("data:") and event == "complete":
+                payload = json.loads(line[5:].strip() or "null")
+                if payload and isinstance(payload, list) and payload[0]:
+                    audio_url = payload[0].get("url") or payload[0].get("path")
+                break
+    if not audio_url:
+        raise RuntimeError("Clone Server အသံဖိုင် ပြန်မပို့ပါ (တန်းစီ ကြာနေနိုင်တယ်)")
+    if audio_url.startswith("/"):
+        audio_url = CLONE_BASE + audio_url
+    elif not audio_url.startswith("http"):
+        audio_url = f"{CLONE_BASE}/gradio_api/file={audio_url}"
+    with httpx.stream("GET", audio_url, timeout=120) as resp:
+        if resp.status_code != 200:
+            raise RuntimeError(f"Clone အသံဖိုင် ဒေါင်းမရပါ (HTTP {resp.status_code})")
+        with open(out, "wb") as fh:
+            for chunk in resp.iter_bytes(65536):
+                fh.write(chunk)
+    if not out.exists() or out.stat().st_size < 500:
+        raise RuntimeError("Clone အသံ ဗလာဖြစ်နေတယ်")
+
+
+def _synth_clone(text: str, opts: dict, out: Path) -> str:
+    """Clone one line with bounded retry + disk cache. Returns clone key."""
+    voice = opts["voice"]
+    cache_dir = Path(os.environ.get("RECAP_CLONE_CACHE_DIR",
+                                    "/tmp/recap-clone-cache"))
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha1(json.dumps(
+        {"v": VERSION, "voice": voice, "text": text,
+         "speed": opts.get("speed")}, sort_keys=True,
+        ensure_ascii=False).encode()).hexdigest()[:20]
+    cached = cache_dir / f"{voice}_{key}.audio"
+    if cached.exists() and cached.stat().st_size > 500:
+        shutil.copyfile(cached, out)
+        return f"clone:{voice}"
+    last = None
+    for attempt in range(CLONE_ATTEMPTS):
+        try:
+            _clone_once(text, opts, out)
+            shutil.copyfile(out, cached)
+            return f"clone:{voice}"
+        except Exception as e:
+            last = e
+            with _clone_cache_lock:
+                _clone_upload_cache.pop(voice, None)
+            if attempt + 1 < CLONE_ATTEMPTS:
+                time.sleep(3)
+    raise RuntimeError(f"Clone Server မရပါ: {last}")
+
+
+def clone_status() -> dict:
+    try:
+        r = httpx.get(f"{CLONE_BASE}/config", timeout=15)
+        ok = r.status_code == 200
+        return {"ok": ok, "base": CLONE_BASE,
+                "message": ("✅ Clone Server (OmniVoice) ချိတ်ထားပြီး — "
+                            "အသံ 01–40 ကို နမူနာအတိုင်း Clone ထုတ်မယ်။"
+                            if ok else
+                            f"⚠️ Clone Server ပြန်မဖြေပါ (HTTP {r.status_code}) — "
+                            "ခဏနေမှ ပြန်စစ်ပါ။")}
+    except Exception as e:
+        return {"ok": False, "base": CLONE_BASE,
+                "message": f"⚠️ Clone Server ဆက်သွယ်လို့ မရပါ ({type(e).__name__}) — ခဏနေမှ ပြန်စစ်ပါ။"}
+
+
 async def _edge_tts_save(text: str, voice: str, rate_pct: int, pitch: int,
                          mp3: Path) -> None:
     import edge_tts
@@ -1530,6 +1677,7 @@ def synthesize_segments(segments: list[dict], work: Path,
     never silent. Order is preserved."""
     log: list[str] = []
     used: set[str] = set()
+    clone_failed = threading.Event()
     edge_failed = threading.Event()
     if opts["voice"] == "gtts":
         edge_failed.set()
@@ -1540,8 +1688,25 @@ def synthesize_segments(segments: list[dict], work: Path,
         mp3 = work / f"voice_{_idx:03d}.mp3"
         wav = work / f"voice_{_idx:03d}.wav"
         try:
-            used_voice = _synth_one(seg["text"], opts, mp3,
-                                    edge_failed.is_set())
+            if clone_wanted(opts) and not clone_failed.is_set():
+                try:
+                    used_voice = _synth_clone(seg["text"], opts, mp3)
+                except Exception as ce:
+                    # NEVER silent: warn in Burmese, then Thiha/Nilar
+                    # variant fallback for this + remaining lines.
+                    if not clone_failed.is_set():
+                        clone_failed.set()
+                        with log_lock:
+                            log.append(
+                                f"⚠️ Clone Server (OmniVoice) မရလို့ "
+                                f"{VOICE_LABELS[opts['voice']]} အစားထိုး "
+                                f"သုံးထားပါတယ် — Clone အသံ မဟုတ်ပါ။ "
+                                f"ခဏနေမှ ပြန်ထုတ်ရင် Clone ရနိုင်ပါတယ်။ ({ce})")
+                    used_voice = _synth_one(seg["text"], opts, mp3,
+                                            edge_failed.is_set())
+            else:
+                used_voice = _synth_one(seg["text"], opts, mp3,
+                                        edge_failed.is_set())
         except Exception as e:
             if opts["voice"] == "gtts":
                 raise RuntimeError(f"အသံထုတ်လို့ မရပါ: {e}")
@@ -1567,13 +1732,16 @@ def synthesize_segments(segments: list[dict], work: Path,
                 "voice_used": used_voice}
 
     out: list[dict | None] = [None] * len(segments)
-    workers = max(1, min(TTS_WORKERS, len(segments)))
+    workers = max(1, min(CLONE_WORKERS if clone_wanted(opts)
+                         else TTS_WORKERS, len(segments)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futs = {pool.submit(one, i, seg): i
                 for i, seg in enumerate(segments)}
         done_count = 0
         # Hard cap: per-line worst ~60s (20+20 edge + 20 gTTS); never hang batch
-        for fut in as_completed(futs, timeout=75 + 30 * ((len(segments) + workers - 1) // workers)):
+        _per = (CLONE_ATTEMPTS * (CLONE_TIMEOUT + 60) + 90
+                if clone_wanted(opts) else 75)
+        for fut in as_completed(futs, timeout=_per + _per * ((len(segments) + workers - 1) // workers)):
             try:
                 out[futs[fut]] = fut.result()
             except Exception as e:
@@ -1586,12 +1754,18 @@ def synthesize_segments(segments: list[dict], work: Path,
             if progress_cb:
                 progress_cb(done_count, len(segments))
     out = [o for o in out if o is not None]
-    if used == {opts["voice"]}:
+    def _lab(v):
+        if str(v).startswith("clone:"):
+            return CLONE_LABELS.get(v[6:], v)
+        return VOICE_LABELS.get(v, v)
+    if used == {f"clone:{opts['voice']}"}:
+        label = CLONE_LABELS[opts["voice"]]
+    elif used == {opts["voice"]}:
         label = VOICE_LABELS[opts["voice"]]
     elif used == {"gtts"}:
         label = VOICE_LABELS["gtts"] + " (အစားထိုး သုံးထားသည်)"
     else:
-        label = " + ".join(VOICE_LABELS[v] for v in sorted(used))
+        label = " + ".join(_lab(v) for v in sorted(used))
     return out, label, log
 
 
@@ -2650,7 +2824,8 @@ def health():
             "whisper_loaded": _whisper_model is not None,
             "whisper_model": WHISPER_MODEL,
             "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS, "settings": True, "assemblyai": True, "brand_logo": True, "phone_render": True, "phone_first": True, "result_page": True,
-            "voices": VOICE_LABELS, "ratios": list(RATIOS) + ["original"],
+            "voices": VOICE_LABELS, "clone_server": True,
+            "clone_base": CLONE_BASE, "ratios": list(RATIOS) + ["original"],
             "fits": FITS, "modes": MODES,
             "output_qualities": {k: {"label": v["label"], "preset": v["preset"], "crf": v["crf"], "ratios": v["ratios"]} for k, v in OUTPUT_QUALITIES.items()}, "sub_fonts": list(SUB_FONTS), "encoder": detect_encoder()}
 
@@ -2690,6 +2865,11 @@ def test_gemini(x_gemini_key: str = Header("")):
     raise HTTPException(502, f"Gemini error {r.status_code} — ခဏနေမှ ထပ်စမ်းပါ။")
 
 
+@app.get("/api/settings/test-clone")
+def test_clone():
+    return clone_status()
+
+
 PREVIEW_NAMES = {"thiha": "သီဟ", "nilar": "နီလာ", "gtts": "Google",
                  **{k: v[0] for k, v in VOICE_VARIANTS.items()}}
 _preview_lock = threading.Lock()
@@ -2697,15 +2877,18 @@ _preview_lock = threading.Lock()
 
 @app.get("/api/voice-preview")
 def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
-                  pitch: str = "4", clarity: str = "clear"):
+                  pitch: str = "4", clarity: str = "clear",
+                  clone_enabled: str = "1"):
     """Short sample in the SELECTED voice/settings. Never substitutes a
     different voice: if Thiha/Nilar (edge-tts) fails, return a Burmese
     error so the user knows, instead of playing Google voice as 'Thiha'."""
     opts = clean_options({"voice": voice, "voice_speed_60": voice_speed_60,
-                          "pitch": pitch, "clarity": clarity})
+                          "pitch": pitch, "clarity": clarity,
+                          "clone_enabled": clone_enabled})
     key = hashlib.sha1(json.dumps(
         {"v": VERSION, "variant": voice_variant(opts),
-         **{k: opts[k] for k in ("voice", "voice_speed_60", "pitch", "clarity")}},
+         **{k: opts[k] for k in ("voice", "voice_speed_60", "pitch",
+                                 "clarity", "clone_enabled")}},
         sort_keys=True, default=str).encode()).hexdigest()[:16]
     cache = Path(os.environ.get("RECAP_PREVIEW_DIR",
                                 "/tmp/recap-voice-preview"))
@@ -2721,18 +2904,27 @@ def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
             return FileResponse(out, media_type="audio/mpeg",
                                 filename="voice-preview.mp3")
         raw = cache / f"raw_{key}.mp3"
+        used_voice = opts["voice"]
         try:
-            # force_gtts only when Google voice itself is selected
-            _synth_one(text, opts, raw, force_gtts=opts["voice"] == "gtts")
+            if clone_wanted(opts):
+                # Preview must be the REAL clone; on failure say so in
+                # Burmese instead of playing Thiha as if it were clone.
+                used_voice = _synth_clone(text, opts, raw)
+            else:
+                _synth_one(text, opts, raw,
+                           force_gtts=opts["voice"] == "gtts")
         except Exception as e:
             raw.unlink(missing_ok=True)
+            _what = (CLONE_LABELS[opts["voice"]] if clone_wanted(opts)
+                     else VOICE_LABELS[opts["voice"]])
             raise HTTPException(
-                502, f"{VOICE_LABELS[opts['voice']]} အစမ်းအသံ ထုတ်လို့ "
-                     f"မရပါ — ဆက်သွယ်မှု ပြတ်နေနိုင်ပါတယ်။ "
+                502, f"⚠️ {_what} အစမ်းအသံ ထုတ်လို့ မရပါ — "
+                     f"Clone Server တန်းစီ ကြာနေနိုင်ပါတယ်၊ "
+                     f"Thiha အသံနဲ့ အစားထိုး မဖွင့်ထားပါ။ "
                      f"ခဏနေမှ ထပ်နှိပ်ကြည့်ပါ။ ({e})")
         # Trim head/tail silence so measured duration = actual speech;
         # segment out_dur then matches narration exactly (no drift).
-        af = tts_audio_chain(opts, opts["voice"])
+        af = tts_audio_chain(opts, used_voice)
         with _audio_ffmpeg_sem:
             r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
                      "-threads", "1", "-i", str(raw), "-af", af,
@@ -3318,6 +3510,7 @@ async def create_job(video: UploadFile | None = File(None),
                      provider: str = Form("gemini"),
                      ratio: str = Form("9:16"), fit: str = Form("blur"),
                      voice: str = Form("thiha"), speed: str = Form(""),
+                     clone_enabled: str = Form("1"),
                      voice_speed_60: str = Form(""),
                      clarity: str = Form("clear"), pitch: str = Form("4"),
                      gap_speed: str = Form("auto"),  # legacy, ignored: gaps are automatic
@@ -3367,6 +3560,7 @@ async def create_job(video: UploadFile | None = File(None),
                      x_assemblyai_key: str = Header(""),
                      x_gemini_key: str = Header("")):
     opts = clean_options({"ratio": ratio, "fit": fit, "voice": voice,
+                          "clone_enabled": clone_enabled,
                           "speed": speed, "voice_speed_60": voice_speed_60,
                           "clarity": clarity, "pitch": pitch,
                           "gap_speed": gap_speed,
@@ -3879,7 +4073,7 @@ async def phone_tts_batch(payload: dict):
     if len(prev) + len(segs) > 400:
         raise HTTPException(400, "စာကြောင်း အရေအတွက် မှားနေပါတယ်။")
     set_job(job_id, status="running", step="voice", percent=60,
-            step_label=(f"Thiha အသံ ထုတ်နေဆဲ… {len(prev)} ကြောင်း ပြီးပြီ"),
+            step_label=(f"{'Clone' if clone_wanted(opts) else 'Thiha'} အသံ ထုတ်နေဆဲ… {len(prev)} ကြောင်း ပြီးပြီ"),
             created=time.time(), updated_at=time.time(), log=[])
     for _j, _sg in enumerate(segs):
         if _sg.get("_idx") is None:
@@ -3887,7 +4081,8 @@ async def phone_tts_batch(payload: dict):
     try:
         done, voice_label, vlog = await asyncio.wait_for(
             asyncio.to_thread(synthesize_segments, segs, work, opts,
-                              len(prev), None, True), timeout=120)
+                              len(prev), None, True),
+            timeout=(1800 if clone_wanted(opts) else 120))
     except Exception as e:
         set_job(job_id, status="error", error=str(e))
         raise HTTPException(502, f"အသံထုတ်လို့ မရပါ: {e}")
