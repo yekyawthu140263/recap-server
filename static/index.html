@@ -484,7 +484,7 @@ input[type=range]{accent-color:#4f46e5}
     <button class="btn primary" id="voicePreview" style="margin-top:16px">▶ ထုတ်မယ့်အသံ နားထောင်မယ်</button>
     <div class="note" id="previewNote">ဒီခလုတ်က Video ထဲ တကယ်ထွက်မယ့် အသံအတိအကျပါ (ရွေးထားတဲ့ အသံ/အမြန်နှုန်း/အသံနိမ့်မြင့်/ပီသမှု)။ ထပ်နှိပ်ရင် ရပ်မယ်။</div>
     <div class="err" id="previewErr"></div>
-    <div class="note">🎙️ အသံ 01–40 က <b>Clone Server (OmniVoice)</b> နဲ့ နမူနာအသံအတိုင်း Clone ထုတ်မယ်။ ကတ်ပေါ်က ▶ နမူနာ က မူရင်းနမူနာပါ။ အောက်က ထုတ်မယ့်အသံ ခလုတ်က Clone အသံအစစ်ပါ (တန်းစီရရင် ကြာနိုင်တယ်)။ ⚙️ ဆက်တင်မှာ Clone Server ပိတ်လို့ရတယ်။</div><div class="note">⚠️ Clone Server မရရင် Thiha/Nilar အစားထိုးသုံးပြီး ရှင်းရှင်း အသိပေးမယ် — တိတ်တိတ်လေး မပြောင်းဘူး။</div>
+    <div class="note">🎙️ အသံ 01–40: ကတ်ပေါ်က <b>▶ နမူနာ</b> နှိပ်လိုက်ရင် အဲ့အသံကို ရွေးပြီး Video Output က အဲ့နမူနာအသံအတိုင်း Clone ထွက်မယ်။</div><div class="note">⚠️ Clone Server မရရင် Thiha/Nilar အစားထိုးသုံးပြီး ရှင်းရှင်း အသိပေးမယ် — တိတ်တိတ်လေး မပြောင်းဘူး။</div>
   </div>
 
   <div class="panel" id="pSub">
@@ -872,7 +872,7 @@ input[type=range]{accent-color:#4f46e5}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-27-0200</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-27-0300</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2202,7 +2202,7 @@ finally{validateJsonInput();}};
 function showErr(m){showFailure(m);}
 // voice preview v3400: generated preview = exact render voice
 let previewAudio=null,previewUrl=null;
-function updateVoicePreviewLabel(){const b=$('voicePreview');if(!b||previewAudio)return;
+function updateVoicePreviewLabel(){const b=$('voicePreview');if(!b)return;const _isVar=/^voice\d\d$/.test($('voice').value);b.style.display=_isVar?'none':'';const _pn=$('previewNote');if(_pn)_pn.style.display=_isVar?'none':'';const _pe=$('previewErr');if(_pe&&_isVar)_pe.style.display='none';if(previewAudio)return;
 const sel=$('voice');const lab=sel&&sel.selectedOptions&&sel.selectedOptions[0]?sel.selectedOptions[0].textContent.split('—')[0].trim():'';
 b.textContent='▶ ထုတ်မယ့်အသံ နားထောင်မယ်'+(lab?' ('+lab+')':'');}
 window.__ysUpdateVoicePreviewLabel=updateVoicePreviewLabel;
@@ -3808,13 +3808,12 @@ async function phoneFirstFlow(file){
   const voiceTotal=narration.segments.length,voiceT0=Date.now();
   let voiceDone=0;const ttsLines=[];let td=null;
   const _cloneVoice=/^voice\d\d$/.test(opts.voice||'')&&opts.clone_enabled!=='0';
-  pfStep(55,'voice',(_cloneVoice?'🎙 Clone အသံထုတ်နေဆဲ… တန်းစီရရင် ကြာနိုင်တယ် ':'🎙 အသံထုတ်နေဆဲ… ')+'0/'+voiceTotal+' ကြောင်း',t0);
+  pfStep(55,'voice',(_cloneVoice?'🎙 Clone အသံထုတ်နေဆဲ… ':'🎙 အသံထုတ်နေဆဲ… ')+'0/'+voiceTotal+' ကြောင်း',t0);
   const ttsByIdx={};let pending=narration.segments.map((sg,idx)=>({...sg,index:idx}));
   for(let round=0;pending.length&&round<6;round++){
    const nextPending=[];
-   const _bs=_cloneVoice?2:8;
-   for(let i=0;i<pending.length;i+=_bs){
-    const batch=pending.slice(i,i+_bs);
+   for(let i=0;i<pending.length;){
+    let batch;if(_cloneVoice){batch=[];let _n=0;while(i<pending.length&&_n<1680){batch.push(pending[i]);_n+=(pending[i].text||'').length;i++;}}else{batch=pending.slice(i,i+8);i+=8;}
     let got=null;
     for(let attempt=0;attempt<3&&!got;attempt++){
       const ctrl=new AbortController();
