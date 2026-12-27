@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-27-0100"
+VERSION = "v2026-12-27-0200"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -282,7 +282,7 @@ def _jsonable(v):
     if isinstance(v, Path): return {"__path__": str(v)}
     if isinstance(v, dict):
         return {k: _jsonable(x) for k, x in v.items()
-                if not (k.endswith("_key") or k in ("api_key", "key"))}
+                if not (k.endswith("_key") or k in ("api_key", "key", "hf_token"))}
     if isinstance(v, (list, tuple)): return [_jsonable(x) for x in v]
     if isinstance(v, (str, int, float, bool)) or v is None: return v
     return str(v)
@@ -455,6 +455,10 @@ def clean_options(raw: dict) -> dict:
                           in ("1", "true", "on", "yes")
                           if raw.get("clone_enabled") not in (None, "")
                           else True),
+        # HF token (free account = ZeroGPU quota) + own Colab clone URL.
+        # Browser localStorage only, sent per request, never logged/saved.
+        "hf_token": str(raw.get("hf_token") or "").strip()[:200],
+        "clone_server_url": str(raw.get("clone_server_url") or "").strip().rstrip("/")[:300],
         "speed": speed_mult,
         "voice_speed_60": v60,
         "clarity": pick("clarity", CLARITIES, "clear"),
@@ -1539,45 +1543,73 @@ def _clone_upload(voice: str) -> dict:
     return fd
 
 
-def _clone_once(text: str, opts: dict, out: Path) -> None:
-    voice = opts["voice"]
-    fd = _clone_upload(voice)
-    data = [text, "Burmese", fd, "", "", 32, 2.0, True,
-            float(opts.get("speed") or 1.0), None, True, True]
-    r = httpx.post(f"{CLONE_BASE}/gradio_api/call/_clone_fn",
+CLONE_MIRRORS = [CLONE_BASE,
+                 "https://harmonyshoes-omnivoice.hf.space",
+                 "https://archivartaunik-omnivoice.hf.space",
+                 "https://d3vshoaib-omnivoice.hf.space"]
+SEEDVC_BASE = "https://plachta-seed-vc.hf.space"
+
+
+def _hf_headers(opts):
+    tok = (opts.get("hf_token") or "").strip()
+    return {"Authorization": f"Bearer {tok}"} if tok else {}
+
+
+def _gradio_upload(base, path, name, mime, opts):
+    with open(path, "rb") as fh:
+        r = httpx.post(f"{base}/gradio_api/upload", headers=_hf_headers(opts),
+                       files={"files": (name, fh, mime)}, timeout=60)
+    if r.status_code != 200:
+        raise RuntimeError(f"upload HTTP {r.status_code}")
+    return {"path": r.json()[0], "orig_name": name, "mime_type": mime,
+            "meta": {"_type": "gradio.FileData"}}
+
+
+def _gradio_call(base, api, data, opts, timeout=300):
+    r = httpx.post(f"{base}/gradio_api/call/{api}", headers=_hf_headers(opts),
                    json={"data": data}, timeout=60)
     if r.status_code != 200:
-        with _clone_cache_lock:
-            _clone_upload_cache.pop(voice, None)
-        raise RuntimeError(f"Clone Server လက်မခံပါ (HTTP {r.status_code})")
-    event_id = (r.json() or {}).get("event_id")
-    if not event_id:
-        raise RuntimeError("Clone Server event_id မရပါ")
-    audio_url = None
-    with httpx.stream("GET", f"{CLONE_BASE}/gradio_api/call/_clone_fn/{event_id}",
-                      timeout=httpx.Timeout(CLONE_TIMEOUT, connect=30)) as resp:
+        raise RuntimeError(f"call HTTP {r.status_code}")
+    eid = (r.json() or {}).get("event_id")
+    if not eid:
+        raise RuntimeError("event_id မရပါ")
+    payload, event = None, ""
+    with httpx.stream("GET", f"{base}/gradio_api/call/{api}/{eid}",
+                      headers=_hf_headers(opts),
+                      timeout=httpx.Timeout(timeout, connect=30)) as resp:
         if resp.status_code != 200:
-            raise RuntimeError(f"Clone Server ပြန်မဖြေပါ (HTTP {resp.status_code})")
-        event = ""
+            raise RuntimeError(f"result HTTP {resp.status_code}")
         for line in resp.iter_lines():
             if line.startswith("event:"):
                 event = line[6:].strip()
+            elif line.startswith("data:"):
+                body = line[5:].strip()
                 if event == "error":
-                    raise RuntimeError("Clone Server အမှား ပြန်ပို့တယ် (တန်းစီ ပြည့်နိုင်တယ်)")
-            elif line.startswith("data:") and event == "complete":
-                payload = json.loads(line[5:].strip() or "null")
-                if payload and isinstance(payload, list) and payload[0]:
-                    audio_url = payload[0].get("url") or payload[0].get("path")
-                break
-    if not audio_url:
-        raise RuntimeError("Clone Server အသံဖိုင် ပြန်မပို့ပါ (တန်းစီ ကြာနေနိုင်တယ်)")
-    if audio_url.startswith("/"):
-        audio_url = CLONE_BASE + audio_url
-    elif not audio_url.startswith("http"):
-        audio_url = f"{CLONE_BASE}/gradio_api/file={audio_url}"
-    with httpx.stream("GET", audio_url, timeout=120) as resp:
+                    # ZeroGPU quota message is the common cause (tested
+                    # 2026-12-27: unauthenticated quota exceeded).
+                    raise RuntimeError(
+                        "ZeroGPU quota ကုန်နေတယ် — Settings မှာ HF Token "
+                        "ထည့်ပါ (အခမဲ့ account ရတယ်)" if "ZeroGPU" in body
+                        else "Clone Server အမှား ပြန်ပို့တယ်")
+                if event == "complete":
+                    payload = json.loads(body or "null")
+                    break
+    if not payload:
+        raise RuntimeError("အသံဖိုင် ပြန်မပို့ပါ")
+    return payload
+
+
+def _download_audio(base, item, out, opts):
+    url = item.get("url") or item.get("path") if isinstance(item, dict) else None
+    if not url:
+        raise RuntimeError("အသံ URL မရပါ")
+    if url.startswith("/"):
+        url = base + url
+    elif not url.startswith("http"):
+        url = f"{base}/gradio_api/file={url}"
+    with httpx.stream("GET", url, headers=_hf_headers(opts), timeout=120) as resp:
         if resp.status_code != 200:
-            raise RuntimeError(f"Clone အသံဖိုင် ဒေါင်းမရပါ (HTTP {resp.status_code})")
+            raise RuntimeError(f"download HTTP {resp.status_code}")
         with open(out, "wb") as fh:
             for chunk in resp.iter_bytes(65536):
                 fh.write(chunk)
@@ -1585,48 +1617,106 @@ def _clone_once(text: str, opts: dict, out: Path) -> None:
         raise RuntimeError("Clone အသံ ဗလာဖြစ်နေတယ်")
 
 
+def _clone_custom(text, opts, out):
+    """Own Colab clone server: POST {url}/clone {text,voice,speed} +
+    sample file -> audio bytes. Works for any voice01-40."""
+    base = opts["clone_server_url"]
+    sample = _clone_sample_path(opts["voice"])
+    with open(sample, "rb") as fh:
+        r = httpx.post(f"{base}/clone",
+                       data={"text": text, "voice": opts["voice"],
+                             "speed": str(opts.get("speed") or 1.0)},
+                       files={"sample": (sample.name, fh, "audio/mpeg")},
+                       timeout=httpx.Timeout(600, connect=30))
+    if r.status_code != 200 or len(r.content) < 500:
+        raise RuntimeError(f"ကိုယ်ပိုင် Clone Server မရပါ (HTTP {r.status_code})")
+    out.write_bytes(r.content)
+
+
+def _clone_omnivoice(text, opts, out):
+    sample = _clone_sample_path(opts["voice"])
+    errors = []
+    for base in CLONE_MIRRORS:
+        try:
+            fd = _gradio_upload(base, sample, sample.name, "audio/mpeg", opts)
+            data = [text, "Burmese", fd, "", "", 32, 2.0, True,
+                    float(opts.get("speed") or 1.0), None, True, True]
+            payload = _gradio_call(base, "_clone_fn", data, opts)
+            _download_audio(base, payload[0], out, opts)
+            return
+        except Exception as e:
+            errors.append(f"{base.split('//')[1].split('.')[0]}: {e}")
+    raise RuntimeError("OmniVoice မရပါ — " + " | ".join(errors))
+
+
+def _clone_seedvc(text, opts, out):
+    """Thiha TTS -> Seed-VC conversion to sample voice (any voice01-40)."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        src = Path(td) / "src.mp3"
+        base_opts = dict(opts, voice="thiha", clone_enabled=False)
+        _synth_one(text, base_opts, src, force_gtts=False)
+        sample = _clone_sample_path(opts["voice"])
+        fd_src = _gradio_upload(SEEDVC_BASE, src, "src.mp3", "audio/mpeg", opts)
+        fd_ref = _gradio_upload(SEEDVC_BASE, sample, sample.name,
+                                "audio/mpeg", opts)
+        data = [fd_src, fd_ref, 10, 1.0, 0.7, False, True, 0]
+        payload = _gradio_call(SEEDVC_BASE, "predict_1", data, opts)
+        item = payload[-1] if isinstance(payload, list) else payload
+        _download_audio(SEEDVC_BASE, item, out, opts)
+
+
+def _clone_once(text: str, opts: dict, out: Path) -> None:
+    """Routes in order: own Colab URL -> OmniVoice mirrors -> Seed-VC."""
+    errors = []
+    if opts.get("clone_server_url"):
+        try:
+            _clone_custom(text, opts, out); return
+        except Exception as e:
+            errors.append(str(e))
+    try:
+        _clone_omnivoice(text, opts, out); return
+    except Exception as e:
+        errors.append(str(e))
+    try:
+        _clone_seedvc(text, opts, out); return
+    except Exception as e:
+        errors.append(f"Seed-VC: {e}")
+    raise RuntimeError(" | ".join(errors))
+
+
 def _synth_clone(text: str, opts: dict, out: Path) -> str:
-    """Clone one line with bounded retry + disk cache. Returns clone key."""
+    """Clone one line (any voice01-40) with disk cache. Returns clone key."""
     voice = opts["voice"]
     cache_dir = Path(os.environ.get("RECAP_CLONE_CACHE_DIR",
                                     "/tmp/recap-clone-cache"))
     cache_dir.mkdir(parents=True, exist_ok=True)
+    route = "custom" if opts.get("clone_server_url") else "hf"
     key = hashlib.sha1(json.dumps(
-        {"v": VERSION, "voice": voice, "text": text,
+        {"v": VERSION, "voice": voice, "text": text, "route": route,
          "speed": opts.get("speed")}, sort_keys=True,
         ensure_ascii=False).encode()).hexdigest()[:20]
     cached = cache_dir / f"{voice}_{key}.audio"
     if cached.exists() and cached.stat().st_size > 500:
         shutil.copyfile(cached, out)
         return f"clone:{voice}"
-    last = None
-    for attempt in range(CLONE_ATTEMPTS):
+    _clone_once(text, opts, out)
+    shutil.copyfile(out, cached)
+    return f"clone:{voice}"
+
+
+def clone_status(hf_token: str = "", clone_server_url: str = "") -> dict:
+    if clone_server_url:
         try:
-            _clone_once(text, opts, out)
-            shutil.copyfile(out, cached)
-            return f"clone:{voice}"
-        except Exception as e:
-            last = e
-            with _clone_cache_lock:
-                _clone_upload_cache.pop(voice, None)
-            if attempt + 1 < CLONE_ATTEMPTS:
-                time.sleep(3)
-    raise RuntimeError(f"Clone Server မရပါ: {last}")
-
-
-def clone_status() -> dict:
-    try:
-        r = httpx.get(f"{CLONE_BASE}/config", timeout=15)
-        ok = r.status_code == 200
-        return {"ok": ok, "base": CLONE_BASE,
-                "message": ("✅ Clone Server (OmniVoice) ချိတ်ထားပြီး — "
-                            "အသံ 01–40 ကို နမူနာအတိုင်း Clone ထုတ်မယ်။"
-                            if ok else
-                            f"⚠️ Clone Server ပြန်မဖြေပါ (HTTP {r.status_code}) — "
-                            "ခဏနေမှ ပြန်စစ်ပါ။")}
-    except Exception as e:
-        return {"ok": False, "base": CLONE_BASE,
-                "message": f"⚠️ Clone Server ဆက်သွယ်လို့ မရပါ ({type(e).__name__}) — ခဏနေမှ ပြန်စစ်ပါ။"}
+            r = httpx.get(f"{clone_server_url.rstrip('/')}/health", timeout=20)
+            if r.status_code == 200:
+                return {"ok": True, "message": "✅ ကိုယ်ပိုင် Clone Server (Colab) အလုပ်လုပ်ပါတယ် — အသံ 01–40 အကုန် Clone ရမယ်။"}
+            return {"ok": False, "message": f"⚠️ ကိုယ်ပိုင် Clone Server ပြန်မဖြေပါ (HTTP {r.status_code}) — Colab notebook run ထားလား စစ်ပါ။"}
+        except Exception:
+            return {"ok": False, "message": "⚠️ ကိုယ်ပိုင် Clone Server ဆက်သွယ်လို့ မရပါ — Colab URL မှန်လား၊ notebook run ထားလား စစ်ပါ။"}
+    if hf_token:
+        return {"ok": True, "message": "✅ HF Token ထည့်ထားပြီ — Clone Preview နှိပ်ပြီး အသံ စမ်းကြည့်ပါ။"}
+    return {"ok": False, "message": "⚠️ HF Token မထည့်ရသေးပါ — အခမဲ့ Clone quota ကုန်နေလို့ Token ထည့်မှ (သို့) Colab Clone Server ချိတ်မှ Clone အစစ် ရမယ်။"}
 
 
 async def _edge_tts_save(text: str, voice: str, rate_pct: int, pitch: int,
@@ -2866,8 +2956,8 @@ def test_gemini(x_gemini_key: str = Header("")):
 
 
 @app.get("/api/settings/test-clone")
-def test_clone():
-    return clone_status()
+def test_clone(hf_token: str = "", clone_server_url: str = ""):
+    return clone_status(hf_token, clone_server_url)
 
 
 PREVIEW_NAMES = {"thiha": "သီဟ", "nilar": "နီလာ", "gtts": "Google",
@@ -2878,13 +2968,16 @@ _preview_lock = threading.Lock()
 @app.get("/api/voice-preview")
 def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
                   pitch: str = "4", clarity: str = "clear",
-                  clone_enabled: str = "1"):
+                  clone_enabled: str = "1", hf_token: str = "",
+                  clone_server_url: str = ""):
     """Short sample in the SELECTED voice/settings. Never substitutes a
     different voice: if Thiha/Nilar (edge-tts) fails, return a Burmese
     error so the user knows, instead of playing Google voice as 'Thiha'."""
     opts = clean_options({"voice": voice, "voice_speed_60": voice_speed_60,
                           "pitch": pitch, "clarity": clarity,
-                          "clone_enabled": clone_enabled})
+                          "clone_enabled": clone_enabled, "hf_token": hf_token, "clone_server_url": clone_server_url,
+                          "hf_token": hf_token,
+                          "clone_server_url": clone_server_url})
     key = hashlib.sha1(json.dumps(
         {"v": VERSION, "variant": voice_variant(opts),
          **{k: opts[k] for k in ("voice", "voice_speed_60", "pitch",
@@ -3510,7 +3603,7 @@ async def create_job(video: UploadFile | None = File(None),
                      provider: str = Form("gemini"),
                      ratio: str = Form("9:16"), fit: str = Form("blur"),
                      voice: str = Form("thiha"), speed: str = Form(""),
-                     clone_enabled: str = Form("1"),
+                     clone_enabled: str = Form("1"), hf_token: str = Form(""), clone_server_url: str = Form(""),
                      voice_speed_60: str = Form(""),
                      clarity: str = Form("clear"), pitch: str = Form("4"),
                      gap_speed: str = Form("auto"),  # legacy, ignored: gaps are automatic
@@ -3560,7 +3653,7 @@ async def create_job(video: UploadFile | None = File(None),
                      x_assemblyai_key: str = Header(""),
                      x_gemini_key: str = Header("")):
     opts = clean_options({"ratio": ratio, "fit": fit, "voice": voice,
-                          "clone_enabled": clone_enabled,
+                          "clone_enabled": clone_enabled, "hf_token": hf_token, "clone_server_url": clone_server_url,
                           "speed": speed, "voice_speed_60": voice_speed_60,
                           "clarity": clarity, "pitch": pitch,
                           "gap_speed": gap_speed,
