@@ -51,14 +51,46 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-27-0400"
+VERSION = "v2026-12-27-0500"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
 FONTS_DIR = BASE / "fonts"
-MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "200"))
+MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "200"))  # Pro/Subtitle
+# v0500: Long Recap source is often >200MB (1h+ drama). Chunked resumable
+# upload accepts up to 2GB; phone-first still uploads only small audio.
+LONG_MAX_UPLOAD_MB = int(os.environ.get("LONG_MAX_UPLOAD_MB", "2048"))
 MAX_DURATION_SEC = float(os.environ.get("MAX_DURATION_SEC", "660"))  # 11:00 max (10:59 accepted)
 LONG_MAX_DURATION_SEC = float(os.environ.get("LONG_MAX_DURATION_SEC", "7200"))  # Long Recap: 2h max
+
+
+def _upload_limit_mb(mode: str | None = None) -> int:
+    return LONG_MAX_UPLOAD_MB if (mode or "") == "long" else MAX_UPLOAD_MB
+
+
+def _check_upload_size(size: int, mode: str | None = None) -> None:
+    limit = _upload_limit_mb(mode)
+    if size > limit * 1024 * 1024:
+        hint = ("Long Recap မှာ 2GB အထိ ရပါတယ်။" if mode != "long"
+                else "2GB အတွင်း ဖိုင် သုံးပါ။")
+        raise HTTPException(413, f"Video က {limit}MB ထက် ကြီးနေပါတယ် — {hint}")
+
+
+def _disk_guard(need_bytes: int) -> None:
+    """Refuse a huge upload the free disk cannot hold, BEFORE chunks
+    arrive, instead of dying mid-assembly with a 502. Assembly needs
+    ~1x file size on top of the chunks already stored."""
+    try:
+        JOBS_DIR.mkdir(parents=True, exist_ok=True)
+        free = shutil.disk_usage(JOBS_DIR).free
+    except Exception:
+        return
+    reserve = 256 * 1024 * 1024
+    if free < need_bytes + reserve:
+        raise HTTPException(
+            507, f"Server နေရာ မလုံလောက်ပါ (လွတ် {free // (1024*1024)}MB) — "
+                 "ခဏနေမှ ပြန်စမ်းပါ၊ ဒါမှမဟုတ် ဖုန်း Hardware (Phone-first) "
+                 "နဲ့ ထုတ်ပါ၊ Video အပြည့် မတင်ရပါ။")
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
 WHISPER_DEVICE = os.environ.get("WHISPER_DEVICE", "cpu")
 WHISPER_COMPUTE = os.environ.get("WHISPER_COMPUTE", "int8")
@@ -3110,7 +3142,7 @@ def health():
             "whisper_model": WHISPER_MODEL,
             "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS, "settings": True, "assemblyai": True, "brand_logo": True, "phone_render": True, "phone_first": True, "result_page": True,
             "voices": VOICE_LABELS, "clone_server": True,
-            "clone_base": CLONE_BASE, "ratios": list(RATIOS) + ["original"],
+            "clone_base": CLONE_BASE, "max_upload_mb": MAX_UPLOAD_MB, "long_max_upload_mb": LONG_MAX_UPLOAD_MB, "ratios": list(RATIOS) + ["original"],
             "fits": FITS, "modes": MODES,
             "output_qualities": {k: {"label": v["label"], "preset": v["preset"], "crf": v["crf"], "ratios": v["ratios"]} for k, v in OUTPUT_QUALITIES.items()}, "sub_fonts": list(SUB_FONTS), "encoder": detect_encoder()}
 
@@ -3295,11 +3327,14 @@ async def chunk_init(payload: dict):
         raise HTTPException(400, "MP4 / MOV / MKV Video ဖိုင်ပဲ တင်လို့ရပါတယ်။")
     if size <= 0:
         raise HTTPException(400, "Video ဖိုင် အရွယ် မမှန်ပါ။")
-    if size > MAX_UPLOAD_MB * 1024 * 1024:
-        raise HTTPException(413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
+    # Mode may not be chosen yet when the file is inserted (preview /
+    # safety upload), so chunk init accepts the Long limit; the mode
+    # limit is enforced again at job creation.
+    _check_upload_size(size, "long")
+    _disk_guard(size)
     up_id = uuid.uuid4().hex[:12]
     total = (size + CHUNK_SIZE - 1) // CHUNK_SIZE
-    meta = {"upload_id": up_id, "filename": filename, "size": size,
+    meta = {"upload_id": up_id, "filename": filename, "size": size, "mode": str((payload or {}).get("mode") or ""),
             "chunk_size": CHUNK_SIZE, "total_chunks": total,
             "created": time.time()}
     work = _chunk_dir(up_id)
@@ -3367,7 +3402,9 @@ async def chunk_complete(up_id: str, request: Request):
         shutil.rmtree(_chunk_dir(up_id), ignore_errors=True)
         raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
     try:
-        _check_duration(src)
+        # Upload stage: accept up to Long max (mode may be picked after
+        # insert); job creation enforces the chosen mode's duration.
+        _check_duration(src, {"mode": "long"})
     except HTTPException:
         shutil.rmtree(work, ignore_errors=True)
         shutil.rmtree(_chunk_dir(up_id), ignore_errors=True)
@@ -3434,6 +3471,15 @@ def _transcode_preview(up_id: str, src: Path, work: Path) -> None:
     # v2300: preview must never block a real job. If heavy work is
     # running, skip the proxy transcode (poster frame still shows);
     # queueing it ahead of render added minutes on Render free.
+    try:
+        if src.stat().st_size > MAX_UPLOAD_MB * 1024 * 1024:
+            # >200MB Long file: full proxy transcode would eat disk/time;
+            # poster frame (partial) is enough to align blur/crop.
+            _set_preview(up_id, status="poster-only", percent=100,
+                         duration=round(probe_duration(src), 1))
+            return
+    except Exception:
+        pass
     if not _heavy_lock.acquire(blocking=False):
         _set_preview(up_id, status="skipped-busy", percent=0)
         return
@@ -3503,9 +3549,7 @@ async def preview_upload(video: UploadFile = File(...)):
         with src.open("wb") as f:
             while chunk := await video.read(1024 * 1024):
                 size += len(chunk)
-                if size > MAX_UPLOAD_MB * 1024 * 1024:
-                    raise HTTPException(
-                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — 11 မိနစ် (10:59) အထိ၊ {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
+                _check_upload_size(size, "long")
                 f.write(chunk)
     except HTTPException:
         shutil.rmtree(work, ignore_errors=True)
@@ -3514,7 +3558,7 @@ async def preview_upload(video: UploadFile = File(...)):
         shutil.rmtree(work, ignore_errors=True)
         raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
     try:
-        _check_duration(src)
+        _check_duration(src, {"mode": "long"})
     except HTTPException:
         shutil.rmtree(work, ignore_errors=True)
         raise
@@ -3584,9 +3628,7 @@ async def preview_frame(video: UploadFile = File(...),
         with src.open("wb") as f:
             while chunk := await video.read(1024 * 1024):
                 size += len(chunk)
-                if size > MAX_UPLOAD_MB * 1024 * 1024:
-                    raise HTTPException(
-                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — 11 မိနစ် (10:59) အထိ၊ {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
+                _check_upload_size(size, "long")
                 f.write(chunk)
         if size < 1000:
             raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
@@ -3659,7 +3701,7 @@ async def preview_frame_partial(head: UploadFile = File(...),
     if len(head_data) < 1000:
         raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
     total = int(total_size or 0)
-    if total < len(head_data) or total > MAX_UPLOAD_MB * 1024 * 1024:
+    if total < len(head_data) or total > LONG_MAX_UPLOAD_MB * 1024 * 1024:
         total = len(head_data) + len(tail_data)
     at = min(max(float(time_sec or 1.0), 0.0), 60.0)
     cache_key = hashlib.sha256(
@@ -3760,7 +3802,7 @@ async def link_download(payload: dict):
         with heavy_slot():
             for extra in attempts:
                 last = run(["yt-dlp", "--no-playlist", "--no-warnings",
-                            "--max-filesize", f"{MAX_UPLOAD_MB}M", *extra,
+                            "--max-filesize", f"{LONG_MAX_UPLOAD_MB}M", *extra,
                             "--merge-output-format", "mp4",
                             "-o", str(out), url], timeout=600)
                 if last.returncode == 0 and out.exists() \
@@ -3897,14 +3939,24 @@ async def create_job(video: UploadFile | None = File(None),
         _up_dir = _preview_dir(upload_id)
         _up_cands = sorted(_up_dir.glob("source.*")) if _up_dir.exists() else []
     if _up_cands:
-        # reuse the original already uploaded for the preview proxy
-        shutil.copyfile(_up_cands[0], dest)
+        _check_upload_size(_up_cands[0].stat().st_size, opts.get("mode"))
+        # Reuse preview/chunk original. Hardlink first: a 2GB Long file
+        # must not be duplicated on the small free disk.
+        try:
+            os.link(_up_cands[0], dest)
+        except OSError:
+            _disk_guard(_up_cands[0].stat().st_size)
+            shutil.copyfile(_up_cands[0], dest)
     elif download_id:
         src = JOBS_DIR / "_links" / re.sub(r"[^a-f0-9]", "", download_id) / "source.mp4"
         if not src.exists():
             shutil.rmtree(work, ignore_errors=True)
             raise HTTPException(400, "Link Video မတွေ့ပါ — Link ကနေ ပြန်ဒေါင်းပါ။")
-        shutil.copyfile(src, dest)
+        _check_upload_size(src.stat().st_size, opts.get("mode"))
+        try:
+            os.link(src, dest)
+        except OSError:
+            shutil.copyfile(src, dest)
     elif video is not None and video.filename:
         if not video.filename.lower().endswith((".mp4", ".mov", ".mkv", ".m4v", ".webm")):
             shutil.rmtree(work, ignore_errors=True)
@@ -3913,10 +3965,11 @@ async def create_job(video: UploadFile | None = File(None),
         with dest.open("wb") as f:
             while chunk := await video.read(1024 * 1024):
                 size += len(chunk)
-                if size > MAX_UPLOAD_MB * 1024 * 1024:
+                try:
+                    _check_upload_size(size, opts.get("mode"))
+                except HTTPException:
                     shutil.rmtree(work, ignore_errors=True)
-                    raise HTTPException(
-                        413, f"Video က {MAX_UPLOAD_MB}MB ထက် ကြီးနေပါတယ် — 11 မိနစ် (10:59) အထိ၊ {MAX_UPLOAD_MB}MB အတွင်း ဖိုင် သုံးပါ။")
+                    raise
                 f.write(chunk)
     else:
         shutil.rmtree(work, ignore_errors=True)
