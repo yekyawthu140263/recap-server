@@ -872,7 +872,7 @@ input[type=range]{accent-color:#4f46e5}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-27-0300</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-27-0400</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2870,7 +2870,7 @@ async function startPhoneRender(job){
     }catch(e){playMode=false;}
     const waitSrc=async(target)=>{
       // wait until playback reaches target (pause if far ahead)
-      while(srcVideo.currentTime<target-0.02){
+      while(srcVideo.currentTime<target-0.005){
         if(phoneRenderCancel)throw new Error('__cancelled__');
         if(srcVideo.paused){try{await srcVideo.play();}catch(e){break;}}
         await new Promise(r=>setTimeout(r,4));
@@ -2897,7 +2897,7 @@ async function startPhoneRender(job){
         // (picture ahead of narration, worse when encode queued).
         // Pause at the target; if it overshot, seek back exactly.
         srcVideo.pause();
-        if(srcVideo.currentTime>_st+0.06||srcVideo.currentTime<_st-0.06)
+        if(srcVideo.currentTime>_st+0.02||srcVideo.currentTime<_st-0.02)
           await seekVideo(srcVideo,_st);
       }else if(Math.abs(srcVideo.currentTime-_st)>0.02){
         if(playMode)srcVideo.pause();
