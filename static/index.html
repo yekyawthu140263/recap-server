@@ -484,7 +484,7 @@ input[type=range]{accent-color:#4f46e5}
     <button class="btn primary" id="voicePreview" style="margin-top:16px">▶ ထုတ်မယ့်အသံ နားထောင်မယ်</button>
     <div class="note" id="previewNote">ဒီခလုတ်က Video ထဲ တကယ်ထွက်မယ့် အသံအတိအကျပါ (ရွေးထားတဲ့ အသံ/အမြန်နှုန်း/အသံနိမ့်မြင့်/ပီသမှု)။ ထပ်နှိပ်ရင် ရပ်မယ်။</div>
     <div class="err" id="previewErr"></div>
-    <div class="note">အသံ 01–40 က နမူနာပို့ထားတဲ့ အသံပုံစံနဲ့ တူအောင် Thiha/Nilar ကို pitch/speed ချိန်ထားတာပါ — clone အစစ် မဟုတ်ပါ။ ကတ်ပေါ်က ▶ နမူနာ က မူရင်းနမူနာလူအသံပါ (clone မဟုတ်လို့ ထုတ်မယ့်အသံနဲ့ အတိအကျ မတူပါ)။ အောက်က ထုတ်မယ့်အသံ ခလုတ်ကမှ Video ထဲ ထွက်မယ့် အသံအစစ်ပါ။</div><div class="note">သီဟအသံ ဆက်သွယ်လို့ မရရင် Google အသံ အစားထိုးသုံးပြီး အသိပေးမယ် — တိတ်တိတ်လေး မပြောင်းဘူး။</div>
+    <div class="note">🎙️ အသံ 01–40 က <b>Clone Server (OmniVoice)</b> နဲ့ နမူနာအသံအတိုင်း Clone ထုတ်မယ်။ ကတ်ပေါ်က ▶ နမူနာ က မူရင်းနမူနာပါ။ အောက်က ထုတ်မယ့်အသံ ခလုတ်က Clone အသံအစစ်ပါ (တန်းစီရရင် ကြာနိုင်တယ်)။ ⚙️ ဆက်တင်မှာ Clone Server ပိတ်လို့ရတယ်။</div><div class="note">⚠️ Clone Server မရရင် Thiha/Nilar အစားထိုးသုံးပြီး ရှင်းရှင်း အသိပေးမယ် — တိတ်တိတ်လေး မပြောင်းဘူး။</div>
   </div>
 
   <div class="panel" id="pSub">
@@ -810,6 +810,13 @@ input[type=range]{accent-color:#4f46e5}
 <input type="file" id="logoFile" accept=".png,.jpg,.jpeg,image/png,image/jpeg" style="display:none">
 <div class="note" id="logoNote"></div></div>
 
+<div class="card"><b style="font-size:20px">🎙️ Clone Server (OmniVoice)</b>
+<div class="note">အသံ 01–40 ကို နမူနာအသံအတိုင်း Clone ထုတ်ပေးတယ်။ အခမဲ့ Public Server မို့ တန်းစီရရင် ကြာနိုင်တယ်။ မရရင် Thiha/Nilar အစားထိုးသုံးပြီး အသိပေးမယ်။</div>
+<div class="rowline"><div><b>Clone Server သုံးမယ်</b><div class="note">ပိတ်ရင် Thiha/Nilar ပုံစံချိန်အသံပဲ သုံးမယ် (မြန်တယ်၊ Clone မဟုတ်ပါ)။</div></div>
+<button class="switch" id="set_clone" aria-label="Clone Server"></button></div>
+<button class="btn" id="cloneTest" style="width:100%;margin-top:10px">Clone Server စစ်ကြည့်မည်</button>
+<div class="note" id="cloneMsg"></div></div>
+
 <div class="card"><b style="font-size:20px">🔑 ကျွန်ုပ်၏ API Key များ</b>
 <div class="note">Manual mode ကို သင့်ကိုယ်ပိုင် Key ဖြင့် အလုပ်လုပ်ပါတယ်။ Key ကို ဒီ Browser ထဲမှာပဲ သိမ်းပြီး နောက်ဆုံး ၄ လုံးကိုသာ ပြပါတယ်။ Server ပေါ် မသိမ်းဘူး၊ Log ထဲ မထည့်ဘူး။</div>
 
@@ -859,7 +866,7 @@ input[type=range]{accent-color:#4f46e5}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-26-3500</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-27-0100</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2018,6 +2025,7 @@ fd.append('source_language',settings.source_lang||'auto');
 fd.append('output_language',settings.output_lang||'my');
 fd.append('brand_apply',settings.brand_apply?'1':'0');
 if(_logoBlob){fd.append('brand_logo',_logoBlob,'brand_logo.png');fd.append('logo_on','1');}
+fd.append('clone_enabled',(typeof settings==='undefined'||settings.clone_enabled!==false)?'1':'0');
 fd.append('ratio',state.ratio);fd.append('fit',$('fit').value);
 ['voice','voice_speed_60','pitch','clarity','output_quality',
 'blur_width_pct','blur_height_pct','blur_left_pct','blur_bottom_pct','watermark_text','watermark_size','watermark_opacity',
@@ -2199,11 +2207,12 @@ $('voicePreview').disabled=false;updateVoicePreviewLabel();}
 $('voicePreview').onclick=async()=>{
 if(previewAudio){stopPreview();return;}
 if(window.__ysStopSample)window.__ysStopSample();
-const btn=$('voicePreview');btn.disabled=true;btn.textContent='⏳ အသံထုတ်နေတယ်…';
+const btn=$('voicePreview');btn.disabled=true;btn.textContent=/^voice\d\d$/.test($('voice').value)&&(typeof settings==='undefined'||settings.clone_enabled!==false)?'⏳ Clone ထုတ်နေတယ်… တန်းစီရရင် ကြာနိုင်တယ်':'⏳ အသံထုတ်နေတယ်…';
 $('previewErr').style.display='none';
 const q=new URLSearchParams({voice:$('voice').value,
 voice_speed_60:$('voice_speed_60').value,pitch:$('pitch').value,
-clarity:$('clarity').value});
+clarity:$('clarity').value,
+clone_enabled:(typeof settings==='undefined'||settings.clone_enabled!==false)?'1':'0'});
 try{const r=await fetch('/api/voice-preview?'+q);
 if(!r.ok){let d={};try{d=await r.json();}catch(e){}
 throw new Error(d.detail||'အစမ်းအသံ ထုတ်လို့ မရပါ — ခဏနေမှ ထပ်နှိပ်ကြည့်ပါ။');}
@@ -3519,6 +3528,7 @@ function pfStep(pct,step,label,t0,extra){if(window.__stopPoll)window.__stopPoll(
 window.__pfStopTimer=()=>{if(pfTimer)clearInterval(pfTimer);pfTimer=null;};
 function pfOptions(){
   const o={mode:state.mode,long_target_sec:($('long_target_sec')||{}).value||'360',ratio:state.ratio,fit:$('fit').value,
+    clone_enabled:(settings.clone_enabled!==false)?'1':'0',
     source_language:settings.source_lang||'auto',
     output_language:settings.output_lang||'my',
     brand_apply:settings.brand_apply?'1':'0',
@@ -3791,18 +3801,20 @@ async function phoneFirstFlow(file){
   // 4/6 Thiha TTS in small batches: live per-line counter + ETA
   const voiceTotal=narration.segments.length,voiceT0=Date.now();
   let voiceDone=0;const ttsLines=[];let td=null;
-  pfStep(55,'voice','🎙 အသံထုတ်နေဆဲ… 0/'+voiceTotal+' ကြောင်း',t0);
+  const _cloneVoice=/^voice\d\d$/.test(opts.voice||'')&&opts.clone_enabled!=='0';
+  pfStep(55,'voice',(_cloneVoice?'🎙 Clone အသံထုတ်နေဆဲ… တန်းစီရရင် ကြာနိုင်တယ် ':'🎙 အသံထုတ်နေဆဲ… ')+'0/'+voiceTotal+' ကြောင်း',t0);
   const ttsByIdx={};let pending=narration.segments.map((sg,idx)=>({...sg,index:idx}));
   for(let round=0;pending.length&&round<6;round++){
    const nextPending=[];
-   for(let i=0;i<pending.length;i+=8){ // v2400: was i+=4/slice 8 (duplicates)
-    const batch=pending.slice(i,i+8); // v2300 network-parallel
+   const _bs=_cloneVoice?2:8;
+   for(let i=0;i<pending.length;i+=_bs){
+    const batch=pending.slice(i,i+_bs);
     let got=null;
     for(let attempt=0;attempt<3&&!got;attempt++){
       const ctrl=new AbortController();
       const stall=setTimeout(()=>{pfStep(55+Math.round(voiceDone/voiceTotal*15),'voice',
         '🎙 အသံထုတ်နေဆဲ… '+voiceDone+'/'+voiceTotal+' ကြောင်း · ပြန်ကြိုးစားနေဆဲ…',t0);},60000);
-      const kill=setTimeout(()=>ctrl.abort(),90000);
+      const kill=setTimeout(()=>ctrl.abort(),_cloneVoice?600000:90000);
       try{
         const tr=await fetch('/api/phone/tts-batch',{method:'POST',signal:ctrl.signal,
           headers:{'Content-Type':'application/json'},
@@ -3919,7 +3931,7 @@ $('go').onclick=async()=>{
 
 // ---- Settings (DeepClip-style): browser-only storage ----
 const SET_KEY='ys_settings_v1', AKEY='ys_assemblyai_key', GKEY='ys_gemini_key', LOGO_KEY='ys_brand_logo';
-const SET_DEFAULTS={mode:'pro',ui_lang:'my',output_lang:'my',source_lang:'auto',voice:'thiha',ratio:'9:16',hd:false,sub_font:'a13',brand_apply:false,watermark:'Y&SRECAP',render_mode:'auto'};
+const SET_DEFAULTS={mode:'pro',ui_lang:'my',output_lang:'my',source_lang:'auto',voice:'thiha',ratio:'9:16',hd:false,sub_font:'a13',brand_apply:false,watermark:'Y&SRECAP',render_mode:'auto',clone_enabled:true};
 function loadSettings(){try{const s={...SET_DEFAULTS,...JSON.parse(localStorage.getItem(SET_KEY)||'{}')};if(s.mode==='ai'||!['pro','long','subtitle'].includes(s.mode))s.mode='pro';if(!['my','en'].includes(s.ui_lang))s.ui_lang='my';if(!['my','en'].includes(s.output_lang))s.output_lang='my';return s;}catch(e){return {...SET_DEFAULTS};}}
 let settings=loadSettings();
 function saveSettings(msg){localStorage.setItem(SET_KEY,JSON.stringify(settings));
@@ -3938,6 +3950,7 @@ $('set_voice').value=settings.voice;$('set_ratio').value=settings.ratio;
 $('set_hd').classList.toggle('on',!!settings.hd);$('set_sub_font').value=settings.sub_font;
 $('set_render_mode').value=settings.render_mode||'auto';
 $('set_brand_apply').classList.toggle('on',!!settings.brand_apply);
+if($('set_clone'))$('set_clone').classList.toggle('on',settings.clone_enabled!==false);
 $('set_watermark').value=settings.watermark||'Y&SRECAP';
 $('assemblySaved').innerHTML=localStorage.getItem(AKEY)?'<span class="badge2">✅ '+maskKey(localStorage.getItem(AKEY))+'</span>':'မထည့်ရသေးပါ';
 $('geminiSaved').innerHTML=localStorage.getItem(GKEY)?'<span class="badge2">✅ '+maskKey(localStorage.getItem(GKEY))+'</span>':'မထည့်ရသေးပါ';
@@ -3977,6 +3990,8 @@ $('set_hd').onclick=()=>{settings.hd=!settings.hd;$('set_hd').classList.toggle('
 $('set_brand_apply').onclick=()=>{settings.brand_apply=!settings.brand_apply;
 $('set_brand_apply').classList.toggle('on',settings.brand_apply);saveSettings();};
 $('set_watermark').oninput=()=>{settings.watermark=$('set_watermark').value;saveSettings();};
+if($('set_clone'))$('set_clone').onclick=()=>{settings.clone_enabled=settings.clone_enabled===false?true:false;$('set_clone').classList.toggle('on',settings.clone_enabled);saveSettings(settings.clone_enabled?'🎙️ Clone Server ဖွင့်ထားပြီ — အသံ 01–40 Clone ထုတ်မယ်။':'Clone Server ပိတ်ထားပြီ — Thiha/Nilar ပုံစံချိန်အသံ သုံးမယ်။');};
+if($('cloneTest'))$('cloneTest').onclick=async()=>{const b=$('cloneTest');b.disabled=true;$('cloneMsg').textContent='⏳ Clone Server စစ်နေဆဲ…';try{const r=await fetch('/api/settings/test-clone');const d=await r.json();$('cloneMsg').textContent=d.message||(d.ok?'✅ Clone Server အလုပ်လုပ်ပါတယ်။':'⚠️ Clone Server မရပါ။');}catch(e){$('cloneMsg').textContent='⚠️ Clone Server စစ်လို့ မရပါ — အင်တာနက် စစ်ပြီး ထပ်နှိပ်ပါ။';}finally{b.disabled=false;}};
 $('set_render_mode').addEventListener('change',()=>resolveRenderMode());
 $('set_reset').onclick=()=>{settings={...SET_DEFAULTS};saveSettings('↺ မူလအတိုင်း ပြန်ထားပြီ။');syncSettingsUI();};
 // Brand logo: resize to max 512px, store dataURL in localStorage
@@ -4067,14 +4082,14 @@ syncSettingsUI();applyDefaults();
 
 /* 40 sample voices v2026-12-26-3500 */
 (function(){
- const V=[["voice01","အသံ 01","Thiha ပုံစံ"],["voice02","အသံ 02","Nilar ပုံစံ"],["voice03","အသံ 03","Thiha ပုံစံ"],["voice04","Recap 04","Nilar ပုံစံ"],["voice05","Recap 05","Nilar ပုံစံ"],["voice06","အသံ 06","Nilar ပုံစံ"],["voice07","အသံ 07","Thiha ပုံစံ"],["voice08","အသံ 08","Nilar ပုံစံ"],["voice09","အသံ 09","Thiha ပုံစံ"],["voice10","အသံ 10","Thiha ပုံစံ"],["voice11","Fast Recap 11","Thiha ပုံစံ"],["voice12","Fast Recap 12","Nilar ပုံစံ"],["voice13","Suspense 13","Thiha ပုံစံ"],["voice14","Drama 14","Nilar ပုံစံ"],["voice15","Storyteller 15","Thiha ပုံစံ"],["voice16","Documentary 16","Thiha ပုံစံ"],["voice17","Animation 17","Nilar ပုံစံ"],["voice18","အသံ 18","Thiha ပုံစံ"],["voice19","အသံ 19","Thiha ပုံစံ"],["voice20","အသံ 20","Nilar ပုံစံ"],["voice21","အသံ 21","Nilar ပုံစံ"],["voice22","အသံ 22","Thiha ပုံစံ"],["voice23","အသံ 23","Nilar ပုံစံ"],["voice24","အသံ 24","Nilar ပုံစံ"],["voice25","အသံ 25","Nilar ပုံစံ"],["voice26","အသံ 26","Thiha ပုံစံ"],["voice27","အသံ 27","Thiha ပုံစံ"],["voice28","အသံ 28","Nilar ပုံစံ"],["voice29","အသံ 29","Thiha ပုံစံ"],["voice30","အသံ 30","Nilar ပုံစံ"],["voice31","အသံ 31","Thiha ပုံစံ"],["voice32","အသံ 32","Thiha ပုံစံ"],["voice33","အသံ 33","Thiha ပုံစံ"],["voice34","အသံ 34","Thiha ပုံစံ"],["voice35","အသံ 35","Nilar ပုံစံ"],["voice36","အသံ 36","Nilar ပုံစံ"],["voice37","အသံ 37","Thiha ပုံစံ"],["voice38","အသံ 38","Nilar ပုံစံ"],["voice39","အသံ 39","Thiha ပုံစံ"],["voice40","အသံ 40","Thiha ပုံစံ"]];
+ const V=[["voice01","အသံ 01","Clone"],["voice02","အသံ 02","Clone"],["voice03","အသံ 03","Clone"],["voice04","Recap 04","Clone"],["voice05","Recap 05","Clone"],["voice06","အသံ 06","Clone"],["voice07","အသံ 07","Clone"],["voice08","အသံ 08","Clone"],["voice09","အသံ 09","Clone"],["voice10","အသံ 10","Clone"],["voice11","Fast Recap 11","Clone"],["voice12","Fast Recap 12","Clone"],["voice13","Suspense 13","Clone"],["voice14","Drama 14","Clone"],["voice15","Storyteller 15","Clone"],["voice16","Documentary 16","Clone"],["voice17","Animation 17","Clone"],["voice18","အသံ 18","Clone"],["voice19","အသံ 19","Clone"],["voice20","အသံ 20","Clone"],["voice21","အသံ 21","Clone"],["voice22","အသံ 22","Clone"],["voice23","အသံ 23","Clone"],["voice24","အသံ 24","Clone"],["voice25","အသံ 25","Clone"],["voice26","အသံ 26","Clone"],["voice27","အသံ 27","Clone"],["voice28","အသံ 28","Clone"],["voice29","အသံ 29","Clone"],["voice30","အသံ 30","Clone"],["voice31","အသံ 31","Clone"],["voice32","အသံ 32","Clone"],["voice33","အသံ 33","Clone"],["voice34","အသံ 34","Clone"],["voice35","အသံ 35","Clone"],["voice36","အသံ 36","Clone"],["voice37","အသံ 37","Clone"],["voice38","အသံ 38","Clone"],["voice39","အသံ 39","Clone"],["voice40","အသံ 40","Clone"]];
  const vc=document.getElementById('voiceCards'),voice=document.getElementById('voice'),sv=document.getElementById('set_voice');
  let sampleAudio=null;
  window.__ysStopSample=()=>{if(sampleAudio){sampleAudio.pause();sampleAudio=null;}};
  V.forEach(([k,lab,base])=>{
   [voice,sv].forEach(sel=>{if(sel){const o=document.createElement('option');o.value=k;o.textContent=lab+' — '+base;sel.appendChild(o);}});
   if(vc){const d=document.createElement('div');d.className='mode voicecard';d.dataset.v=k;
-   d.innerHTML='<span class="vavatar">'+k.slice(5)+'</span><b>'+lab+'</b><small>'+base+'</small> <button type="button" class="samplePlay" title="မူရင်းနမူနာအသံ (ထုတ်မယ့်အသံ မဟုတ်ပါ)">▶ နမူနာ</button>';
+   d.innerHTML='<span class="vavatar">'+k.slice(5)+'</span><b>'+lab+'</b><small>'+base+'</small> <button type="button" class="samplePlay" title="မူရင်းနမူနာအသံ — Clone က ဒီအသံအတိုင်း ထုတ်မယ်">▶ နမူနာ</button>';
    d.querySelector('.samplePlay').onclick=e=>{e.stopPropagation();
     voice.value=k;vc.querySelectorAll('.voicecard').forEach(c=>c.classList.toggle('on',c.dataset.v===k));voice.dispatchEvent(new Event('change'));
     if(window.__ysStopVoicePreview)window.__ysStopVoicePreview();
