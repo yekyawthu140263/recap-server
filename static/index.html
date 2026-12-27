@@ -484,7 +484,7 @@ input[type=range]{accent-color:#4f46e5}
     <button class="btn primary" id="voicePreview" style="margin-top:16px">▶ ထုတ်မယ့်အသံ နားထောင်မယ်</button>
     <div class="note" id="previewNote">ဒီခလုတ်က Video ထဲ တကယ်ထွက်မယ့် အသံအတိအကျပါ (ရွေးထားတဲ့ အသံ/အမြန်နှုန်း/အသံနိမ့်မြင့်/ပီသမှု)။ ထပ်နှိပ်ရင် ရပ်မယ်။</div>
     <div class="err" id="previewErr"></div>
-    <div class="note">🎙️ အသံ 01–40: ကတ်ပေါ်က <b>▶ နမူနာ</b> နှိပ်လိုက်ရင် အဲ့အသံကို ရွေးပြီး Video Output က အဲ့နမူနာအသံအတိုင်း Clone ထွက်မယ်။</div><div class="note">⚠️ Clone Server မရရင် Thiha/Nilar အစားထိုးသုံးပြီး ရှင်းရှင်း အသိပေးမယ် — တိတ်တိတ်လေး မပြောင်းဘူး။</div>
+    <div class="note">🎙️ အသံ 01–40: ကတ်ပေါ်က <b>▶ နမူနာ</b> နှိပ်လိုက်ရင် အဲ့အသံကို ရွေးပြီး Video Output က အဲ့နမူနာအသံအတိုင်း Clone ထွက်မယ်။</div><div class="note">🎙 Clone အစစ်ပဲ သုံးမယ် — မရရင် Thiha/Nilar အစားမထိုးဘဲ ရပ်ပြီး Colab ပြန်ချိတ်ခိုင်းမယ်။</div>
   </div>
 
   <div class="panel" id="pSub">
@@ -811,8 +811,8 @@ input[type=range]{accent-color:#4f46e5}
 <div class="note" id="logoNote"></div></div>
 
 <div class="card"><b style="font-size:20px">🎙️ Clone Server (OmniVoice)</b>
-<div class="note">အသံ 01–40 ကို နမူနာအသံအတိုင်း Clone ထုတ်ပေးတယ်။ အခမဲ့ Public Server မို့ တန်းစီရရင် ကြာနိုင်တယ်။ မရရင် Thiha/Nilar အစားထိုးသုံးပြီး အသိပေးမယ်။</div>
-<div class="rowline"><div><b>Clone Server သုံးမယ်</b><div class="note">ပိတ်ရင် Thiha/Nilar ပုံစံချိန်အသံပဲ သုံးမယ် (မြန်တယ်၊ Clone မဟုတ်ပါ)။</div></div>
+<div class="note">အသံ 01–40 ကို နမူနာအသံအတိုင်း Clone ထုတ်ပေးတယ်။ စတင်ရင် Clone အတို အရင်စမ်းပြီးမှ Render စမယ်။ မရရင် Thiha/Nilar အစားမထိုးဘဲ ရပ်မယ်။</div>
+<div class="rowline"><div><b>Clone Server အမြဲသုံးမယ်</b><div class="note">အသံ 01–40 က Clone အစစ်ပဲ — ပိတ်လို့ မရပါ၊ Thiha/Nilar အစားမထိုးပါ။</div></div>
 <button class="switch" id="set_clone" aria-label="Clone Server"></button></div>
 <div style="margin-top:12px"><b>HF Token (အခမဲ့ Clone quota အတွက်)</b>
 <div class="note">huggingface.co/settings/tokens မှာ အခမဲ့ Token တစ်ခု ဖန်တီးပြီး ကူးထည့်ပါ။ ဒီ Browser ထဲမှာပဲ သိမ်းမယ်၊ Server ပေါ် မသိမ်းပါ။ Token မရှိရင် အခမဲ့ quota ကုန်ပြီး Clone မရနိုင်ပါ။</div>
@@ -872,7 +872,7 @@ input[type=range]{accent-color:#4f46e5}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-27-0600</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-27-0700</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -3861,13 +3861,13 @@ async function phoneFirstFlow(file){
   // 4/6 Thiha TTS in small batches: live per-line counter + ETA
   const voiceTotal=narration.segments.length,voiceT0=Date.now();
   let voiceDone=0;const ttsLines=[];let td=null;
-  const _cloneVoice=/^voice\d\d$/.test(opts.voice||'')&&opts.clone_enabled!=='0';
+  const _cloneVoice=/^voice\d\d$/.test(opts.voice||'');
   pfStep(55,'voice',(_cloneVoice?'🎙 Clone အသံထုတ်နေဆဲ… ':'🎙 အသံထုတ်နေဆဲ… ')+'0/'+voiceTotal+' ကြောင်း',t0);
   const ttsByIdx={};let pending=narration.segments.map((sg,idx)=>({...sg,index:idx}));
   for(let round=0;pending.length&&round<6;round++){
    const nextPending=[];
    for(let i=0;i<pending.length;){
-    let batch;if(_cloneVoice){batch=[];let _n=0;while(i<pending.length&&_n<1680){batch.push(pending[i]);_n+=(pending[i].text||'').length;i++;}}else{batch=pending.slice(i,i+8);i+=8;}
+    let batch;if(_cloneVoice){batch=[];let _n=0;while(i<pending.length&&_n<3200){batch.push(pending[i]);_n+=(pending[i].text||'').length;i++;}}else{batch=pending.slice(i,i+8);i+=8;}
     let got=null;
     for(let attempt=0;attempt<3&&!got;attempt++){
       const ctrl=new AbortController();
@@ -3938,7 +3938,26 @@ $('submitTrans').onclick=async()=>{
   }
   return _origSubmitTrans&&_origSubmitTrans();
 };
+async function clonePreflightOrThrow(){
+  if(state.mode==='subtitle'||!/^voice\d\d$/.test($('voice').value||''))return;
+  $('go').disabled=true;$('err').style.display='none';
+  window.__ysStage('prog');window.scrollTo(0,0);
+  if(window.__resetProg)window.__resetProg();
+  updateProcessing({status:'running',step:'voice',percent:2,
+    step_label:'🎙 Clone Server စစ်နေဆဲ… အသံအတို စမ်းပြီးမှ Render စမယ်'});
+  let r,d;
+  try{r=await fetch('/api/clone/preflight',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({options:pfOptions()})});
+    d=await r.json().catch(()=>({}));}
+  catch(e){throw new Error('❌ Clone Server စစ်လို့ မရပါ — အင်တာနက် စစ်ပြီး ပြန်စပါ။ Thiha/Nilar အစားမထိုးပါ။');}
+  if(!r.ok)throw new Error(d.detail||'❌ Clone Server မရပါ — Colab ပြန်ချိတ်ပါ။');
+  updateProcessing({status:'running',step:'voice',percent:4,
+    step_label:d.message||'✅ Clone အဆင်သင့်ပါ'});
+}
 $('go').onclick=async()=>{
+  try{await clonePreflightOrThrow();}
+  catch(e){$('go').disabled=false;showErr(e.message);return;}
   await resolveRenderMode();
   let file=getVideoFile();
   if(!file&&window.__ysOriginalFile&&!downloadId&&
@@ -4051,7 +4070,7 @@ $('set_hd').onclick=()=>{settings.hd=!settings.hd;$('set_hd').classList.toggle('
 $('set_brand_apply').onclick=()=>{settings.brand_apply=!settings.brand_apply;
 $('set_brand_apply').classList.toggle('on',settings.brand_apply);saveSettings();};
 $('set_watermark').oninput=()=>{settings.watermark=$('set_watermark').value;saveSettings();};
-if($('set_clone'))$('set_clone').onclick=()=>{settings.clone_enabled=settings.clone_enabled===false?true:false;$('set_clone').classList.toggle('on',settings.clone_enabled);saveSettings(settings.clone_enabled?'🎙️ Clone Server ဖွင့်ထားပြီ — အသံ 01–40 Clone ထုတ်မယ်။':'Clone Server ပိတ်ထားပြီ — Thiha/Nilar ပုံစံချိန်အသံ သုံးမယ်။');};
+if($('set_clone')){$('set_clone').classList.add('on');$('set_clone').onclick=()=>{settings.clone_enabled=true;$('set_clone').classList.add('on');saveSettings('🎙️ အသံ 01–40 က Clone အစစ်ပဲ သုံးမယ် — Thiha/Nilar အစားမထိုးပါ။');};}
 if($('cloneTest'))$('cloneTest').onclick=async()=>{const b=$('cloneTest');b.disabled=true;$('cloneMsg').textContent='⏳ Clone Server စစ်နေဆဲ…';try{const r=await fetch('/api/settings/test-clone?'+new URLSearchParams({hf_token:settings.hf_token||'',clone_server_url:settings.clone_server_url||''}));const d=await r.json();$('cloneMsg').textContent=d.message||(d.ok?'✅ Clone Server အလုပ်လုပ်ပါတယ်။':'⚠️ Clone Server မရပါ။');}catch(e){$('cloneMsg').textContent='⚠️ Clone Server စစ်လို့ မရပါ — အင်တာနက် စစ်ပြီး ထပ်နှိပ်ပါ။';}finally{b.disabled=false;}};
 $('set_render_mode').addEventListener('change',()=>resolveRenderMode());
 $('set_reset').onclick=()=>{settings={...SET_DEFAULTS};saveSettings('↺ မူလအတိုင်း ပြန်ထားပြီ။');syncSettingsUI();};
