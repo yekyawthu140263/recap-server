@@ -375,7 +375,7 @@ input[type=range]{accent-color:#4f46e5}
 
 <div class="card" id="uploadCard">
   <div class="drop" id="drop"><div class="up">⬆</div><b>Video ဖိုင် ရွေးပါ</b>
-  <div>MP4, MOV, MKV · ၁၀ မိနစ် (Long Recap ၂ နာရီ) အထိ</div></div>
+  <div>MP4, MOV, MKV · Long Recap ၂ နာရီ / 2GB အထိ (1080p ~1GB ရတယ်)</div></div>
   <input type="file" id="video" accept="video/*,.mp4,.mov,.mkv,.m4v,.webm" style="display:none">
   <div class="note" id="fileName"></div>
   <div class="divider"><span>သို့မဟုတ် Link ထည့်ပါ</span></div>
@@ -424,7 +424,7 @@ input[type=range]{accent-color:#4f46e5}
     <div id="longTargetWrap" style="display:none">
     <label class="lab">Long Recap Output ကြာချိန်</label>
     <select id="long_target_sec"><option value="300">၅ မိနစ်</option><option value="360" selected>၆ မိနစ်</option><option value="480">၈ မိနစ်</option><option value="600">၁၀ မိနစ်</option></select>
-    <div class="note">⚠️ Long Recap: ၂ နာရီ အထိ ရတယ်။ AssemblyAI Key + Gemini Key ရှိရင် အမြန်ဆုံး။ Key မရှိရင် Whisper က အရမ်းကြာနိုင်တယ်၊ ဖိုင်ကြီးရင် ဖုန်း RAM ကြောင့် မရနိုင်ပါ။</div>
+    <div class="note">🎬 Long Recap: ၂ နာရီ / 2GB အထိ ရတယ်။ 📱 ဖုန်း Hardware ဆို Video အပြည့် မတင်ဘူး — အသံသေးသေးပဲ တင်ပြီး ရွေးထားတဲ့ အကွက်တွေပဲ ဖုန်းထဲက Render လုပ်မယ်။ AssemblyAI + Gemini Key ရှိရင် အမြန်ဆုံး။</div>
     </div>
     <label class="lab">အချိုး</label>
     <div class="seg" id="ratioSeg">
@@ -872,7 +872,7 @@ input[type=range]{accent-color:#4f46e5}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-27-0400</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-27-0500</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1274,8 +1274,21 @@ function handleFile(f){
         (OPFS -> memory -> FileReader chunked) inside runStableCopy;
         editor stays open either way, no reselect loop. Do NOT swap
         preview src to the copy if local preview works. */
-  window.__ysStablePromise=runStableCopy(f,token);
-  window.__ysStablePromise.catch(function(){});
+  /* v0500: >200MB Long file (1080p 2h ~1GB): do NOT stable-copy the
+     whole file (OPFS quota + full-verify read + RAM copies). Preview
+     is local object URL, poster is head+tail slices, phone-first
+     extracts only audio, render reads selected segments locally.
+     Server mode chunk-uploads resumably with MB progress. */
+  window.__ysLargeFile=f.size>200*1024*1024;
+  if(window.__ysLargeFile){
+    window.__ysStableFile=f;window.__ysStableOk=true;stableProgress(100);
+    try{window.dispatchEvent(new CustomEvent('ys-stable-ready'));}catch(e){}
+    window.__ysStablePromise=Promise.resolve(f);
+    setTimeout(function(){try{toast('ဖိုင်ကြီး '+fmtSize(f.size)+' — Long Recap ရပါတယ်။ 📱 ဖုန်း Hardware ဆို Video အပြည့် မတင်ဘူး၊ အသံပဲ တင်မယ်။');}catch(e){}},600);
+  }else{
+    window.__ysStablePromise=runStableCopy(f,token);
+    window.__ysStablePromise.catch(function(){});
+  }
 }
 window.__ysHandleFile=handleFile;
 var input=$('video'),drop=$('drop'),v=$('pv');
@@ -1631,7 +1644,7 @@ received=new Set(d.received||[]);}}}}catch(e){}
 if(!upId){
 const r=await fetch('/api/upload-chunk/init',{method:'POST',
 headers:{'Content-Type':'application/json'},
-body:JSON.stringify({filename:file.name,size:file.size})});
+body:JSON.stringify({filename:file.name,size:file.size,mode:(typeof state!=='undefined'?state.mode:'')})});
 if(r.status===404||r.status===405){const e=new Error('chunk unsupported');
 e.chunkUnsupported=true;throw e;}
 const d=await r.json().catch(()=>({}));
@@ -1675,7 +1688,7 @@ sentBytes+=blob.size;onP(Math.round(sentBytes/file.size*100));}
 for(let attempt=1;attempt<=5;attempt++){
 try{const r=await fetch('/api/upload-chunk/'+upId+'/complete',
 {method:'POST',headers:{'Content-Type':'application/json'},
-body:JSON.stringify({preview:!!opts.preview})});
+body:JSON.stringify({preview:!!opts.preview,mode:(typeof state!=='undefined'?state.mode:'')})});
 const d=await r.json().catch(()=>({}));
 if(r.ok&&d.upload_id){try{localStorage.removeItem(_chunkKey(file));}catch(e){}
 onP(100);return d.upload_id;}
@@ -1760,7 +1773,12 @@ setTimeout(()=>{if(curKey()===key&&!previewReady&&
 $('pvFrame').style.display!=='block')fetchPosterPartial(true);},12000);}}
 }finally{posterBusy=false;posterBusyKey='';
 if(posterPending){posterPending=false;fetchPosterPartial(false);}}}
-async function fetchPreviewFrame(manual){let f=null;
+async function fetchPreviewFrame(manual){
+const _lf=window.__ysOriginalFile||window.__ysStableFile;
+if(_lf&&_lf.size>200*1024*1024){ /* v0500 poster-only for 1GB Long */
+  if($('frameStatus')&&!previewReady)$('frameStatus').textContent='ဖိုင်ကြီးမို့ Preview ပုံပဲ ပြမယ် — ▶ စတင်ထုတ်မယ် နှိပ်လို့ ရပါတယ်';
+  return;}
+let f=null;
 try{f=await awaitStableFile(pc=>{if($('frameStatus')&&!previewReady)
 $('frameStatus').textContent='Video ပြင်နေဆဲ… '+pc+'%';});}
 catch(e){showPosterRetry(true);
@@ -2100,7 +2118,7 @@ let d=null,lastErr=null;
 if(file&&!usePreview&&!downloadId){
 try{chunkUploadId=await chunkedUpload(file,{
 onProgress:pc=>updateProcessing({status:'running',step:'upload',
-percent:pc,step_label:'ဗီဒီယို upload လုပ်နေသည်... '+pc+'%'})});}
+percent:pc,step_label:'ဗီဒီယို upload လုပ်နေသည်... '+pc+'%'+(file&&file.size>200*1024*1024?' ('+Math.round(pc/100*file.size/1048576)+'/'+Math.round(file.size/1048576)+' MB)':'')})});}
 catch(e){if(!e.chunkUnsupported)throw e;
 chunkUploadId=''; /* old server: fall through to direct upload */}}
 for(let attempt=1;attempt<=3;attempt++){
