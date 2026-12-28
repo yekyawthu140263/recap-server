@@ -423,9 +423,8 @@ input[type=range]{accent-color:#4f46e5}
       <div class="mode" data-v="subtitle"><b>Subtitle Mode</b><small>မူရင်းအသံထား · မြန်မာစာတန်းပဲ ထိုး</small></div>
     </div>
     <div id="longTargetWrap" style="display:none">
-    <label class="lab">Long Recap Output ကြာချိန်</label>
-    <select id="long_target_sec"><option value="300">၅ မိနစ်</option><option value="360" selected>၆ မိနစ်</option><option value="480">၈ မိနစ်</option><option value="600">၁၀ မိနစ်</option></select>
-    <div class="note">🎬 Long Recap: Hook အရင်၊ ဇာတ်သိမ်း အပြည့်ပါမယ်။ မိနစ်က လမ်းညွှန်ပဲ — ဇာတ်ကြောင်း ပြည့်ဖို့ ကျော်သွားလည်း ရတယ်။ ၂ နာရီ / 2GB အထိ ရတယ်။ 📱 ဖုန်း Hardware ဆို Video အပြည့် မတင်ဘူး — အသံသေးသေးပဲ တင်ပြီး ရွေးထားတဲ့ အကွက်တွေပဲ ဖုန်းထဲက Render လုပ်မယ်။ AssemblyAI + Gemini Key ရှိရင် အမြန်ဆုံး။</div>
+    <label class="lab">Long Recap Output ကြာချိန် — အလိုအလျောက် (Auto)</label><div class="note">🤖 ကြာချိန် မသတ်မှတ်ပါ — ဇာတ်လမ်း ဇာတ်အိမ် အပြည့်ပါဖို့ လိုသလောက် Gemini က သူ့ဘာသာ ဆုံးဖြတ်မယ် (Hook → ဇာတ်သိမ်း အပြည့်)။</div>
+    <div class="note">🎬 Long Recap: Hook အရင်၊ ဇာတ်သိမ်း အပြည့်ပါမယ်။ ကြာချိန် အလိုအလျောက်ပါ။ ၂ နာရီ / 2GB အထိ ရတယ်။ 📱 ဖုန်း Hardware ဆို Video အပြည့် မတင်ဘူး — အသံသေးသေးပဲ တင်ပြီး ရွေးထားတဲ့ အကွက်တွေပဲ ဖုန်းထဲက Render လုပ်မယ်။ AssemblyAI + Gemini Key ရှိရင် အမြန်ဆုံး။</div>
     </div>
     <label class="lab">အချိုး</label>
     <div class="seg" id="ratioSeg">
@@ -900,7 +899,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0700</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0800</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2254,10 +2253,10 @@ function validateJsonInput(){
       const _noEnding=(videoDur>0&&_lastEnd<videoDur*0.88)||(segs.some(x=>x.act)&&!_hasPayoff);
       window.__ysLongWarn=_noEnding?
         '⚠️ ဇာတ်သိမ်း (payoff) မပါသေးဘူး ထင်ပါတယ် — နောက်ဆုံး အကွက်က '+Math.round(_lastEnd)+'s မှာပဲ ရပ်နေပါတယ်။ Gemini ကို climax + ဇာတ်သိမ်း ပါအောင် ပြန်တောင်းတာ ပိုကောင်းပါတယ်။ ဒီအတိုင်း ဆက်လုပ်မလား?':
-        (got<10||est<target*0.5)?
+        (got<10)?
         '⚠️ Long Recap အကွက် '+got+' ခုပဲ ရှိပြီး အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့်ပဲ ရှိပါတယ် (ရည်မှန်း '+target+' စက္ကန့်) — ဇာတ်ကြောင်း ပြည့်မပြည့် စစ်ပါ။ ဒီအတိုင်း ဆက်လုပ်မလား?':
         (est>target*1.6?'ℹ️ အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့် (ရည်မှန်း '+target+') — မိနစ်က ကန့်သတ်ချက် မဟုတ်ပါ၊ ဇာတ်သိမ်း ပါရင် ဆက်လုပ်နိုင်ပါတယ်။ ဆက်လုပ်မလား?':'');
-      const el2=$('jsonCount');if(el2){el2.textContent='🎬 Long Recap အကွက် '+got+' ခု · အသံခန့်မှန်း '+Math.round(est)+'/'+target+' စက္ကန့်'+(window.__ysLongWarn?' ⚠️ စစ်ရန်':(ok?' ✅':' — အနည်းဆုံး ၃ ခု လိုတယ်'));el2.style.color=window.__ysLongWarn?'#d97706':(ok?'#16a34a':'#6b7280');}
+      const el2=$('jsonCount');if(el2){el2.textContent='🎬 Long Recap အကွက် '+got+' ခု · အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့် (Auto)'+(window.__ysLongWarn?' ⚠️ စစ်ရန်':(ok?' ✅':' — အနည်းဆုံး ၃ ခု လိုတယ်'));el2.style.color=window.__ysLongWarn?'#d97706':(ok?'#16a34a':'#6b7280');}
       $('submitTrans').disabled=!ok;return ok;}
     if(Array.isArray(tr)){got=tr.filter(x=>String(x||'').trim()).length;
       ok=want>0&&tr.length===want&&got===want;}
@@ -3507,7 +3506,7 @@ function ysBuildLongPrompt(lines,total,targetSec,sourceLanguage,outputLanguage){
   const target=Math.min(900,Math.max(180,+targetSec||360));
   const inputs=blocks.map(b=>'['+Math.round(b.start)+'-'+Math.round(b.end)+'s | '+(b.ids.length?'IDs '+b.ids[0]+'-'+b.ids[b.ids.length-1]:'no IDs')+'] '+b.text).join('\n');
   const lang=outputLanguage==='en'?'natural spoken English (English only)':'natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides), modern colloquial storytelling, soften sentence endings with ပါ (pa) where it fits, never end sentences with ရှင် (shin)';
-  return 'You are a professional long-video Story Recap writer. Read the WHOLE transcript below (video length '+Math.round(total)+' seconds; each block shows its timestamp range AND transcript ID range) from start to end, understand the full story and its meaning, then condense it into an engaging story recap spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice. The target length is about '+target+' seconds, but that is a GUIDE ONLY — completeness, clear cause-effect and the ENDING are more important than the minute limit; exceed the target if the story needs it, never cut the climax or ending to fit the target.\n'
+  return 'You are a professional long-video Story Recap writer. Read the WHOLE transcript below (video length '+Math.round(total)+' seconds; each block shows its timestamp range AND transcript ID range) from start to end, understand the full story and its meaning, then condense it into an engaging story recap spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice. There is NO fixed output duration and NO minute limit: YOU decide the recap length from the story itself — as long as the complete story needs (hook, setup, turning points, climax and payoff/ending all fully included), and no longer. Never cut story beats or the ending to fit any duration.\n'
   +'STORY STRUCTURE (three acts, in this order, chronological):\n'
   +'1. HOOK (act "hook", FIRST segment): open in the first 5 seconds with a question or a shocking moment, e.g. "သေခါနီးမှ ကိုယ်ချစ်ရတဲ့သူနဲ့ အချစ်ဆုံးသူငယ်ချင်းရဲ့ သစ္စာဖောက်မှုကို သိလိုက်ရရင် ခင်ဗျား ဘာလုပ်မလဲ။" Then bridge with cause: "သူက ဒီလိုမဖြစ်ခင် ဘာဖြစ်ခဲ့တယ်၊ သူ ဘာကြောင့် ဒီလို လုပ်ရတယ်" — he did this BECAUSE these things happened to him before. Anchor the hook to the opening/low-point scene actually shown in its IDs; the question may tease, but do not describe later action that is not in those IDs.\n'
   +'2. SETUP & EMOTION (act "setup"): who the hero is, his normal life, how he is looked down on / betrayed / suffers — make viewers feel his emotion and low point, not just list facts.\n'
@@ -3515,7 +3514,7 @@ function ysBuildLongPrompt(lines,total,targetSec,sourceLanguage,outputLanguage){
   +'4. PAYOFF (act "payoff", LAST segment, REQUIRED): the climax/final battle AND the final result — enemies regret, hero succeeds, how the story ENDS. The last segment MUST be anchored to the final IDs near '+Math.round(total)+'s and must tell the ending clearly. Never end on a cliffhanger instead of the ending; a short curiosity question may come only AFTER the ending is told.\n'
   +'CONNECTED STORY, NOT SCENES: between chosen scenes the video is CUT, so every segment narration must bridge cause-effect ("ဒီလိုဖြစ်သွားတာကြောင့် သူ ဒါကို လုပ်လိုက်ရတယ်") so viewers who never saw the original understand why each thing happens. Never jump to a scene without saying why we are there.\n'
   +'WRITING STYLE: narration in '+lang+'. Short punchy sentences. Present tense ("လုပ်လိုက်ပါပြီ / ရောက်လာပါပြီ", not "လုပ်ခဲ့တယ်"). Use connectors ဒါပေမဲ့ / အဲဒီအချိန်မှာပဲ / မထင်မှတ်ဘဲ at turning points. Few names: hero name only, everyone else by role label (သူ့ရည်းစားဟောင်း၊ ဂိုဏ်းချုပ်ကြီး). Turn dialogue into story narration — retell what characters said as part of the story, do NOT directly translate line by line; quote directly only one short iconic line if truly needed. Never invent facts not in the transcript.\n'
-  +'EXACT SYNC (no early, no late): choose 15-40 segments (more only if completeness needs it), chronological, never overlapping, each 6-60 seconds. Each segment MUST give start_id and end_id = the transcript IDs whose action the narration describes, plus start/end = those IDs timestamps. Narration of a segment contains ONLY what happens inside its own IDs — never preview the next scene, never repeat the previous one. Narration length per segment: about (end-start) x 14 to x 19 characters (spoken at ~17 chars/sec), so the fixed-speed voice starts and ends with that exact action. Total narration guide about '+(target*17)+' characters; longer is allowed for a complete ending, a short recap that loses the story is not.\n'
+  +'EXACT SYNC (no early, no late): choose 15-40 segments (more only if completeness needs it), chronological, never overlapping, each 6-60 seconds. Each segment MUST give start_id and end_id = the transcript IDs whose action the narration describes, plus start/end = those IDs timestamps. Narration of a segment contains ONLY what happens inside its own IDs — never preview the next scene, never repeat the previous one. Narration length per segment: about (end-start) x 14 to x 19 characters (spoken at ~17 chars/sec), so the fixed-speed voice starts and ends with that exact action. Total narration length is decided by story completeness only — no character or duration target.\n'
   +'Also write post details: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE curiosity line, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp.\n'
   +'Return STRICTLY JSON {"segments": [{"act": "hook", "start_id": 1, "end_id": 8, "start": 0, "end": 20, "narration": "..."}, {"act": "payoff", "start_id": 900, "end_id": 920, "start": '+Math.max(0,Math.round(total)-30)+', "end": '+Math.round(total)+', "narration": "...ending..."}], "ending_included": true, "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nTranscript:\n'+inputs;
 }
