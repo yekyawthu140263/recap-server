@@ -54,7 +54,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-28-1300"
+VERSION = "v2026-12-28-1400"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -3714,9 +3714,17 @@ def usage_list(x_owner_code: str = Header("")):
                              {"user": j["user"], "jobs": 0, "completed": 0,
                               "failed": 0, "cancelled": 0, "running": 0,
                               "unknown": 0, "total_duration_sec": 0.0,
-                              "modes": {}, "last_time": 0})
+                              "modes": {}, "mode_stats": {}, "last_time": 0})
         u["jobs"] += 1
         st = j["status"]
+        # v1400: per-mode attempts for the owner summary table
+        # (ထုတ်သည့်အမျိုးအစား column) — all statuses, not completed-only.
+        ms = u["mode_stats"].setdefault(
+            j["mode"], {"jobs": 0, "completed": 0, "failed": 0,
+                        "cancelled": 0, "running": 0, "unknown": 0})
+        ms["jobs"] += 1
+        ms[st if st in ("completed", "failed", "cancelled", "unknown")
+           else "running"] += 1
         if st == "completed":
             u["completed"] += 1
             # Only completed videos count toward video total / modes.
@@ -3731,7 +3739,10 @@ def usage_list(x_owner_code: str = Header("")):
     totals = {k: sum(u[k] for u in users.values())
               for k in ("jobs", "completed", "failed", "cancelled",
                         "running", "unknown")}
-    return {"ok": True, "total_jobs": totals["jobs"],
+    return {"ok": True, "total_users": len(users),
+            "total_duration_sec": round(sum(
+                u["total_duration_sec"] for u in users.values()), 1),
+            "total_jobs": totals["jobs"],
             "total_completed": totals["completed"],
             "total_failed": totals["failed"],
             "total_cancelled": totals["cancelled"],
