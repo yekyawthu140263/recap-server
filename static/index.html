@@ -865,6 +865,14 @@ input[type=range]{accent-color:#4f46e5}
 <div class="note" id="geminiMsg"></div></div>
 </div>
 
+<div class="card"><b style="font-size:20px">👤 အသုံးပြုသူ / မှတ်တမ်း</b>
+<div class="note">နာမည်ကို ဒီ Browser မှာ သိမ်းထားတယ်။ Job လုပ်တိုင်း နာမည်၊ Mode၊ အချိန်၊ Video ကြာချိန်ပဲ မှတ်တယ် — Password / Key မမှတ်ပါ။</div>
+<label class="lab">ကိုယ့်နာမည်</label>
+<input type="text" id="set_user_name" maxlength="40" placeholder="နာမည်ထည့်ပါ">
+<button class="btn primary" id="userNameSave" style="width:100%;margin-top:10px">နာမည် သိမ်းမယ်</button>
+<button class="btn" id="usageBtn" style="width:100%;margin-top:10px">📊 ဘယ်သူ ဘယ်လောက်သုံးလဲ ကြည့်မယ်</button>
+<div class="note" id="usageMsg"></div><div id="usageList"></div></div>
+
 <div class="card"><b style="font-size:20px">သိုလှောင်ခန်း</b>
 <div class="note">Browser ထဲမှာ သိမ်းထားတဲ့ Settings / Logo / Key တွေ နေရာဘယ်လောက်ယူထားလဲ။</div>
 <div class="storegrid">
@@ -876,9 +884,16 @@ input[type=range]{accent-color:#4f46e5}
 <div class="note">API Key တွေကိုတော့ အပေါ်က ဖျက်မည် ခလုတ်နဲ့ သီးသန့် ဖျက်ပါ။</div></div>
 </div>
 
+<div id="nameModal" style="display:none;position:fixed;inset:0;background:rgba(10,14,40,.55);z-index:10000;align-items:center;justify-content:center;padding:18px">
+<div style="background:#fff;border-radius:18px;padding:22px;max-width:380px;width:100%">
+<b style="font-size:20px">👋 နာမည်ထည့်ပေးပါ</b>
+<div class="note" style="margin:8px 0">ဘယ်သူ သုံးတယ်ဆိုတာ သိရအောင်ပါ။ တစ်ခါထည့်ရင် ဒီ Browser မှာ သိမ်းထားမယ်။</div>
+<input type="text" id="nameInput" maxlength="40" placeholder="ကိုယ့်နာမည်" style="width:100%;padding:13px;border:1px solid #d8dcf0;border-radius:12px;font-size:16px">
+<button class="btn primary" id="nameSave" style="width:100%;margin-top:12px">သိမ်းပြီး စသုံးမယ်</button>
+</div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0300</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0400</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2081,7 +2096,7 @@ else if(usePreview)fd.append('upload_id',_srvUpId);
 else if(file)fd.append('video',file);
 if(downloadId)fd.append('download_id',downloadId);
 fd.append('translation_mode','manual');fd.append('mode',state.mode);fd.append('long_target_sec',($('long_target_sec')||{}).value||'360');fd.append('long_target_sec',($('long_target_sec')||{}).value||'360');
-fd.append('render_mode',renderModeChoice);
+fd.append('render_mode',renderModeChoice);fd.append('user_name',window.__ysUserName||'');
 fd.append('source_language',settings.source_lang||'auto');
 fd.append('output_language',settings.output_lang||'my');
 fd.append('brand_apply',settings.brand_apply?'1':'0');
@@ -3827,6 +3842,7 @@ async function pfGeminiDirect(prompt,key,lines){
 }
 async function phoneFirstFlow(file){
   currentJob='';
+  try{fetch('/api/usage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_name:window.__ysUserName||'',mode:state.mode,duration_sec:videoDur||0})}).catch(()=>{});}catch(e){}
   const t0=Date.now();
   curFileName=file.name;curFileDur=videoDur||0;
   $('go').disabled=true;$('err').style.display='none';
@@ -4181,7 +4197,31 @@ wireKey('assemblyKey',AKEY,'assemblySave','assemblyTest','assemblyDelete','assem
 wireKey('geminiKey',GKEY,'geminiSave','geminiTest','geminiDelete','geminiMsg','/api/settings/test-gemini','X-Gemini-Key','Gemini');
 $('storeClear').onclick=()=>{if(!confirm('Settings + Logo ရှင်းမလား? (API Key တွေ မပျက်ဘူး)'))return;
 localStorage.removeItem(SET_KEY);localStorage.removeItem(LOGO_KEY);
-settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
+settings={...SET_DEFAULTS};// v0400 user name + usage admin
+window.__ysUserName='';try{window.__ysUserName=localStorage.getItem('ys_user_name')||'';}catch(e){}
+function ysShowNameModal(){const m=$('nameModal');if(m){m.style.display='flex';setTimeout(()=>{try{$('nameInput').focus();}catch(e){}},100);}}
+if(!window.__ysUserName)ysShowNameModal();
+$('nameSave').onclick=()=>{const v=$('nameInput').value.trim();if(!v){alert('နာမည်ထည့်ပါ');return;}
+window.__ysUserName=v.slice(0,40);try{localStorage.setItem('ys_user_name',window.__ysUserName);}catch(e){}
+$('nameModal').style.display='none';const sn=$('set_user_name');if(sn)sn.value=window.__ysUserName;};
+$('nameInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('nameSave').click();});
+{const sn=$('set_user_name');if(sn)sn.value=window.__ysUserName;}
+$('userNameSave').onclick=()=>{const v=$('set_user_name').value.trim();if(!v){alert('နာမည်ထည့်ပါ');return;}
+window.__ysUserName=v.slice(0,40);try{localStorage.setItem('ys_user_name',window.__ysUserName);}catch(e){}
+$('usageMsg').textContent='✅ နာမည် သိမ်းပြီးပြီ — '+window.__ysUserName;};
+$('usageBtn').onclick=async()=>{$('usageMsg').textContent='⏳ မှတ်တမ်း ယူနေဆဲ…';$('usageList').innerHTML='';
+try{const r=await fetch('/api/usage');const d=await r.json();
+if(!d.users||!d.users.length){$('usageMsg').textContent='မှတ်တမ်း မရှိသေးပါ။';return;}
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtT=t=>t?new Date(t*1000).toLocaleString():'-';
+const fmtD=sec=>{sec=Math.round(sec||0);return Math.floor(sec/60)+' မိနစ် '+(sec%60)+' စက္ကန့်';};
+$('usageMsg').textContent='Job စုစုပေါင်း '+d.total_jobs+' ခု (Server restart ဖြစ်ရင် မှတ်တမ်း ပျောက်နိုင်တယ်)';
+$('usageList').innerHTML=d.users.map(u=>'<div style="border:1px solid #e3e7f5;border-radius:12px;padding:12px;margin-top:10px"><b>'+esc(u.user)+'</b> — '+u.jobs+' Job<br><span class="note">Video စုစုပေါင်း '+fmtD(u.total_duration_sec)+' · '+
+Object.entries(u.modes).map(([m,c])=>esc(m)+' '+c).join(' · ')+'<br>နောက်ဆုံးသုံး '+fmtT(u.last_time)+'</span></div>').join('')+
+'<div class="note" style="margin-top:12px"><b>နောက်ဆုံး Job များ</b></div>'+
+d.recent.slice(0,20).map(r=>'<div class="note">'+fmtT(r.time)+' · '+esc(r.user)+' · '+esc(r.mode)+' · '+fmtD(r.duration_sec)+'</div>').join('');
+}catch(e){$('usageMsg').textContent='❌ မှတ်တမ်း ယူမရပါ — Server နိုးနေလား စစ်ပါ။';}};
+syncSettingsUI();applyDefaults();};
 syncSettingsUI();applyDefaults();
 
 
