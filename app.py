@@ -14,6 +14,8 @@ import asyncio
 import contextlib
 import gc
 import hashlib
+import hmac
+import secrets
 import json
 import os
 import re
@@ -51,7 +53,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-28-0400"
+VERSION = "v2026-12-28-0500"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -59,6 +61,30 @@ JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
 # Only user name + mode + time + video duration — never passwords/keys.
 USAGE_FILE = Path(os.environ.get("RECAP_USAGE_FILE", JOBS_DIR / "_usage" / "usage.jsonl"))
 _usage_lock = threading.Lock()
+# v0500: usage list is owner-only. Server enforces it (not just hidden UI):
+# GET /api/usage needs header X-Owner-Code. Code source, in order:
+# 1) env RECAP_OWNER_CODE (durable on Render — preferred), else
+# 2) first code claimed in Settings, stored only as salted hash beside the
+#    usage log (lost on Render free restart; env code survives).
+OWNER_CODE_FILE = USAGE_FILE.parent / "owner_code.json"
+OWNER_NAME = os.environ.get("RECAP_OWNER_NAME", "ရဲကျော်သူ").strip()
+
+def _owner_code_is_set() -> bool:
+    return bool(os.environ.get("RECAP_OWNER_CODE", "").strip()) or OWNER_CODE_FILE.exists()
+
+def _check_owner_code(code: str) -> bool:
+    code = str(code or "").strip()
+    if not code:
+        return False
+    env_code = os.environ.get("RECAP_OWNER_CODE", "").strip()
+    if env_code:
+        return hmac.compare_digest(code, env_code)
+    try:
+        rec = json.loads(OWNER_CODE_FILE.read_text(encoding="utf-8"))
+        digest = hashlib.sha256((rec["salt"] + code).encode("utf-8")).hexdigest()
+        return hmac.compare_digest(digest, rec["hash"])
+    except Exception:
+        return False
 
 def _clean_user_name(name) -> str:
     n = re.sub(r"[\x00-\x1f\x7f]", "", str(name or "")).strip()[:40]
@@ -3376,8 +3402,35 @@ async def usage_log(payload: dict):
                payload.get("duration_sec"), source="phone")
     return {"ok": True}
 
+@app.post("/api/usage/set-owner-code")
+async def usage_set_owner_code(payload: dict):
+    """Claim the owner code once (only when env RECAP_OWNER_CODE is unset).
+    After it is set this endpoint refuses — nobody can replace the code."""
+    if os.environ.get("RECAP_OWNER_CODE", "").strip():
+        raise HTTPException(400, "Owner code ကို Server (env) မှာ သတ်မှတ်ပြီးသားပါ — အဲဒီ code နဲ့ ဝင်ပါ။")
+    if OWNER_CODE_FILE.exists():
+        raise HTTPException(400, "Owner code သတ်မှတ်ပြီးသားပါ — code အမှန်နဲ့ ဝင်ပါ။")
+    if _clean_user_name(payload.get("user_name")) != OWNER_NAME:
+        raise HTTPException(403, "ပိုင်ရှင်ပဲ Owner code သတ်မှတ်လို့ရပါတယ်။")
+    code = str(payload.get("code") or "").strip()
+    if len(code) < 6:
+        raise HTTPException(400, "Owner code ကို အနည်းဆုံး ၆ လုံး ထားပါ။")
+    salt = secrets.token_hex(16)
+    rec = {"salt": salt,
+           "hash": hashlib.sha256((salt + code).encode("utf-8")).hexdigest()}
+    with _usage_lock:
+        if OWNER_CODE_FILE.exists():  # re-check under lock: first claim wins
+            raise HTTPException(400, "Owner code သတ်မှတ်ပြီးသားပါ — code အမှန်နဲ့ ဝင်ပါ။")
+        OWNER_CODE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        OWNER_CODE_FILE.write_text(json.dumps(rec), encoding="utf-8")
+    return {"ok": True, "message": "✅ Owner code သတ်မှတ်ပြီးပြီ — ဒီ code ကို မှတ်ထားပါ၊ တခြားသူကို မပေးပါနဲ့။"}
+
 @app.get("/api/usage")
-def usage_list():
+def usage_list(x_owner_code: str = Header("")):
+    if not _owner_code_is_set():
+        raise HTTPException(403, "Owner code မသတ်မှတ်ရသေးပါ — ပိုင်ရှင်က Settings မှာ အရင် သတ်မှတ်ပါ။")
+    if not _check_owner_code(x_owner_code):
+        raise HTTPException(403, "🔒 ပိုင်ရှင်ပဲ ကြည့်လို့ရပါတယ် — Owner code အမှန် ထည့်ပါ။")
     recs = _read_usage()
     users = {}
     for r in recs:
@@ -3402,7 +3455,7 @@ def health():
             "whisper_loaded": _whisper_model is not None,
             "whisper_model": WHISPER_MODEL,
             "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS, "settings": True, "assemblyai": True, "brand_logo": True, "phone_render": True, "phone_first": True, "result_page": True,
-            "voices": VOICE_LABELS, "clone_server": True,
+            "voices": VOICE_LABELS, "clone_server": True, "usage_owner_only": True, "usage_owner_set": _owner_code_is_set(),
             "clone_base": CLONE_BASE, "clone_strict": True, "clone_chunk_chars": CLONE_CHUNK_CHARS, "clone_workers": CLONE_WORKERS, "max_upload_mb": MAX_UPLOAD_MB, "long_max_upload_mb": LONG_MAX_UPLOAD_MB, "ratios": list(RATIOS) + ["original"],
             "fits": FITS, "modes": MODES,
             "output_qualities": {k: {"label": v["label"], "preset": v["preset"], "crf": v["crf"], "ratios": v["ratios"]} for k, v in OUTPUT_QUALITIES.items()}, "sub_fonts": list(SUB_FONTS), "encoder": detect_encoder()}
