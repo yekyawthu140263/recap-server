@@ -49,7 +49,7 @@ textarea{min-height:150px;font-size:14px}
 #pv{z-index:1}
 .phone.cropfull{aspect-ratio:var(--src-aspect,16/9);max-height:none;min-height:0}
 .phone.cropfull video,.phone.cropfull #pvFrame{object-fit:contain;background:#000}
-.wm{position:absolute;z-index:2;inset:0;display:flex;align-items:center;justify-content:center;color:#ffffff66;font-weight:800;letter-spacing:2px;pointer-events:none}
+.wm{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);color:#ffffff66;font-weight:800;letter-spacing:2px;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;white-space:nowrap;padding:6px 10px;border:1.5px dashed rgba(255,255,255,.7);border-radius:999px;background:rgba(0,0,0,.25)}
 .subbox{position:absolute;width:84%;border:2px dashed #facc15;color:#facc15;text-align:center;font-weight:700;padding:6px 2px;background:#0006;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;z-index:4}
 .cropbox{position:absolute;border:3px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.62);cursor:move;touch-action:none;z-index:5;display:none}
 .cropbar{display:none;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:12px}
@@ -323,7 +323,7 @@ body{font-size:14px;padding-bottom:78px;background:#f3f4f8}
 #editorName{font-size:14px!important}
 #changeVideo{padding:6px 9px!important;font-size:12px!important}
 .phone{width:min(64vw,260px,30vh);max-height:54vh;border-radius:16px}
-.phone.cropfull{width:min(92vw,420px);max-height:54vh}
+.phone.cropfull{width:min(86vw,420px);max-height:52vh;margin:0 auto}
 .side{top:8px;gap:8px}.round{width:38px;height:38px;font-size:15px}.round small{font-size:7px}
 .playbar{margin-top:8px;padding:6px 10px;gap:8px;font-size:12px;border-radius:999px}
 .playbar .btn{padding:2px;font-size:16px}
@@ -578,6 +578,11 @@ input[type=range]{accent-color:#4f46e5}
     <div class="sl"><button data-t="watermark_opacity" data-d="-1">−</button>
     <input type="range" id="watermark_opacity" min="0" max="100" step="1" value="25">
     <button data-t="watermark_opacity" data-d="1">＋</button></div>
+    <label class="lab">Watermark ပုံစံ</label>
+    <div class="seg" id="wmModeSeg">
+      <button data-v="fixed" class="on">📌 နေရာချ ဆွဲရွေ့</button><button data-v="moving">↘ ထောင့်ဖြတ် ရွေ့နေ</button>
+    </div>
+    <div class="note" id="wmModeNote">Preview မှာ Watermark ကို လက်နဲ့ ဖိဆွဲပြီး ဘယ်/ညာ ကိုယ်ထားချင်တဲ့နေရာ ထားပါ — သိမ်းထားပြီး Render မှာ အဲ့နေရာပဲ ပေါ်မယ်။</div>
 
     <hr style="border:0;border-top:1px solid #e5e7eb;margin:18px 0">
     <b>🛡️ Copyright ကာကွယ်</b>
@@ -873,7 +878,7 @@ input[type=range]{accent-color:#4f46e5}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0200</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0300</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1327,7 +1332,7 @@ if(v){
 const $=id=>document.getElementById(id);
 let downloadId='', blurCount=0, currentJob='';
 const state={mode:'pro',ratio:'9:16',ratioChosen:false,sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.80},
-autoCaption:true,blurBox:{enabled:true,x:0,y:0.70,w:1,h:0.12}}; // full-width default over original subtitles
+autoCaption:true,wm_mode:'fixed',wm_pos:{x:0.5,y:0.5},blurBox:{enabled:true,x:0,y:0.70,w:1,h:0.12}}; // full-width default over original subtitles
 let objUrl=''; let videoDur=0, customFontFamily='';
 function getVideoFile(){return (window.__ysStableOk&&window.__ysStableFile)||null;}
 function friendlyErr(m){m=String(m||'');
@@ -1341,7 +1346,7 @@ let srcW=0,srcH=0,frameUrl='',frameFor='',frameBusy=false,previewUploadId='',pre
 let serverUploadId='',serverUploadKey='',emergencyPromise=null,emergencyKey='',emergencyPct=0; // v3500 safety upload // translation: manual Copy/Paste via Gemini only
 function segWire(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(b.dataset.v);});}
-segWire('subAlignSeg',v=>{state.sub_align=v;state.sub_pos.x=v==='left'?0.08:v==='right'?0.92:0.5;syncSubPrev();});
+segWire('subAlignSeg',v=>{state.sub_align=v;state.sub_pos.x=v==='left'?0.08:v==='right'?0.92:0.5;if(window.saveCaptionPos)saveCaptionPos();syncSubPrev();});
 segWire('ratioSeg',v=>{state.ratio=v;state.ratioChosen=(v!=='original');$('ratioBadge').textContent=v==='original'?'မူရင်း':v;/* keep crop: corners/logos already cut out; new ratio canvas is filled around it with Blur background */if(state.crop&&v!=='original')$('fit').value='blur';applyPreviewMode();renderCrop();summary();updateEta();});
 $('modes').querySelectorAll('.mode').forEach(m=>m.onclick=()=>{
 $('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.classList.add('on');state.mode=m.dataset.v;const _lw=$('longTargetWrap');if(_lw)_lw.style.display=state.mode==='long'?'block':'none';setVideoDuration(videoDur);if(typeof settings!=='undefined'){settings.mode=state.mode;try{localStorage.setItem('ys_settings_v1',JSON.stringify(settings));}catch(e){}}summary();});
@@ -1391,8 +1396,19 @@ $('blurFull').onclick=()=>{const b=state.blurBox;b.enabled=true;$('blurOn').clas
 if(b.w>=0.999&&b.x<=0.001){b.w=0.92;b.x=0.04;}else{b.w=1;b.x=0;}
 syncBlurPrev();summary();};
 $('wmOn').onclick=()=>{$('wmOn').classList.toggle('on');syncWm();summary();};
-try{state.autoCaption=localStorage.getItem('ys_auto_caption')!=='0';}catch(e){}
+try{state.autoCaption=localStorage.getItem('ys_auto_caption')!=='0';
+const _cp=JSON.parse(localStorage.getItem('ys_caption_pos')||'null');
+if(_cp&&isFinite(_cp.x)&&isFinite(_cp.y)){state.sub_pos={x:Math.min(1,Math.max(0,_cp.x)),y:Math.min(1,Math.max(0,_cp.y))};
+if(_cp.align)state.sub_align=_cp.align;}
+const _wp=JSON.parse(localStorage.getItem('ys_wm_pos')||'null');
+if(_wp&&isFinite(_wp.x)&&isFinite(_wp.y))state.wm_pos={x:Math.min(1,Math.max(0,_wp.x)),y:Math.min(1,Math.max(0,_wp.y))};
+state.wm_mode=localStorage.getItem('ys_wm_mode')==='moving'?'moving':'fixed';}catch(e){}
+function saveCaptionPos(){try{localStorage.setItem('ys_caption_pos',JSON.stringify({x:state.sub_pos.x,y:state.sub_pos.y,align:state.sub_align}));}catch(e){}}
+function saveWmPos(){try{localStorage.setItem('ys_wm_pos',JSON.stringify(state.wm_pos));
+localStorage.setItem('ys_wm_mode',state.wm_mode);}catch(e){}}
 $('autoCaptionOn').classList.toggle('on',state.autoCaption);
+document.querySelectorAll('#subAlignSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===state.sub_align));
+$('sub_bottom_pct').value=Math.round(Math.min(92,Math.max(2,(1-state.sub_pos.y)*100)));
 $('autoCaptionOn').onclick=()=>{state.autoCaption=!state.autoCaption;
 $('autoCaptionOn').classList.toggle('on',state.autoCaption);
 try{localStorage.setItem('ys_auto_caption',state.autoCaption?'1':'0');}catch(e){}
@@ -1417,7 +1433,7 @@ syncSubPrev();syncWm();syncCopyrightPrev();}
 ['voice_speed_60','pitch','watermark_size','watermark_opacity','sub_size','sub_outline',
 'zoom','video_speed_pct','brightness','contrast','saturation','hue']
 .forEach(id=>$(id).oninput=syncSliders);
-$('sub_bottom_pct').oninput=()=>{state.sub_pos.y=1-Number($('sub_bottom_pct').value)/100;syncSliders();};
+$('sub_bottom_pct').oninput=()=>{state.sub_pos.y=1-Number($('sub_bottom_pct').value)/100;saveCaptionPos();syncSliders();};
 // Blur-cover box sliders (+/− buttons dispatch 'input' too): width/height/left/bottom
 $('blur_width_pct').oninput=()=>{const b=state.blurBox;b.w=Number($('blur_width_pct').value)/100;
 b.x=Math.min(b.x,1-b.w);syncSliders();};
@@ -1457,10 +1473,18 @@ const vr=videoRect();el.style.display='block';
 el.style.left=(vr.x+b.x*vr.w)+'px';el.style.top=(vr.y+b.y*vr.h)+'px';
 el.style.right='auto';el.style.bottom='auto';
 el.style.width=(b.w*vr.w)+'px';el.style.height=(b.h*vr.h)+'px';}
-function syncWm(){$('wmPrev').style.display=$('wmOn').classList.contains('on')?'flex':'none';
-$('wmPrev').textContent=$('watermark_text').value||'Y&SRECAP';
-$('wmPrev').style.fontSize=Math.max(10,Math.round($('watermark_size').value*0.5))+'px';
-$('wmPrev').style.opacity=$('watermark_opacity').value/100;}
+function syncWm(){const el=$('wmPrev');
+el.style.display=$('wmOn').classList.contains('on')?'block':'none';
+el.textContent=$('watermark_text').value||'Y&SRECAP';
+el.style.fontSize=Math.max(10,Math.round($('watermark_size').value*0.5))+'px';
+el.style.opacity=$('watermark_opacity').value/100;
+if(state.wm_mode==='moving'){el.style.left='18%';el.style.top='10%';el.style.cursor='default';}
+else{el.style.left=(state.wm_pos.x*100)+'%';el.style.top=(state.wm_pos.y*100)+'%';el.style.cursor='move';}
+document.querySelectorAll('#wmModeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===state.wm_mode));
+const n=$('wmModeNote');if(n)n.textContent=state.wm_mode==='moving'?
+'↘ Watermark က ဘယ်အပေါ်ထောင့်ကနေ ညာအောက်ထောင့်ထိ ထောင့်ဖြတ် ရွေ့နေပြီး ပြန်တက်လာမယ် (၈ စက္ကန့် တစ်ကြောင်း)။':
+'Preview မှာ Watermark ကို လက်နဲ့ ဖိဆွဲပြီး ဘယ်/ညာ ကိုယ်ထားချင်တဲ့နေရာ ထားပါ — သိမ်းထားပြီး Render မှာ အဲ့နေရာပဲ ပေါ်မယ်။';}
+segWire('wmModeSeg',v=>{state.wm_mode=v;saveWmPos();syncWm();summary();});
 $('watermark_text').oninput=syncWm;
 // subtitle swatches
 function wireSwatches(id,inputId){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{
@@ -1550,7 +1574,9 @@ const blurBg=!state.cropMode&&$('fit').value==='blur';
 ph.classList.toggle('blurbg',blurBg);syncBlurBgSrc();
 [v,im,$('pvBg'),$('pvFrameBg')].forEach(el=>{if(el){el.style.left='';el.style.top='';el.style.width='';el.style.height='';el.style.right='';el.style.bottom='';el.style.clipPath='';el.style.transform='';}});
 const _ar=state.cropMode?(srcW&&srcH?srcW/srcH:16/9):({'9:16':9/16,'3:4':3/4,'1:1':1,'4:5':4/5,'16:9':16/9}[state.ratio]||(srcW&&srcH?srcW/srcH:9/16));
-ph.style.width='min(100%,'+Math.round(62*_ar*10)/10+'vh,'+(state.ratio==='16:9'?'620px':'360px')+')';
+ph.style.width=state.cropMode?('min(86vw,'+Math.round(52*_ar*10)/10+'vh,420px)'):
+'min(100%,'+Math.round(62*_ar*10)/10+'vh,'+(state.ratio==='16:9'?'620px':'360px')+')';
+ph.style.maxHeight=state.cropMode?'52vh':'';
 if(state.cropMode){ // ENTIRE original frame, contain, no clipping
 ph.style.aspectRatio=''; // CSS var --src-aspect takes over
 v.style.objectFit='contain';im.style.objectFit='contain';
@@ -1928,7 +1954,7 @@ $('cropBtn').classList.add('on');$('blurBtn').classList.remove('on');
 $('cropHint').style.display='block';
 $('cropHint').textContent='နေရာကို ဆွဲ၍ ရွေးပါ — အကွက်ကို ဆွဲရွှေ့၊ အပေါ်/အောက်/ဘယ်/ညာ အလယ်ခလုတ်တွေကို ဆွဲရင် အဲ့ဘက်ပဲ ဖြတ်မယ် (ဘေးတွေ မပါဘူး)၊ ထောင့်လေးခုက နှစ်ဘက်လုံး ချိန်လို့ရတယ်။ ဖြတ်ယူမှု ဖျက် = မူရင်းအပြည့်၊ ထောင့်က Logo/စာတန်းတွေ ဖြတ်ထုတ်ပါ။ ပြီးပြီ နှိပ်ရင် ရွေးထားတဲ့ 1:1/3:4/9:16/16:9 Size ထဲမှာ ဖြတ်ထားတဲ့ပုံကို Blur နောက်ခံနဲ့ ဖြည့်ပြမယ်။';
 applyPreviewMode(); // full original frame (contain), then box over it
-$('previewCard').scrollIntoView({behavior:'smooth'});}
+$('previewCard').scrollIntoView({behavior:'smooth',block:'start'});}
 function exitCropMode(){state.cropMode=false;$('cropHint').style.display='none';$('cropBar').style.display='none';
 applyPreviewMode();} // back to ratio preview, crop applied visually
 window.addEventListener('resize',renderCrop);
@@ -1973,8 +1999,18 @@ state.sub_align==='right'?(left+drag.w)/ph.width:cx;
 state.sub_pos.y=bottom/ph.height;
 $('sub_bottom_pct').value=Math.round(Math.min(92,Math.max(2,(1-state.sub_pos.y)*100)));
 $('subBottomVal').textContent=$('sub_bottom_pct').value+'%';
-syncSubPrev();});
-['pointerup','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>drag=null));})();
+saveCaptionPos();syncSubPrev();});
+['pointerup','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>{drag=null;saveCaptionPos();}));})();
+// ---- Watermark drag (fixed mode) ----
+(function(){const el=$('wmPrev');let drag=null;
+el.addEventListener('pointerdown',e=>{if(state.wm_mode==='moving')return;e.preventDefault();e.stopPropagation();el.setPointerCapture(e.pointerId);
+const ph=$('phone').getBoundingClientRect(),r=el.getBoundingClientRect();
+drag={dx:e.clientX-(r.left+r.width/2),dy:e.clientY-(r.top+r.height/2),ph:ph};});
+el.addEventListener('pointermove',e=>{if(!drag)return;e.preventDefault();
+state.wm_pos.x=Math.min(0.98,Math.max(0.02,(e.clientX-drag.dx-drag.ph.left)/drag.ph.width));
+state.wm_pos.y=Math.min(0.98,Math.max(0.02,(e.clientY-drag.dy-drag.ph.top)/drag.ph.height));
+saveWmPos();syncWm();});
+['pointerup','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>{drag=null;saveWmPos();}));})();
 // ---- Blur-cover box drag / corner resize (finger + mouse) ----
 (function(){const el=$('blurPrev');let drag=null;
 el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();
@@ -2076,6 +2112,8 @@ fd.append('blur_x',state.blurBox.x.toFixed(4));fd.append('blur_y',state.blurBox.
 fd.append('blur_w',state.blurBox.w.toFixed(4));fd.append('blur_h',state.blurBox.h.toFixed(4));
 fd.append('auto_caption',state.autoCaption?'1':'0');
 fd.append('watermark_on',$('wmOn').classList.contains('on')?'1':'0');
+fd.append('watermark_mode',state.wm_mode);
+fd.append('watermark_x',state.wm_pos.x.toFixed(4));fd.append('watermark_y',state.wm_pos.y.toFixed(4));
 return fd;};
 curFileName=file?file.name:($('editorName').textContent||'Link Video');
 curFileDur=videoDur||pv.duration||0;
@@ -2779,7 +2817,17 @@ async function startPhoneRender(job){
         ctx.globalAlpha=Number(o.watermark_opacity||25)/100;
         ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
         ctx.font='800 '+Math.max(14,(o.watermark_size||30)*scale*1.6)+'px sans-serif';
-        ctx.fillText(o.watermark_text,W/2,H/2);ctx.restore();
+        const tw=ctx.measureText(o.watermark_text).width,th=Math.max(14,(o.watermark_size||30)*scale*1.6);
+        let wx=W/2,wy=H/2;
+        if(o.watermark_mode==='moving'){
+          const t=((piece&&piece.out_start)||0)+(local||0);
+          const tri=1-Math.abs((t%16)-8)/8;
+          wx=12+tw/2+tri*(W-tw-24);wy=12+th/2+tri*(H-th-24);
+        }else if(o.watermark_x>=0&&o.watermark_y>=0){
+          wx=Math.min(Math.max(o.watermark_x*W,tw/2),W-tw/2);
+          wy=Math.min(Math.max(o.watermark_y*H,th/2),H-th/2);
+        }
+        ctx.fillText(o.watermark_text,wx,wy);ctx.restore();
       }
       // Logo top-right
       if(logoImg){
@@ -3635,6 +3683,7 @@ function pfOptions(){
   o.blur_x=state.blurBox.x;o.blur_y=state.blurBox.y;
   o.blur_w=state.blurBox.w;o.blur_h=state.blurBox.h;
   o.watermark_on=$('wmOn').classList.contains('on')?'1':'0';
+  o.watermark_mode=state.wm_mode;o.watermark_x=state.wm_pos.x.toFixed(4);o.watermark_y=state.wm_pos.y.toFixed(4);
   o.auto_caption=state.autoCaption?'1':'0';
   return o;
 }
