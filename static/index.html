@@ -870,8 +870,15 @@ input[type=range]{accent-color:#4f46e5}
 <label class="lab">ကိုယ့်နာမည်</label>
 <input type="text" id="set_user_name" maxlength="40" placeholder="နာမည်ထည့်ပါ">
 <button class="btn primary" id="userNameSave" style="width:100%;margin-top:10px">နာမည် သိမ်းမယ်</button>
-<button class="btn" id="usageBtn" style="width:100%;margin-top:10px">📊 ဘယ်သူ ဘယ်လောက်သုံးလဲ ကြည့်မယ်</button>
-<div class="note" id="usageMsg"></div><div id="usageList"></div></div>
+<label class="lab">🔒 Owner code (ပိုင်ရှင်ပဲ မြင်ရမယ်)</label>
+<input type="password" id="ownerCode" placeholder="Owner code ထည့်ပါ" autocomplete="off">
+<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+<button class="btn primary" id="ownerUnlock" style="flex:1">🔓 ဖွင့်ကြည့်မယ်</button>
+<button class="btn" id="ownerSetCode" style="flex:1">Owner code သတ်မှတ်မယ်</button>
+<button class="btn danger" id="ownerLock" style="flex:1;display:none">🔒 ပြန်ပိတ်မယ်</button></div>
+<div class="note">မှတ်တမ်းစာရင်းကို Owner code အမှန်ထည့်တဲ့ ပိုင်ရှင်ပဲ မြင်ရတယ် — တခြားသူတွေ မမြင်ရပါ။ Code ကို တခြားသူကို မပေးပါနဲ့။</div>
+<button class="btn" id="usageBtn" style="width:100%;margin-top:10px;display:none">📊 ဘယ်သူ ဘယ်လောက်သုံးလဲ ကြည့်မယ်</button>
+<div class="note" id="usageMsg"></div><div id="usageList" style="display:none"></div></div>
 
 <div class="card"><b style="font-size:20px">သိုလှောင်ခန်း</b>
 <div class="note">Browser ထဲမှာ သိမ်းထားတဲ့ Settings / Logo / Key တွေ နေရာဘယ်လောက်ယူထားလဲ။</div>
@@ -893,7 +900,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0400</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0500</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -4197,7 +4204,8 @@ wireKey('assemblyKey',AKEY,'assemblySave','assemblyTest','assemblyDelete','assem
 wireKey('geminiKey',GKEY,'geminiSave','geminiTest','geminiDelete','geminiMsg','/api/settings/test-gemini','X-Gemini-Key','Gemini');
 $('storeClear').onclick=()=>{if(!confirm('Settings + Logo ရှင်းမလား? (API Key တွေ မပျက်ဘူး)'))return;
 localStorage.removeItem(SET_KEY);localStorage.removeItem(LOGO_KEY);
-settings={...SET_DEFAULTS};// v0400 user name + usage admin
+settings={...SET_DEFAULTS};syncSettingsUI();applyDefaults();};
+// v0500 user name + owner-only usage admin (top-level wiring)
 window.__ysUserName='';try{window.__ysUserName=localStorage.getItem('ys_user_name')||'';}catch(e){}
 function ysShowNameModal(){const m=$('nameModal');if(m){m.style.display='flex';setTimeout(()=>{try{$('nameInput').focus();}catch(e){}},100);}}
 if(!window.__ysUserName)ysShowNameModal();
@@ -4209,19 +4217,38 @@ $('nameInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('nameSave').c
 $('userNameSave').onclick=()=>{const v=$('set_user_name').value.trim();if(!v){alert('နာမည်ထည့်ပါ');return;}
 window.__ysUserName=v.slice(0,40);try{localStorage.setItem('ys_user_name',window.__ysUserName);}catch(e){}
 $('usageMsg').textContent='✅ နာမည် သိမ်းပြီးပြီ — '+window.__ysUserName;};
-$('usageBtn').onclick=async()=>{$('usageMsg').textContent='⏳ မှတ်တမ်း ယူနေဆဲ…';$('usageList').innerHTML='';
-try{const r=await fetch('/api/usage');const d=await r.json();
-if(!d.users||!d.users.length){$('usageMsg').textContent='မှတ်တမ်း မရှိသေးပါ။';return;}
+let ysOwnerCode='';try{ysOwnerCode=localStorage.getItem('ys_owner_code')||'';}catch(e){}
+function ysOwnerUI(unlocked){$('usageBtn').style.display=unlocked?'':'none';
+$('ownerLock').style.display=unlocked?'':'none';
+if(!unlocked){$('usageList').style.display='none';$('usageList').innerHTML='';}}
+async function ysLoadUsage(code){$('usageMsg').textContent='⏳ မှတ်တမ်း ယူနေဆဲ…';
+try{const r=await fetch('/api/usage',{headers:{'X-Owner-Code':code}});const d=await r.json();
+if(!r.ok){ysOwnerUI(false);$('usageMsg').textContent='🔒 '+(d.detail||'Owner code မှားနေပါတယ်။');return false;}
+ysOwnerCode=code;try{localStorage.setItem('ys_owner_code',code);}catch(e){}
+ysOwnerUI(true);
+if(!d.users||!d.users.length){$('usageMsg').textContent='မှတ်တမ်း မရှိသေးပါ။';$('usageList').style.display='none';return true;}
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtT=t=>t?new Date(t*1000).toLocaleString():'-';
 const fmtD=sec=>{sec=Math.round(sec||0);return Math.floor(sec/60)+' မိနစ် '+(sec%60)+' စက္ကန့်';};
 $('usageMsg').textContent='Job စုစုပေါင်း '+d.total_jobs+' ခု (Server restart ဖြစ်ရင် မှတ်တမ်း ပျောက်နိုင်တယ်)';
+$('usageList').style.display='';
 $('usageList').innerHTML=d.users.map(u=>'<div style="border:1px solid #e3e7f5;border-radius:12px;padding:12px;margin-top:10px"><b>'+esc(u.user)+'</b> — '+u.jobs+' Job<br><span class="note">Video စုစုပေါင်း '+fmtD(u.total_duration_sec)+' · '+
 Object.entries(u.modes).map(([m,c])=>esc(m)+' '+c).join(' · ')+'<br>နောက်ဆုံးသုံး '+fmtT(u.last_time)+'</span></div>').join('')+
 '<div class="note" style="margin-top:12px"><b>နောက်ဆုံး Job များ</b></div>'+
 d.recent.slice(0,20).map(r=>'<div class="note">'+fmtT(r.time)+' · '+esc(r.user)+' · '+esc(r.mode)+' · '+fmtD(r.duration_sec)+'</div>').join('');
-}catch(e){$('usageMsg').textContent='❌ မှတ်တမ်း ယူမရပါ — Server နိုးနေလား စစ်ပါ။';}};
-syncSettingsUI();applyDefaults();};
+return true;
+}catch(e){$('usageMsg').textContent='❌ မှတ်တမ်း ယူမရပါ — Server နိုးနေလား စစ်ပါ။';return false;}}
+$('usageBtn').onclick=()=>ysLoadUsage(ysOwnerCode);
+$('ownerUnlock').onclick=()=>{const c=$('ownerCode').value.trim();if(!c){alert('Owner code ထည့်ပါ');return;}ysLoadUsage(c);};
+$('ownerSetCode').onclick=async()=>{const c=$('ownerCode').value.trim();
+if(c.length<6){alert('Owner code ကို အနည်းဆုံး ၆ လုံး ထားပါ');return;}
+try{const r=await fetch('/api/usage/set-owner-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_name:window.__ysUserName||'',code:c})});
+const d=await r.json();if(!r.ok){$('usageMsg').textContent='🔒 '+(d.detail||'သတ်မှတ်လို့ မရပါ။');return;}
+$('usageMsg').textContent=d.message||'✅ Owner code သတ်မှတ်ပြီးပြီ။';ysLoadUsage(c);
+}catch(e){$('usageMsg').textContent='❌ Server ဆက်သွယ်လို့ မရပါ။';}};
+$('ownerLock').onclick=()=>{ysOwnerCode='';try{localStorage.removeItem('ys_owner_code');}catch(e){}
+$('ownerCode').value='';ysOwnerUI(false);$('usageMsg').textContent='🔒 ပိတ်ပြီးပြီ — Owner code ထည့်မှ ပြန်မြင်ရမယ်။';};
+if(ysOwnerCode){$('ownerCode').value=ysOwnerCode;ysOwnerUI(true);}else ysOwnerUI(false);
 syncSettingsUI();applyDefaults();
 
 
