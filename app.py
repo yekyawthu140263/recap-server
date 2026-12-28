@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-27-0700"
+VERSION = "v2026-12-28-0100"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -193,7 +193,7 @@ OUTPUT_QUALITIES = {
     "hd": {"label": "🎬 HD (1080)", "preset": "veryfast", "crf": 23, "fps": 30,
            "ratios": RATIOS, "max_long_side": 1920},
 }
-MODES = ("pro", "long", "subtitle")
+MODES = ("pro", "long", "dialogue", "subtitle")
 LEGACY_MODES = {"ai": "pro", "script": "pro"}
 
 
@@ -1202,6 +1202,7 @@ def build_translation_prompt(lines: list[dict], mode: str = "pro", source_langua
         for l in lines)
     mode_note = {
         "pro": " PRO MODE: same faithful line-by-line sync; only the title/caption may use stronger hooks.",
+        "dialogue": " AI DIALOGUE MODE: translate as the character speaking directly in first person (direct dialogue dub, NOT third-person narration, no 'he said'), natural spoken line the actor would say at that moment. Original background music/sound is kept under your voice; original dialogue is ducked/removed.",
         "subtitle": " SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions. The ORIGINAL audio is kept and timing is unchanged — subtitles only, no narration voice.",
         "script": " SCRIPT MODE: retell in your own words in exact action order, still one line per ID, never previewing later action.",
     }.get(mode, "")
@@ -2564,6 +2565,34 @@ def _overlay_chain(opts: dict, w: int, h: int, cur: str,
     return ";".join(parts)
 
 
+
+def _atempo_chain(factor: float) -> str:
+    """atempo only accepts 0.5-100 in modern ffmpeg but chain for safety."""
+    f=max(0.25,min(8.0,float(factor or 1.0))); parts=[]
+    while f>2.0: parts.append("atempo=2.0"); f/=2.0
+    while f<0.5: parts.append("atempo=0.5"); f/=0.5
+    parts.append(f"atempo={f:.4f}")
+    return ",".join(parts)
+
+def _orig_audio_filter(speak: bool, speed: float, channels: int) -> str:
+    """Dialogue mode original-audio treatment.
+    Non-speaking: full original. Speaking: keep BGM, remove/duck dialogue.
+    Stereo dialogue is usually centre: side signal (L-R) keeps wide BGM
+    and cancels centre voice. Mono cannot separate -> duck to 12%."""
+    tempo=_atempo_chain(speed)
+    if not speak:
+        return f"{tempo},aresample=48000"
+    if channels>=2:
+        return (f"pan=stereo|c0=0.45*c0-0.45*c1|c1=0.45*c0-0.45*c1,"
+                f"highpass=f=80,{tempo},volume=0.85,aresample=48000")
+    return f"{tempo},volume=0.12,aresample=48000"
+
+def _audio_channels(path: Path) -> int:
+    r=run(["ffprobe","-v","error","-select_streams","a:0","-show_entries",
+           "stream=channels","-of","csv=p=0",str(path)],timeout=60)
+    try: return int((r.stdout or "0").strip().splitlines()[0])
+    except Exception: return 0
+
 def render_video(source: Path, title: str, pieces: list[dict], work: Path,
                  out_path: Path, opts: dict, progress_cb=None) -> dict:
     """Sync render: speaking exact, gaps fast-forwarded, original audio 0%.
@@ -2594,7 +2623,9 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
         shutil.copyfile(custom, fonts_dir / custom.name)
     fonts = str(fonts_dir)
     subtitle_mode = opts.get("mode") == "subtitle"
-    src_has_audio = has_audio_stream(source) if subtitle_mode else False
+    dialogue_mode = opts.get("mode") == "dialogue"
+    src_has_audio = has_audio_stream(source) if (subtitle_mode or dialogue_mode) else False
+    src_channels = _audio_channels(source) if dialogue_mode and src_has_audio else 0
     piece_videos, piece_audios = [], []
     cum_out = 0.0  # v2400: cumulative frame allocation (see below)
     for i, p in enumerate(pieces):
@@ -2691,6 +2722,36 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
                          "-threads", "1", "-f", "lavfi", "-i",
                          "anullsrc=r=48000:cl=stereo",
                          "-t", f"{out_dur:.3f}", str(aud_out)])
+        elif dialogue_mode:
+            # Original BGM/background + AI dialogue (speak) / full original (gap)
+            if p["kind"] == "speak":
+                if src_has_audio:
+                    fc=(f"[0:a]{_orig_audio_filter(True, speed, src_channels)},"
+                        f"apad,atrim=duration={out_dur:.3f}[bg];"
+                        f"[1:a]apad,atrim=duration={out_dur:.3f},"
+                        f"afade=t=in:st=0:d=0.02,"
+                        f"afade=t=out:st={max(0.0, out_dur - 0.05):.3f}:d=0.05,"
+                        f"aresample=48000,pan=stereo|c0=c0|c1=c0[voice];"
+                        f"[bg][voice]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                        f"alimiter=limit=0.95[out]")
+                    r = run(["ffmpeg","-nostats","-loglevel","error","-y","-threads","1",
+                             "-ss",f"{p['start']:.3f}","-t",f"{src_dur:.3f}","-i",str(source),
+                             "-i",str(p["audio"]),"-filter_complex",fc,"-map","[out]",
+                             "-ac","2","-ar","48000",str(aud_out)])
+                else:
+                    r = run(["ffmpeg","-nostats","-loglevel","error","-y","-threads","1",
+                             "-i",str(p["audio"]),"-af",f"apad,atrim=duration={out_dur:.3f}",
+                             "-ac","2","-ar","48000",str(aud_out)])
+            else:
+                if src_has_audio:
+                    r = run(["ffmpeg","-nostats","-loglevel","error","-y","-threads","1",
+                             "-ss",f"{p['start']:.3f}","-t",f"{src_dur:.3f}","-i",str(source),
+                             "-map","0:a:0","-af",
+                             f"{_orig_audio_filter(False, speed, src_channels)},apad,atrim=duration={out_dur:.3f}",
+                             "-ac","2","-ar","48000",str(aud_out)])
+                else:
+                    r = run(["ffmpeg","-nostats","-loglevel","error","-y","-threads","1","-f","lavfi","-i",
+                             "anullsrc=r=48000:cl=stereo","-t",f"{out_dur:.3f}",str(aud_out)])
         elif p["kind"] == "speak":
             _tempo = piece_audio_tempo(p)
             af = ((f"atempo={_tempo:.4f}," if abs(_tempo - 1.0) > 0.001 else "")
@@ -2722,7 +2783,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     alist = work / "audios.txt"
     alist.write_text("".join(f"file '{p.name}'\n" for p in piece_audios))
     narration = work / "narration_mix.wav"
-    _af = (f"apad,atrim=duration={total_out:.3f}" if subtitle_mode else
+    _af = (f"apad,atrim=duration={total_out:.3f}" if (subtitle_mode or dialogue_mode) else
            f"dynaudnorm=f=200:g=7:p=0.9:m=5,alimiter=limit=0.89,apad,atrim=duration={total_out:.3f}")  # v2300: loudnorm upsampled to 192k, ~9x slower
     r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-f", "concat", "-safe", "0", "-i", str(alist),
              "-af", _af,
@@ -2781,13 +2842,25 @@ def _write_srt_mp3(work: Path, pieces: list[dict]) -> None:
              str(work / "narration.mp3")])
 
 
-def _build_audio_mix(pieces: list[dict], work: Path) -> Path:
+def _build_audio_mix(pieces: list[dict], work: Path, source: Path | None = None, opts: dict | None = None) -> Path:
     """Narration mix only (no video encode) — phone-render plan audio.
     Same per-piece pad/trim/fade + loudnorm as the server render."""
     audios = []
     for i, pc in enumerate(pieces):
         out_dur = max(0.05, pc["out_dur"])
         aud_out = work / f"piece_{i:03d}.wav"
+        if (opts or {}).get("mode") == "dialogue" and source is not None and has_audio_stream(source):
+            src_dur=max(0.05, pc["end"]-pc["start"]); spd=src_dur/out_dur
+            ch=_audio_channels(source)
+            if pc["kind"]=="speak":
+                fc=(f"[0:a]{_orig_audio_filter(True, spd, ch)},apad,atrim=duration={out_dur:.3f}[bg];"
+                    f"[1:a]apad,atrim=duration={out_dur:.3f},aresample=48000,pan=stereo|c0=c0|c1=c0[voice];"
+                    f"[bg][voice]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[out]")
+                r=run(["ffmpeg","-nostats","-loglevel","error","-y","-threads","1","-ss",f"{pc['start']:.3f}","-t",f"{src_dur:.3f}","-i",str(source),"-i",str(pc["audio"]),"-filter_complex",fc,"-map","[out]","-ac","2","-ar","48000",str(aud_out)])
+            else:
+                r=run(["ffmpeg","-nostats","-loglevel","error","-y","-threads","1","-ss",f"{pc['start']:.3f}","-t",f"{src_dur:.3f}","-i",str(source),"-map","0:a:0","-af",f"{_orig_audio_filter(False, spd, ch)},apad,atrim=duration={out_dur:.3f}","-ac","2","-ar","48000",str(aud_out)])
+            if r.returncode!=0: raise RuntimeError(f"အသံအပိုင်း {i+1} မအောင်မြင်ပါ။")
+            audios.append(aud_out); continue
         if pc["kind"] == "speak":
             _tempo = piece_audio_tempo(pc)
             af = ((f"atempo={_tempo:.4f}," if abs(_tempo - 1.0) > 0.001 else "")
@@ -2811,7 +2884,7 @@ def _build_audio_mix(pieces: list[dict], work: Path) -> Path:
     narration = work / "narration_mix.wav"
     r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1",
              "-f", "concat", "-safe", "0", "-i", str(alist),
-             "-af", f"dynaudnorm=f=200:g=7:p=0.9:m=5,alimiter=limit=0.89,apad,atrim=duration={total_out:.3f}",
+             "-af", (f"apad,atrim=duration={total_out:.3f}" if (opts or {}).get("mode")=="dialogue" else f"dynaudnorm=f=200:g=7:p=0.9:m=5,alimiter=limit=0.89,apad,atrim=duration={total_out:.3f}"),
              "-ar", "48000", str(narration)])
     if r.returncode != 0:
         raise RuntimeError("Narration အသံ ဆက်လို့ မရပါ။")
@@ -2872,6 +2945,7 @@ def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
         "bitrate": 8000000 if quality == "hd" else 2500000,
         "total_out": round(t, 3), "source_width": src_w,
         "source_height": src_h, "pieces": plan_pieces, "options": safe_opts,
+        "dialogue_audio": opts.get("mode")=="dialogue",
         "source_url": f"/api/jobs/{job_id}/source",
         "audio_url": f"/api/jobs/{job_id}/download/narration.mp3",
         "logo_url": (f"/api/jobs/{job_id}/asset/{opts['logo_file']}"
@@ -3055,7 +3129,7 @@ def _finish_job(job_id: str, narration: dict) -> None:
             # Context is KEPT so /server-render fallback stays available.
             set_job(job_id, step_label="📱 ဖုန်း Fast render အတွက် ပြင်နေဆဲ…",
                     percent=80, log=log)
-            _build_audio_mix(pieces, work)
+            _build_audio_mix(pieces, work, source=video, opts=opts)
             _write_srt_mp3(work, pieces)
             plan = _phone_plan(job_id, video, opts, pieces, narration)
             sy = sync_report(pieces, work / "narration_mix.wav")
@@ -4714,6 +4788,7 @@ async def phone_plan(payload: dict):
                        for p in pieces],
             "options": safe_opts, "source_url": "", "phone_first": True,
             "original_audio": subtitle_mode,
+            "dialogue_audio": opts.get("mode")=="dialogue",
             "audio_url": "" if subtitle_mode else
             f"/api/jobs/{job_id}/download/narration.mp3",
             "logo_url": "",
