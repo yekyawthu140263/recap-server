@@ -54,7 +54,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-28-1400"
+VERSION = "v2026-12-29-0100"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1611,6 +1611,17 @@ def build_long_prompt(lines: list[dict], total: float = 0.0,
     inputs = "\n".join(
         f'[{b["start"]:.0f}-{b["end"]:.0f}s | {_ids(b)}] {b["text"]}'
         for b in blocks)
+    all_ids = [i for b in blocks for i in b.get("ids", [])]
+    last_id = all_ids[-1] if all_ids else 0
+    final_ids = []
+    for b in reversed(blocks):
+        if b.get("ids"):
+            final_ids = b["ids"]
+            break
+    fin_lo = final_ids[0] if final_ids else max(1, last_id - 20)
+    fin_hi = final_ids[-1] if final_ids else last_id
+    end_min = int(total * 0.92)
+    q = [int(total * f) for f in (0.25, 0.5, 0.75)]
     lang = ("natural spoken English (English only)"
             if output_language == "en" else
             "natural spoken Burmese (Myanmar script ONLY, no English, "
@@ -1623,19 +1634,27 @@ STORY STRUCTURE (three acts, in this order, chronological):
 1. HOOK (act "hook", FIRST segment): open in the first 5 seconds with a question or a shocking moment, e.g. "သေခါနီးမှ ကိုယ်ချစ်ရတဲ့သူနဲ့ အချစ်ဆုံးသူငယ်ချင်းရဲ့ သစ္စာဖောက်မှုကို သိလိုက်ရရင် ခင်ဗျား ဘာလုပ်မလဲ။" Then bridge with cause: "သူက ဒီလိုမဖြစ်ခင် ဘာဖြစ်ခဲ့တယ်၊ သူ ဘာကြောင့် ဒီလို လုပ်ရတယ်" — he did this BECAUSE these things happened to him before. Anchor the hook to the opening/low-point scene actually shown in its IDs; the question may tease, but do not describe later action that is not in those IDs.
 2. SETUP & EMOTION (act "setup"): who the hero is, his normal life, how he is looked down on / betrayed / suffers — make viewers feel his emotion and low point, not just list facts.
 3. TURNING POINT (act "turning"): the inciting incident and key turning points, power/identity revealed, fighting back — raise the pace with strong words. Condense repetitive middle scenes (repeated bullying/fights with the same meaning) into ONE line; skip side characters, comedy and detail that do not change the story direction.
-4. PAYOFF (act "payoff", LAST segment, REQUIRED): the climax/final battle AND the final result — enemies regret, hero succeeds, how the story ENDS. The last segment MUST be anchored to the final IDs near {total:.0f}s and must tell the ending clearly. Never end on a cliffhanger instead of the ending; a short curiosity question may come only AFTER the ending is told.
+4. PAYOFF (act "payoff", LAST segment, REQUIRED): the climax/final battle AND the final result — enemies regret, hero succeeds, how the story ENDS. The last segment MUST be anchored to the final IDs {fin_lo}-{fin_hi} near {total:.0f}s, its "end" MUST be at least {end_min} (seconds), and it must tell the ending clearly. Never end on a cliffhanger instead of the ending; a short curiosity question may come only AFTER the ending is told.
+
+COVERAGE — DO NOT STOP EARLY (most common failure): this video is {total:.0f} SECONDS long (about {total/60:.0f} minutes). All start/end values are SECONDS, never minutes — e.g. the payoff end is near {total:.0f}, NOT near {total/60:.0f}. Your segments together must cover the WHOLE timeline: at least 3 segments starting in each quarter (0-{q[0]}s, {q[0]}-{q[1]}s, {q[1]}-{q[2]}s, {q[2]}-{total:.0f}s), including at least 3 in the final quarter ending with the payoff. A reply whose last segment ends before {end_min}s is WRONG and will be rejected — if yours does, you stopped reading early: continue to the final transcript blocks and rewrite.
 
 CONNECTED STORY, NOT SCENES: between chosen scenes the video is CUT, so every segment narration must bridge cause-effect ("ဒီလိုဖြစ်သွားတာကြောင့် သူ ဒါကို လုပ်လိုက်ရတယ်") so viewers who never saw the original understand why each thing happens. Never jump to a scene without saying why we are there.
 
 WRITING STYLE: narration in {lang}. Short punchy sentences. Present tense ("လုပ်လိုက်ပါပြီ / ရောက်လာပါပြီ", not "လုပ်ခဲ့တယ်"). Use connectors ဒါပေမဲ့ / အဲဒီအချိန်မှာပဲ / မထင်မှတ်ဘဲ at turning points. Few names: hero's name only, everyone else by role label (သူ့ရည်းစားဟောင်း၊ ဂိုဏ်းချုပ်ကြီး). Turn dialogue into story narration — retell what characters said as part of the story, do NOT directly translate line by line; quote directly only one short iconic line if truly needed. Never invent facts not in the transcript.
 
-EXACT SYNC (no early, no late): choose 15-40 segments (more only if completeness needs it), chronological, never overlapping, each 6-60 seconds. Each segment MUST give start_id and end_id = the transcript IDs whose action the narration describes, plus start/end = those IDs' timestamps. Narration of a segment contains ONLY what happens inside its own IDs — never preview the next scene, never repeat the previous one. Narration length per segment: about (end-start) x 14 to x 19 characters (spoken at ~17 chars/sec), so the fixed-speed voice starts and ends with that exact action. Total narration length is decided by story completeness only — no character or duration target.
+EXACT SYNC (no early, no late): choose 15-40 segments (25-40 for a video over 30 minutes; more only if completeness needs it), chronological, never overlapping, each 6-60 seconds — HARD MAXIMUM 60 seconds per segment: split any longer scene into two segments, never return a segment over 60s. Each segment MUST give start_id and end_id = the transcript IDs whose action the narration describes, plus start/end = those IDs' timestamps. Narration of a segment contains ONLY what happens inside its own IDs — never preview the next scene, never repeat the previous one. Narration length per segment: about (end-start) x 14 to x 19 characters (spoken at ~17 chars/sec), so the fixed-speed voice starts and ends with that exact action. Total narration length is decided by story completeness only — no character or duration target.
 
 Also write post details: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE curiosity line, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp.
-Return STRICTLY JSON {{"segments": [{{"act": "hook", "start_id": 1, "end_id": 8, "start": 0, "end": 20, "narration": "..."}}, {{"act": "payoff", "start_id": 900, "end_id": 920, "start": {max(0, int(total) - 30)}, "end": {int(total)}, "narration": "...ending..."}}], "ending_included": true, "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+Return STRICTLY JSON {{"segments": [{{"act": "hook", "start_id": 1, "end_id": 8, "start": 0, "end": 20, "narration": "..."}}, {{"act": "payoff", "start_id": {fin_lo}, "end_id": {fin_hi}, "start": {max(0, int(total) - 30)}, "end": {int(total)}, "narration": "...ending..."}}], "ending_included": true, "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Transcript:
-{inputs}"""
+{inputs}
+
+FINAL SELF-CHECK before you answer (fix silently, then output JSON only):
+1. Last segment act is "payoff", start_id/end_id inside {fin_lo}-{fin_hi}, end >= {end_min} seconds, narration tells climax + how the story ENDS.
+2. Segments cover all four quarters 0-{q[0]} / {q[0]}-{q[1]} / {q[1]}-{q[2]} / {q[2]}-{total:.0f}s, at least 3 starting in each; none over 60s; chronological, no overlap.
+3. Every start/end is in SECONDS (payoff end near {total:.0f}, not {total/60:.0f}); narration chars about (end-start) x 14-19.
+4. "ending_included": true only if check 1 truly passes. If any check fails, rewrite the segments — do not output the failing JSON."""
 
 
 def parse_long_recap(content: str, total: float = 0.0,
@@ -1932,7 +1951,42 @@ def make_narration(transcript: list[dict], api_key: str, model: str,
                 else _narration_openrouter(p, api_key.strip(), model))
 
     try:
-        return parse_translation(call(prompt), lines, mode, total, target_sec)
+        result = parse_translation(call(prompt), lines, mode, total,
+                                   target_sec)
+        if (normalize_mode(mode) == "long"
+                and not result.get("ending_included")):
+            # v0100 (2026-12-29): Gemini stopped early / no ending ->
+            # auto-correct once with exact numbers, never ship it.
+            tot = total or max((float(l["end"]) for l in lines),
+                               default=0.0)
+            last_end = (result["segments"][-1]["end"]
+                        if result.get("segments") else 0)
+            correction = (prompt + f"\n\nCORRECTION: your previous "
+                          f"reply is REJECTED — its last segment ends "
+                          f"at {last_end:.0f}s but the video is "
+                          f"{tot:.0f} SECONDS long, so the climax and "
+                          f"ending are missing. You stopped reading "
+                          f"early. Read to the FINAL transcript blocks, "
+                          f"cover all four quarters of the timeline, "
+                          f"split every segment over 60s, and make the "
+                          f'LAST segment act "payoff" anchored to the '
+                          f"final IDs with end at least "
+                          f"{int(tot * 0.92)} seconds telling how the "
+                          f"story ENDS. All start/end are SECONDS, "
+                          f"never minutes. Return STRICTLY the complete "
+                          f"corrected JSON only. No other text.")
+            fixed = parse_translation(call(correction), lines, mode,
+                                      total, target_sec)
+            if not fixed.get("ending_included"):
+                raise RuntimeError(
+                    "Gemini က ဇာတ်သိမ်း (payoff) မပါဘဲ ပြန်ပေးနေလို့ "
+                    "ရပ်ထားပါတယ် — Manual နဲ့ 🔧 Fix ပြင်စာ ပို့ပြီး "
+                    "ပြန်တောင်းပါ။")
+            fixed["log"].append(
+                "ဇာတ်သိမ်း မပါလို့ Gemini ကို အလိုအလျောက် ပြင်စာ "
+                "ပို့ပြီး ဇာတ်သိမ်း ပါလာပါတယ်။")
+            return fixed
+        return result
     except _CountMismatch as first:
         correction = (prompt + f"\n\nCORRECTION: your previous reply had "
                       f"{first.got} translations but there are exactly "
