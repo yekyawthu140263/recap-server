@@ -419,7 +419,7 @@ input[type=range]{accent-color:#4f46e5}
     <div class="modes" id="modes">
       <div class="mode on" data-v="pro"><span class="probadge">PRO</span><b>Pro AI Recap</b><small>ပိုကောင်းတဲ့ ဇာတ်ပြောပုံစံ</small></div>
       <div class="mode" data-v="long"><b>🎬 Long Recap</b><small>၁ နာရီ+ Video ကို Hook→ဇာတ်သိမ်း အပြည့် ဇာတ်ကြောင်းပြော Recap</small></div>
-      <div class="mode" data-v="dialogue"><b>🎙 AI Dialogue Recap</b><small>မူရင်း နောက်ခံသံ/ဂီတ ထား · စကားပြောနေရာမှာ AI မြန်မာအသံ</small></div>
+      <div class="mode" data-v="dialogue"><b>🎙 AI Dialogue Recap</b><small>စကားမပြောနေရာ မူရင်းအသံ · စကားပြောနေရာ AI အသံပဲ</small></div>
       <div class="mode" data-v="subtitle"><b>Subtitle Mode</b><small>မူရင်းအသံထား · မြန်မာစာတန်းပဲ ထိုး</small></div>
     </div>
     <div id="longTargetWrap" style="display:none">
@@ -873,7 +873,7 @@ input[type=range]{accent-color:#4f46e5}
 
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0100</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0200</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2967,7 +2967,7 @@ async function startPhoneRender(job){
               const srcT=pc.start+(pc.end-pc.start)*(i/Math.max(1,n));
               const idx=Math.min(L.length-1,Math.max(0,Math.floor(srcT*obuf.sampleRate)));
               let v;
-              if(pc.kind==='speak'){ v=R?0.85*(L[idx]-R[idx]):0.12*L[idx]; }
+              if(pc.kind==='speak'){ v=0; }
               else{ v=R?(L[idx]+R[idx])/2:L[idx]; }
               dialogueMix[o0+i]+=v;
             }
@@ -3374,7 +3374,7 @@ function ysBuildPrompt(lines,mode,sourceLanguage,outputLanguage){
     's | TargetChars: ~'+Math.max(10,Math.round(l.duration*17))+
     ' | Text: "'+l.text+'"').join('\n');
   const modeNote={pro:' PRO MODE: same faithful line-by-line sync; only the title/caption may use stronger hooks.',
-    dialogue:' AI DIALOGUE MODE: translate as the character speaking directly in first person (direct dialogue dub, NOT third-person narration, no he-said), natural spoken line the actor would say at that moment. Original background music/sound is kept under your voice; original dialogue is ducked/removed.',
+    dialogue:' AI DIALOGUE MODE: translate as the character speaking directly in first person (direct dialogue dub, NOT third-person narration, no he-said), natural spoken line the actor would say at that moment. Original sound plays only in non-speaking parts; while speaking the original is fully muted and only your AI voice plays.',
     subtitle:' SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions. The ORIGINAL audio is kept and timing is unchanged — subtitles only, no narration voice.',
     script:' SCRIPT MODE: retell in your own words in exact action order, still one line per ID, never previewing later action.'}[mode]||'';
   const out={en:'natural spoken English (English only)'}[outputLanguage];
