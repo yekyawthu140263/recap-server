@@ -628,7 +628,7 @@ input[type=range]{accent-color:#4f46e5}
     <div class="note">Auto ဘာသာမပြန်ပါ — Transcript ပြီးရင် Prompt ကို Copy ကူးပြီး Gemini မှာ ဘာသာပြန်ခိုင်း၊ ပြန်ရတဲ့ JSON ကို ဒီမှာ ပြန်ထည့်ရမယ်။</div>
     <div class="guide"><b>အဆင့်ဆင့်</b><ol>
       <li>▶ စတင်ထုတ်မယ် နှိပ်ပါ — Transcript ထုတ်ပေးမယ်။</li>
-      <li>📋 Copy ကူးမယ် နှိပ်ပြီး Gemini ထဲ Paste လုပ်ပို့ပါ။</li>
+      <li>📋 Copy ကူးမယ် နှိပ်ပါ၊ နောက်တစ်ခါ ထပ်နှိပ်ရင် Gemini တန်းပွင့်မယ် — Paste လုပ်ပို့ပါ။</li>
       <li>Gemini ပြန်ပေးတဲ့ JSON ကို Copy ကူးပြီး အောက်အကွက်မှာ ထည့်ပါ။</li>
       <li>Thiha အသံ + Sync + Render အလိုအလျောက် ဆက်လုပ်မယ်။</li></ol></div>
     <div class="rowline"><span>AssemblyAI Key (Transcript)</span><b id="gemTabAssembly">-</b></div>
@@ -681,7 +681,7 @@ input[type=range]{accent-color:#4f46e5}
 
 <div class="card" id="manualCard" style="display:none">
   <b>📋 ၁။ Transcript ထုတ်ပြီးပြီ</b>
-  <div class="note"><b>၂။ Copy ကူးပြီး Gemini မှာ ဘာသာပြန်</b> — အောက်က <b>📋 Copy ကူးမယ်</b> နှိပ်ပြီး Gemini ထဲ Paste လုပ်ပို့ပါ။<br>
+  <div class="note"><b>၂။ Copy ကူးပြီး Gemini မှာ ဘာသာပြန်</b> — အောက်က <b>📋 Copy ကူးမယ်</b> နှိပ်ပါ၊ နောက်တစ်ခါ ထပ်နှိပ်ရင် Gemini တန်းပွင့်မယ် — Paste လုပ်ပို့ပါ။<br>
   <b>၃။ JSON ပြန်ထည့်</b> — Gemini ပြန်ပေးတဲ့ JSON ကို အောက်အကွက်မှာ ထည့်ပြီး <b>ဆက်လုပ်မယ်</b> နှိပ်ပါ။<br>
   <b>၄။ Video+အသံ ညှိပြီး Render</b> — Thiha အသံကို တစ်ကြောင်းချင်း Video နဲ့ ညှိမယ်၊ စကားပြောတဲ့အပိုင်း အတိအကျ၊ မပြောတဲ့အပိုင်း မြန်ကျော်ပြီး Render လုပ်ပေးမယ်။ ပြီးရင် Video သိမ်းရုံပဲ။</div>
   <pre id="promptText"></pre>
@@ -689,6 +689,8 @@ input[type=range]{accent-color:#4f46e5}
   <label class="lab">ဘာသာပြန် JSON ပြန်ထည့်ပါ</label>
   <textarea id="jsonInput" placeholder='Long Recap: {"segments":[{"start":0,"end":20,"narration":"..."}]} · ပုံမှန်: {"translations": ["..."], "title": "...", "caption": "... 😱", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}'></textarea>
   <div class="note" id="jsonCount" style="font-weight:700">0/0 ဘာသာပြန်ပြီး</div>
+  <button class="btn" id="fixJson" disabled style="margin-top:8px">🔧 အရေအတွက် မကိုက်ရင် ပြင်မယ် (Fix)</button>
+  <div class="note" id="jsonFixMsg" style="display:none;color:#d97706;font-weight:700"></div>
   <button class="btn primary" id="submitTrans" disabled style="margin-top:10px;background:#16a34a">၃။ JSON ထည့်ပြီး ဆက်လုပ်မယ် ▶</button>
   <div class="err" id="manualErr"></div>
 </div>
@@ -899,7 +901,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-1000</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-1100</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2262,6 +2264,208 @@ ysCacheResultFromServer(currentJob).then(ok=>{
 if(ok&&$('historyView').style.display==='block')renderHistory();});
 }else if(job.status==='error'){showFailure(job.error||'အမှား ဖြစ်သွားပါတယ်');}
 else setTimeout(poll,2000);}
+
+// ys-fix-start (pure, testable)
+// v1100: explicit Fix for JSON line/segment count mismatch. Auto-repair
+// only when the user taps Fix, with a warning: splitting/merging keeps
+// every narration word, but timing can drift vs the picture.
+function ysLooseJson(t){
+  const clean=String(t||'').trim().replace(/^```(?:json)?|```$/gm,'').trim();
+  if(!clean)return null;
+  try{return {data:JSON.parse(clean),syntax:false};}catch(e){}
+  const m=clean.match(/\{[\s\S]*\}/);
+  if(m){try{return {data:JSON.parse(m[0]),syntax:true};}catch(e){}}
+  // last resort: trailing commas before ] or }
+  const fixed=(m?m[0]:clean).replace(/,\s*([}\]])/g,'$1');
+  try{return {data:JSON.parse(fixed),syntax:true};}catch(e){return null;}
+}
+function ysSplitNarration(text,k){
+  text=String(text||'').trim();
+  if(k<=1)return [text];
+  if(text.length<k)return null;
+  const bounds=[];
+  for(let i=1;i<text.length;i++){
+    if('။.!?၊,;: '.includes(text[i-1]))bounds.push(i);
+  }
+  const cuts=[];let prev=0;
+  for(let i=1;i<k;i++){
+    const target=text.length*i/k;
+    let cut=Math.round(target);
+    let best=null;
+    for(const b of bounds){
+      if(b<=prev||b>=text.length-(k-i))continue;
+      if(best===null||Math.abs(b-target)<Math.abs(best-target))best=b;
+    }
+    if(best!==null&&Math.abs(best-target)<=Math.max(12,text.length/k*0.45))cut=best;
+    cut=Math.max(prev+1,Math.min(text.length-(k-i),cut));
+    cuts.push(cut);prev=cut;
+  }
+  const out=[];let start=0;
+  for(const c of cuts){out.push(text.slice(start,c).trim());start=c;}
+  out.push(text.slice(start).trim());
+  if(out.some(x=>!x)){
+    // hard equal chunks (Burmese often has no spaces)
+    const eq=[];for(let i=0;i<k;i++)
+      eq.push(text.slice(Math.floor(text.length*i/k),
+        Math.floor(text.length*(i+1)/k)).trim());
+    return eq.some(x=>!x)?null:eq;
+  }
+  return out;
+}
+function ysRepairTranslations(raw,want){
+  want=Number(want)||0;
+  if(!Array.isArray(raw)||want<1)return null;
+  const entries=raw.map(x=>String(x==null?'':x).trim()).filter(Boolean);
+  if(!entries.length)return null;
+  const got=entries.length;
+  if(got===want)return {list:entries,got:got,want:want,action:'none'};
+  if(got<want){
+    // split: longer entries cover more lines, allocate slots by length
+    const total=entries.reduce((a,x)=>a+x.length,0)||1;
+    const target=total/want; // ideal chars per line
+    const ideal=entries.map(x=>x.length/target);
+    const slots=ideal.map(v=>Math.max(1,Math.round(v)));
+    let sum=slots.reduce((a,x)=>a+x,0);
+    while(sum<want){let bi=0,bd=-1e9;
+      ideal.forEach((v,i)=>{const d=v-slots[i];if(d>bd){bd=d;bi=i;}});
+      slots[bi]++;sum++;}
+    while(sum>want){let bi=-1,bd=-1e9;
+      ideal.forEach((v,i)=>{if(slots[i]>1&&slots[i]-v>bd){bd=slots[i]-v;bi=i;}});
+      if(bi<0)break;slots[bi]--;sum--;}
+    const list=[];
+    for(let i=0;i<entries.length;i++){
+      const parts=ysSplitNarration(entries[i],slots[i]);
+      if(!parts)return null;
+      list.push(...parts);
+    }
+    return list.length===want?{list:list,got:got,want:want,action:'split'}:null;
+  }
+  // merge consecutive entries into exactly `want` groups, spread evenly
+  const list=[];
+  for(let i=0;i<want;i++){
+    const a=Math.round(i*got/want),b=Math.round((i+1)*got/want);
+    list.push(entries.slice(a,Math.max(a+1,b)).join(' '));
+  }
+  return {list:list,got:got,want:want,action:'merge'};
+}
+function ysRepairLongSegments(raw,total){
+  if(!Array.isArray(raw)||!raw.length)return null;
+  let segs=raw.filter(x=>x&&typeof x==='object'&&
+    String(x.narration||x.text||'').trim())
+    .map(x=>({...x,narration:String(x.narration||x.text).trim(),
+      start:+x.start||0,end:+x.end||0}))
+    .sort((a,b)=>a.start-b.start);
+  if(!segs.length)return null;
+  const before=segs.length;let changed=segs.length!==raw.length;
+  // clamp + fix overlaps / tiny segments by merging into previous
+  const out=[];
+  for(let sg of segs){
+    if(total>0){sg.start=Math.min(Math.max(0,sg.start),total);
+      sg.end=Math.min(Math.max(0,sg.end),total);}
+    else sg.start=Math.max(0,sg.start);
+    if(out.length&&sg.start<out[out.length-1].end){
+      sg={...sg,start:out[out.length-1].end};changed=true;}
+    if(sg.end-sg.start<3){
+      if(out.length){const p=out[out.length-1];
+        p.narration=(p.narration+' '+sg.narration).trim();
+        p.end=Math.max(p.end,sg.end);
+        if(String(sg.act||'').toLowerCase()==='payoff')p.act='payoff';
+        changed=true;continue;}
+      sg.end=sg.start+3;changed=true;
+    }
+    out.push(sg);
+  }
+  // split over-long segments (parser caps 75s / 900 chars) proportionally
+  const split=[];
+  for(const sg of out){
+    const dur=sg.end-sg.start;
+    const k=Math.max(dur>75?Math.ceil(dur/60):1,
+      sg.narration.length>900?Math.ceil(sg.narration.length/700):1);
+    if(k<=1){split.push(sg);continue;}
+    const parts=ysSplitNarration(sg.narration,k);
+    if(!parts){split.push(sg);continue;}
+    changed=true;
+    parts.forEach((t,i)=>{
+      const a=sg.start+dur*i/k,b=sg.start+dur*(i+1)/k;
+      const piece={...sg,start:Math.round(a*1000)/1000,
+        end:Math.round(b*1000)/1000,narration:t};
+      if(i>0&&piece.act==='hook')piece.act='setup';
+      if(i<k-1&&piece.act==='payoff')piece.act='turning';
+      delete piece.text;split.push(piece);});
+  }
+  // need at least 3 segments: split the longest narration
+  let guard=0;
+  while(split.length<3&&guard++<5){
+    let idx=-1,best=0;
+    split.forEach((sg,i)=>{if(sg.narration.length>best&&sg.end-sg.start>=6){
+      best=sg.narration.length;idx=i;}});
+    if(idx<0)break;
+    const sg=split[idx],parts=ysSplitNarration(sg.narration,2);
+    if(!parts)break;
+    const mid=(sg.start+sg.end)/2;
+    split.splice(idx,1,
+      {...sg,end:mid,narration:parts[0]},
+      {...sg,start:mid,narration:parts[1],
+        act:sg.act==='hook'?'setup':sg.act});
+    changed=true;
+  }
+  split.forEach(sg=>{delete sg.text;});
+  return {segments:split,got:before,want:split.length,changed:changed};
+}
+// ys-fix-end
+let ysFixKind='';
+function ysUpdateFixButton(){
+  const btn=$('fixJson');if(!btn)return;
+  ysFixKind='';
+  const t=$('jsonInput').value.trim();
+  const parsed=t?ysLooseJson(t):null;
+  if(parsed&&parsed.data){
+    const d=parsed.data;
+    if(state.mode==='long'&&Array.isArray(d.segments)){
+      const r=ysRepairLongSegments(d.segments,videoDur||0);
+      if(r&&(r.changed||r.segments.length<3||parsed.syntax))ysFixKind='long';
+    }else if(Array.isArray(d.translations)){
+      const want=expectedTransCount;
+      const nonEmpty=d.translations.filter(x=>String(x||'').trim()).length;
+      if(want>0&&(d.translations.length!==want||nonEmpty!==want||parsed.syntax))
+        ysFixKind='translations';
+    }else if(parsed.syntax)ysFixKind='syntax';
+  }
+  btn.disabled=!ysFixKind;
+  btn.textContent=ysFixKind?'🔧 အရေအတွက် ပြင်မယ် (Fix)':
+    '🔧 အရေအတွက် မကိုက်ရင် ပြင်မယ် (Fix)';
+}
+$('fixJson').onclick=()=>{
+  const msg=$('jsonFixMsg');
+  const show=(txt)=>{msg.textContent=txt;msg.style.display='block';};
+  const parsed=ysLooseJson($('jsonInput').value);
+  if(!parsed){show('⚠️ JSON ဖတ်လို့ မရသေးပါ — Gemini ကို JSON အသစ် ပြန်တောင်းပါ။');return;}
+  const d=parsed.data;let warn='';
+  if(state.mode==='long'&&Array.isArray(d.segments)){
+    const r=ysRepairLongSegments(d.segments,videoDur||0);
+    if(!r){show('⚠️ Segment ပြင်လို့ မရပါ — Gemini ကို ပြန်တောင်းပါ။');return;}
+    d.segments=r.segments;
+    warn='🔧 Segment ပြင်ပြီးပြီ: '+r.got+' ခု → '+r.segments.length+
+      ' ခု (ထပ်နေတာ/တိုလွန်းတာ ပေါင်း၊ ရှည်လွန်းတာ ခွဲထားတယ်)။'+
+      (r.segments.length<3?' ⚠️ အနည်းဆုံး ၃ ခု လိုသေးတယ် — Gemini ကို ပြန်တောင်းပါ။':'')+
+      ' ⚠️ ဇာတ်သိမ်း မပါရင် Fix က ဖန်တီးမပေးနိုင်ပါ။';
+  }else if(Array.isArray(d.translations)){
+    const r=ysRepairTranslations(d.translations,expectedTransCount);
+    if(!r){show('⚠️ ပြင်လို့ မရပါ — ဘာသာပြန် စာသား နည်းလွန်းတယ်၊ Gemini ကို အရေအတွက် အတိအကျ ပြန်တောင်းပါ။');return;}
+    d.translations=r.list;
+    const far=r.got<r.want*0.5||r.got>r.want*2;
+    warn='🔧 ပြင်ပြီးပြီ: '+r.got+' ကြောင်း → '+r.want+' ကြောင်း ('+
+      (r.action==='split'?'ရှည်တဲ့ကြောင်း ခွဲထား':r.action==='merge'?'ပိုတဲ့ကြောင်း ပေါင်းထား':'အလွတ်ကြောင်း ရှင်းထား')+
+      ')။ ⚠️ အလိုအလျောက် ပြင်တာမို့ Video နဲ့ အချိန်ကိုက် လွဲနိုင်ပါတယ်'+
+      (far?' — အရေအတွက် အရမ်းကွာလို့ Gemini ကို အတိအကျ ပြန်တောင်းတာ ပိုကောင်းပါတယ်။':' — စစ်ပြီးမှ ဆက်လုပ်ပါ။');
+  }else if(parsed.syntax){
+    warn='🔧 JSON ပုံစံ ပြင်ပြီးပြီ။';
+  }else{show('⚠️ ပြင်စရာ မတွေ့ပါ။');return;}
+  $('jsonInput').value=JSON.stringify(d,null,2);
+  show(warn);
+  validateJsonInput();
+};
+
 let expectedTransCount=0;
 function setExpectedTransCount(n){expectedTransCount=Number(n)||0;validateJsonInput();}
 function validateJsonInput(){
@@ -2285,7 +2489,7 @@ function validateJsonInput(){
         '⚠️ Long Recap အကွက် '+got+' ခုပဲ ရှိပြီး အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့်ပဲ ရှိပါတယ် (ရည်မှန်း '+target+' စက္ကန့်) — ဇာတ်ကြောင်း ပြည့်မပြည့် စစ်ပါ။ ဒီအတိုင်း ဆက်လုပ်မလား?':
         (est>target*1.6?'ℹ️ အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့် (ရည်မှန်း '+target+') — မိနစ်က ကန့်သတ်ချက် မဟုတ်ပါ၊ ဇာတ်သိမ်း ပါရင် ဆက်လုပ်နိုင်ပါတယ်။ ဆက်လုပ်မလား?':'');
       const el2=$('jsonCount');if(el2){el2.textContent='🎬 Long Recap အကွက် '+got+' ခု · အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့် (Auto)'+(window.__ysLongWarn?' ⚠️ စစ်ရန်':(ok?' ✅':' — အနည်းဆုံး ၃ ခု လိုတယ်'));el2.style.color=window.__ysLongWarn?'#d97706':(ok?'#16a34a':'#6b7280');}
-      $('submitTrans').disabled=!ok;return ok;}
+      $('submitTrans').disabled=!ok;ysUpdateFixButton();return ok;}
     if(Array.isArray(tr)){got=tr.filter(x=>String(x||'').trim()).length;
       ok=want>0&&tr.length===want&&got===want;}
   }catch(e){}}
@@ -2294,13 +2498,24 @@ function validateJsonInput(){
     (ok?' ✅':(t?' — အရေအတွက် အတိအကျ ကိုက်မှ ဆက်လုပ်လို့ရမယ်':''));
     el.style.color=ok?'#16a34a':'#6b7280';}
   $('submitTrans').disabled=!ok;
+  ysUpdateFixButton();
   return ok;
 }
 $('jsonInput').addEventListener('input',validateJsonInput);
-$('copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText($('promptText').textContent);
-$('copyPrompt').textContent='✅ Copy ကူးပြီးပြီ';setTimeout(()=>$('copyPrompt').textContent='📋 Copy ကူးမယ်',2500);}
+let copyPromptDoneFor='';
+$('copyPrompt').onclick=async()=>{
+const prompt=$('promptText').textContent;
+const secondTap=copyPromptDoneFor===prompt&&prompt.length>0;
+// Open Gemini inside the tap handler (popup blockers), copy first initiated.
+let copyPromise=null;
+try{copyPromise=navigator.clipboard.writeText(prompt);}catch(e){}
+if(secondTap)window.open('https://gemini.google.com/app','_blank');
+try{await copyPromise;copyPromptDoneFor=prompt;
+$('copyPrompt').textContent=secondTap?'✅ Gemini ဖွင့်ပြီးပြီ — Paste လုပ်ပါ':
+'✅ Copy ကူးပြီးပြီ — နောက်တစ်ခါနှိပ်ရင် Gemini ပွင့်မယ်';}
 catch(e){const r=document.createRange();r.selectNodeContents($('promptText'));
-getSelection().removeAllRanges();getSelection().addRange(r);alert('စာသားကို ရွေးထားပေးပြီ — Copy နှိပ်ပါ');}};
+getSelection().removeAllRanges();getSelection().addRange(r);
+alert('စာသားကို ရွေးထားပေးပြီ — Copy နှိပ်ပါ');}};
 $('submitTrans').onclick=async()=>{const t=$('jsonInput').value.trim();
 if(!validateJsonInput()){alert('ဘာသာပြန် အရေအတွက် အတိအကျ ကိုက်အောင် ထည့်ပါ');return;}
 if(window.__ysLongWarn&&!confirm(window.__ysLongWarn))return;
