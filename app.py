@@ -54,7 +54,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-28-1100"
+VERSION = "v2026-12-28-1200"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -4885,8 +4885,17 @@ def job_asset(job_id: str, name: str):
 
 
 @app.post("/api/jobs/{job_id}/server-render")
-def server_render_fallback(job_id: str):
-    """Phone render failed/unsupported -> render on server from kept plan."""
+async def server_render_fallback(job_id: str, request: Request):
+    """Phone render failed/unsupported -> render on server from kept plan.
+
+    v1200: phone-first jobs keep pieces/segments/voice on the server but
+    the source video only exists on the phone. The client auto-uploads
+    it (chunked) and passes upload_id here; we attach it to the kept
+    context so JSON + voice progress is reused, never redone."""
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
     ctx = job_contexts.get(job_id)
     with jobs_lock:
         job = dict(jobs.get(job_id) or {})
@@ -4894,6 +4903,25 @@ def server_render_fallback(job_id: str):
         raise HTTPException(404, "Job မတွေ့ပါ — အစက ပြန်စပါ။")
     if job.get("status") == "done":
         return {"ok": True, "status": "done"}
+    if ctx and ctx.get("pieces") and not ctx.get("video"):
+        up_id = re.sub(r"[^a-f0-9]", "",
+                       str((payload or {}).get("upload_id") or ""))
+        src = None
+        if up_id:
+            cands = sorted(_preview_dir(up_id).glob("source.*")) \
+                if _preview_dir(up_id).exists() else []
+            src = cands[0] if cands else None
+        if src is not None:
+            ctx["video"] = src
+            ctx.setdefault("narration", {
+                "title": job.get("title") or "ဇာတ်လမ်း Recap",
+                "caption": job.get("caption") or "",
+                "hashtags": job.get("hashtags") or []})
+            ctx.setdefault("log", list(job.get("log") or []))
+            ctx["log"].append(
+                "☁️ ဖုန်း Render မရလို့ Server ကို အလိုအလျောက် "
+                "ပြောင်းပြီး JSON/အသံ အဆင်သင့်နဲ့ ဆက်လုပ်မယ်။")
+            save_context(job_id)
     if not ctx or not ctx.get("pieces") or not ctx.get("video"):
         raise HTTPException(400, "Server Render ဆက်လုပ်လို့ မရပါ — Video က ဖုန်းထဲမှာပဲ ရှိလို့ ☁️ Server mode နဲ့ အစက ပြန်စပါ။")
     cancelled_jobs.discard(job_id)
