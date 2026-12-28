@@ -899,7 +899,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0800</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0900</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -990,7 +990,7 @@ async function copyStableOPFS(f,token){
   var stable=await fh.getFile();
   if(stable.size!==f.size)throw new Error('size mismatch');
   try{stable=new File([stable],f.name,{type:f.type||stable.type||'video/mp4',lastModified:f.lastModified||Date.now()});}catch(e){}
-  window.__ysStableFile=stable;return stable;
+  return probeStable(stable,f);
 }
 async function copyStable(f,token){
   var parts=[],CH=2*1024*1024;
@@ -1054,19 +1054,19 @@ async function prepareOPFS(f){
   }}catch(e){}
 }
 async function probeStable(stable,f){
-  /* v3500 FULL verify: read EVERY byte of the copy (discard chunks).
-     Head/mid/tail spot-checks let a fake Blob-slice "copy" (still
-     referencing the expiring Android picker file) pass at select
-     time, then Start died at 0% with the file-read error. */
+  /* v0900: copy already READ every byte from the picker file and
+     wrote it to OPFS/memory, so spot-verify head/mid/tail + size.
+     Full re-read doubled copy time and Android permission expired
+     mid-copy/probe (0% file-read failure). Blob-slice fake copies
+     are not used in attempts, so spot check is safe here. */
   if(!stable||stable.size!==f.size)throw new Error('size mismatch');
-  var CH=4*1024*1024,total=0;
-  for(var off=0;off<f.size;off+=CH){
-    var end=Math.min(f.size,off+CH);
-    var buf=await readChunkRetry(stable,off,end);
-    if(!buf||buf.byteLength!==end-off)throw new Error('probe read');
-    total+=buf.byteLength;
+  var spots=[0,Math.max(0,(f.size>>1)-32768),Math.max(0,f.size-65536)];
+  for(var i=0;i<spots.length;i++){
+    var end=Math.min(f.size,spots[i]+65536);
+    if(end<=spots[i])continue;
+    var buf=await readChunkRetry(stable,spots[i],end);
+    if(!buf||buf.byteLength!==end-spots[i])throw new Error('probe read');
   }
-  if(total!==f.size)throw new Error('probe read');
   return stable;
 }
 window.__ysProbeStable=probeStable;
@@ -1146,7 +1146,7 @@ async function runStableCopy(f,token){
      Pipeline reads use ONLY a verified stable OPFS/memory copy. */
   /* v3500: copyStableBlobParts REMOVED — Blob slices still reference
      the original picker file, so it was never a stable copy. */
-  var attempts=[copyStableOPFSBlob,copyStableFRtoOPFS,
+  var attempts=[copyStableOPFS,copyStableFRtoOPFS,
     copyStable,
     async function(ff,tk){await clearOldOPFS();return copyStableOPFSBlob(ff,tk);},
     copyStableFR];
@@ -1267,7 +1267,17 @@ function handleFile(f){
   if(!okType){hideLoading();
     toast('ဒီဖိုင်က Video ဖိုင် မဟုတ်နိုင်ပါ ('+f.name+') — MP4 / MOV / MKV ဖိုင် ရွေးပါ။ Editor ကိုတော့ ပြထားပေးပါတယ်။');
     return;}
-  /* 2) Preview FIRST from the original file, immediately.
+  /* v0900: stable copy FIRST, immediately on select, before preview/
+     poster reads compete and Android picker permission expires. */
+  window.__ysLargeFile=f.size>200*1024*1024;
+  if(window.__ysLargeFile){
+    window.__ysStableFile=f;window.__ysStableOk=true;stableProgress(100);
+    window.__ysStablePromise=Promise.resolve(f);
+  }else{
+    window.__ysStablePromise=runStableCopy(f,token);
+    window.__ysStablePromise.catch(function(){});
+  }
+  /* 2) Preview from the original file, immediately.
         v2700 fix: preview used to wait for the whole stable copy
         (OPFS/memory) to finish, so a slow/failed copy looked like
         "choose the video again" over and over. Copy now runs in
@@ -1306,15 +1316,9 @@ function handleFile(f){
      is local object URL, poster is head+tail slices, phone-first
      extracts only audio, render reads selected segments locally.
      Server mode chunk-uploads resumably with MB progress. */
-  window.__ysLargeFile=f.size>200*1024*1024;
   if(window.__ysLargeFile){
-    window.__ysStableFile=f;window.__ysStableOk=true;stableProgress(100);
     try{window.dispatchEvent(new CustomEvent('ys-stable-ready'));}catch(e){}
-    window.__ysStablePromise=Promise.resolve(f);
     setTimeout(function(){try{toast('ဖိုင်ကြီး '+fmtSize(f.size)+' — Long Recap ရပါတယ်။ 📱 ဖုန်း Hardware ဆို Video အပြည့် မတင်ဘူး၊ အသံပဲ တင်မယ်။');}catch(e){}},600);
-  }else{
-    window.__ysStablePromise=runStableCopy(f,token);
-    window.__ysStablePromise.catch(function(){});
   }
 }
 window.__ysHandleFile=handleFile;
@@ -1377,7 +1381,7 @@ document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));$(b.dat
 // upload / preview: file change is handled by the EARLY script above
 // (editor shows synchronously). Here we only sync settings afterwards.
 window.addEventListener('ys-file',()=>{downloadId='';});
-window.__ysAfterFile=(f)=>{resetPreviewFrame(f);try{applyDefaults();summary();syncSubPrev();syncWm();applyPreviewMode();}catch(e){}
+window.__ysAfterFile=(f)=>{serverUploadId='';serverUploadKey='';emergencyPromise=null;emergencyKey='';emergencyPct=0;window.__ysNeedReselect=false;resetPreviewFrame(f);try{applyDefaults();summary();syncSubPrev();syncWm();applyPreviewMode();}catch(e){}
 const _v=$('pv');if(_v&&_v.error){fetchPosterPartial(false);fetchPreviewFrame(false);}};
 // In-place transform: upload card is replaced at the same top position by the editor.
 function showEditor(){if(window.__ysShowEditorNow)window.__ysShowEditorNow($('editorName').textContent,'');
@@ -1707,9 +1711,11 @@ for(let i=0;i<total;i++){
 if(received.has(i))continue;
 if(shouldStop()){const e=new Error('aborted');e.aborted=true;throw e;}
 const blob=file.slice(i*CHUNK_BYTES,Math.min(file.size,(i+1)*CHUNK_BYTES));
-let chunkBuf=null;
+let chunkBuf=null,readErr=null;
+for(let ra=1;ra<=3&&!chunkBuf;ra++){
 try{chunkBuf=window.__ysReadBlobBuffer?await window.__ysReadBlobBuffer(blob):await blob.arrayBuffer();}
-catch(e){const er=new Error(window.__ysFileReadMsg||'Video ဖိုင် ဖတ်လို့ မရပါ');er.fileRead=true;throw er;}
+catch(e){readErr=e;if(ra<3)await sleep(500*ra);}}
+if(!chunkBuf){const er=new Error(window.__ysFileReadMsg||'Video ဖိုင် ဖတ်လို့ မရပါ');er.fileRead=true;throw er;}
 if(!chunkBuf||chunkBuf.byteLength!==blob.size){const er=new Error(window.__ysFileReadMsg||'Video ဖိုင် ဖတ်လို့ မရပါ');er.fileRead=true;throw er;}
 let done=false,lastErr=null;
 for(let attempt=1;attempt<=5&&!done;attempt++){
@@ -1905,11 +1911,10 @@ async function ensureServerUpload(onProgress){
   }
   emergencyKey=key;emergencyPct=0;
   const run=(async()=>{
-    // Wait out a competing preview upload of the same file first
-    // (it shares the resumable chunk state; its id is reusable).
-    for(let n=0;n<120&&frameBusy&&!previewUploadId;n++)
-      await new Promise(r=>setTimeout(r,1000));
     if(previewUploadId){serverUploadId=previewUploadId;serverUploadKey=key;return serverUploadId;}
+    /* v0900: no frameBusy wait — poster waiting on stable copy used
+       to block the safety upload until permission fully expired.
+       Chunk upload is resumable/idempotent per file key. */
     const sources=[];
     if(window.__ysStableOk&&window.__ysStableFile)sources.push(window.__ysStableFile);
     if(window.__ysOriginalFile&&window.__ysOriginalFile!==sources[0])sources.push(window.__ysOriginalFile);
@@ -2401,6 +2406,8 @@ $('step').textContent='မအောင်မြင်ပါ';$('stepSpin').style
 $('stopBtn').style.display='none';
 $('err').textContent='⚠️ '+msg;$('err').style.display='block';
 $('failBtns').style.display='flex';$('go').disabled=false;
+window.__ysNeedReselect=/ဖိုင် ဖတ်လို့/.test(msg)&&!serverUploadId&&!previewUploadId&&!getVideoFile();
+$('retryBtn').textContent=window.__ysNeedReselect?'↻ Video ပြန်ရွေးပြီး စမည်':'↻ ပြန်စမည်';
 if(curFileName)$('fiName').textContent=curFileName;
 $('fiDur').textContent=fmt(curFileDur||videoDur||0);
 $('prog').scrollIntoView({behavior:'smooth'});}
@@ -2411,8 +2418,10 @@ $('stopBtn').disabled=true;
 try{await fetch('/api/jobs/'+currentJob+'/cancel',{method:'POST'});}catch(e){}
 histUpsert(currentJob,{status:'cancelled'});
 $('stopBtn').disabled=false;showFailure('အလုပ်ကို ရပ်လိုက်ပါပြီ။');};
-$('retryBtn').onclick=()=>{if(getVideoFile()||window.__ysOriginalFile||downloadId||previewUploadId||serverUploadId){$('go').click();}
-else alert('Video ဖိုင် ပြန်ရွေးပြီး စတင်ပါ။');};
+$('retryBtn').onclick=()=>{
+if(window.__ysNeedReselect){const inp=$('video');inp.value='';inp.click();return;}
+if(getVideoFile()||window.__ysOriginalFile||downloadId||previewUploadId||serverUploadId){$('go').click();}
+else{const inp=$('video');inp.value='';inp.click();}};
 $('backEditorBtn').onclick=()=>{window.__ysStage(window.__ysHasVideo?'editor':'upload');
 window.scrollTo({top:0,behavior:'smooth'});};
 
@@ -4116,8 +4125,11 @@ $('go').onclick=async()=>{
         /* v3500: phone read died -> invalidate copy, server flow
            (recopy / safety upload) instead of a dead-end failure. */
         if(window.__ysInvalidateStable)window.__ysInvalidateStable();
-        if(window.__ysToast)window.__ysToast('ဖုန်းမှာ ဖိုင်ဖတ်လို့ မရလို့ Server နဲ့ ဆက်လုပ်မယ်…');
+        if(window.__ysToast)window.__ysToast('ဖုန်းမှာ ဖိုင်ဖတ်လို့ မရလို့ Server ကို အပိုင်းလိုက် တင်ပြီး ဆက်လုပ်မယ်…');
         $('go').disabled=false;
+        try{await ensureServerUpload(pc=>updateProcessing({status:'running',
+          step:'upload',percent:pc,step_label:'Server ကို တင်နေဆဲ… '+pc+'%'}));}
+        catch(e2){showFailure(friendlyErr(e2.message));return;}
         return serverGoFlow();
       }
       if(/decode|EncodingError|NotSupported|no audio|အသံ ထုတ်/i.test(msg)
