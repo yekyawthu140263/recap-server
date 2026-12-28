@@ -903,7 +903,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-1300</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-1400</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -4966,12 +4966,48 @@ if(!d.users||!d.users.length){$('usageMsg').textContent='မှတ်တမ်�
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtT=t=>t?new Date(t*1000).toLocaleString():'-';
 const fmtD=sec=>{sec=Math.round(sec||0);return Math.floor(sec/60)+' မိနစ် '+(sec%60)+' စက္ကန့်';};
-$('usageMsg').textContent='✅ Video အပြီး ထုတ်ရတာ '+(d.total_completed||0)+' ခု · ❌ မအောင်မြင်တာ '+(d.total_failed||0)+' ခု · Job စုစုပေါင်း '+d.total_jobs+' ခု'+(d.durable?' (GitHub မှာ သိမ်းထားလို့ Server restart ဖြစ်လည်း မပျောက်ပါ)':' (⚠️ အမြဲသိမ်းဖို့ Render env မှာ GitHub token ထည့်ရမယ် — အခုက ဖုန်း Browser ကနေ ပြန်ပို့ပေးနေတယ်)');
+$('usageMsg').textContent='👥 လူဦးရေ '+(d.total_users||d.users.length)+' ယောက် · 🎬 Video စုစုပေါင်း '+d.total_jobs+' ခု · ✅ အောင်မြင် '+(d.total_completed||0)+' ခု · ❌ ကျရှုံး '+((d.total_failed||0)+(d.total_cancelled||0))+' ခု'+(d.durable?' (GitHub မှာ သိမ်းထားလို့ Server restart ဖြစ်လည်း မပျောက်ပါ)':' (⚠️ အမြဲသိမ်းဖို့ Render env မှာ GitHub token ထည့်ရမယ် — အခုက ဖုန်း Browser ကနေ ပြန်ပို့ပေးနေတယ်)');
 $('usageList').style.display='';
-$('usageList').innerHTML=d.users.map(u=>'<div style="border:1px solid #e3e7f5;border-radius:12px;padding:12px;margin-top:10px"><b>'+esc(u.user)+'</b> — ✅ အပြီး '+(u.completed||0)+' ခု · ❌ မအောင်မြင် '+(u.failed||0)+' ခု'+(u.running?' · ⏳ လုပ်နေဆဲ '+u.running:'')+(u.unknown?' · ❔ အဟောင်း '+u.unknown:'')+'<br><span class="note">အပြီး Video စုစုပေါင်း '+fmtD(u.total_duration_sec)+' · '+
-Object.entries(u.modes).map(([m,c])=>esc(m)+' '+c).join(' · ')+'<br>နောက်ဆုံးသုံး '+fmtT(u.last_time)+'</span></div>').join('')+
+// v1400 owner summary table: စဉ် | နံမည် | ထုတ်သည့်အမျိုးအစား |
+// Video အရေအတွက် | အောင်မြင် | ကျရှုံး, with စုစုပေါင်း summary row.
+// ကျရှုံး = failed + cancelled (ရပ်ထားတာ); running/unknown noted below.
+// Detailed per-user cards + recent jobs stay below the table.
+const MODE_LABEL={pro:'Pro AI Recap',long:'Long Recap',dialogue:'AI Dialogue Recap',subtitle:'Subtitle'};
+const modeCell=u=>{const ms=u.mode_stats&&Object.keys(u.mode_stats).length?Object.entries(u.mode_stats).map(([m,v])=>[m,v.jobs||0]):Object.entries(u.modes||{});
+return ms.length?ms.map(([m,c])=>esc(MODE_LABEL[m]||m)+' ('+c+')').join('<br>'):'-';};
+const failOf=u=>(u.failed||0)+(u.cancelled||0);
+const TH='style="border:1px solid #d8dcf0;padding:8px 6px;background:#eef1ff;font-size:13px;line-height:1.35"';
+const TD='style="border:1px solid #e3e7f5;padding:8px 6px;font-size:13.5px;line-height:1.4;vertical-align:top"';
+const TDN='style="border:1px solid #e3e7f5;padding:8px 6px;font-size:14px;text-align:center;vertical-align:top"';
+const TDF='style="border:1px solid #d8dcf0;padding:8px 6px;background:#f5f6ff;font-weight:700;font-size:13.5px;line-height:1.4"';
+const TDFN='style="border:1px solid #d8dcf0;padding:8px 6px;background:#f5f6ff;font-weight:700;font-size:14px;text-align:center"';
+const otherNote=[(d.total_running?'⏳ လုပ်နေဆဲ '+d.total_running+' ခု':''),
+(d.total_cancelled?'⏹ ရပ်ထားတာ '+d.total_cancelled+' ခု (ကျရှုံးထဲ ပါပါတယ်)':''),
+(d.total_unknown?'❔ အဟောင်းမှတ်တမ်း '+d.total_unknown+' ခု':'')].filter(Boolean).join(' · ');
+$('usageList').innerHTML=
+'<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:10px;border:1px solid #d8dcf0;border-radius:12px">'+
+'<table style="border-collapse:collapse;width:100%;min-width:540px"><thead><tr>'+
+'<th '+TH+'>စဉ်</th><th '+TH+'>နံမည်</th><th '+TH+'>ထုတ်သည့်အမျိုးအစား</th>'+
+'<th '+TH+'>Video အရေအတွက်</th><th '+TH+'>✅ အောင်မြင်</th><th '+TH+'>❌ ကျရှုံး</th>'+
+'</tr></thead><tbody>'+
+d.users.map((u,i)=>'<tr><td '+TDN+'>'+(i+1)+'</td>'+
+'<td '+TD+'><b style="word-break:break-word">'+esc(u.user)+'</b></td>'+
+'<td '+TD+'>'+modeCell(u)+'</td>'+
+'<td '+TDN+'>'+(u.jobs||0)+'</td>'+
+'<td '+TDN+'>'+(u.completed||0)+'</td>'+
+'<td '+TDN+'>'+failOf(u)+'</td></tr>').join('')+
+'</tbody><tfoot><tr>'+
+'<td '+TDF+' colspan="3">စုစုပေါင်း · လူ '+(d.total_users||d.users.length)+' ယောက်</td>'+
+'<td '+TDFN+'>'+d.total_jobs+'</td>'+
+'<td '+TDFN+'>'+(d.total_completed||0)+'</td>'+
+'<td '+TDFN+'>'+((d.total_failed||0)+(d.total_cancelled||0))+'</td>'+
+'</tr></tfoot></table></div>'+
+'<div class="note">ဇယားကို ဘေးတိုက် ရွှေ့ကြည့်လို့ ရပါတယ်။ အမျိုးအစားနောက်က ဂဏန်းက အဲဒီအမျိုးအစားနဲ့ ထုတ်တဲ့ အရေအတွက်ပါ။'+(otherNote?' '+otherNote+'။':'')+'</div>'+
+'<div class="note" style="margin-top:14px"><b>အသေးစိတ် စာရင်း</b></div>'+
+d.users.map(u=>'<div style="border:1px solid #e3e7f5;border-radius:12px;padding:12px;margin-top:10px"><b>'+esc(u.user)+'</b> — ✅ အပြီး '+(u.completed||0)+' ခု · ❌ မအောင်မြင် '+(u.failed||0)+' ခု'+(u.cancelled?' · ⏹ ရပ်ထား '+u.cancelled:'')+(u.running?' · ⏳ လုပ်နေဆဲ '+u.running:'')+(u.unknown?' · ❔ အဟောင်း '+u.unknown:'')+'<br><span class="note">အပြီး Video စုစုပေါင်း '+fmtD(u.total_duration_sec)+' · '+
+Object.entries(u.modes||{}).map(([m,c])=>esc(MODE_LABEL[m]||m)+' '+c).join(' · ')+'<br>နောက်ဆုံးသုံး '+fmtT(u.last_time)+'</span></div>').join('')+
 '<div class="note" style="margin-top:12px"><b>နောက်ဆုံး Job များ</b></div>'+
-d.recent.slice(0,20).map(r=>'<div class="note">'+({completed:'✅',failed:'❌',cancelled:'⏹',started:'⏳',unknown:'❔'}[r.status]||'❔')+' '+fmtT(r.time)+' · '+esc(r.user)+' · '+esc(r.mode)+' · '+fmtD(r.duration_sec)+'</div>').join('');
+(d.recent||[]).slice(0,20).map(r=>'<div class="note">'+({completed:'✅',failed:'❌',cancelled:'⏹',started:'⏳',unknown:'❔'}[r.status]||'❔')+' '+fmtT(r.time)+' · '+esc(r.user)+' · '+esc(MODE_LABEL[r.mode]||r.mode)+' · '+fmtD(r.duration_sec)+'</div>').join('');
 return true;
 }catch(e){$('usageMsg').textContent='❌ မှတ်တမ်း ယူမရပါ — Server နိုးနေလား စစ်ပါ။';return false;}}
 $('usageBtn').onclick=()=>ysLoadUsage(ysOwnerCode);
