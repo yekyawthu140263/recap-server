@@ -11,6 +11,7 @@ The user's API key is sent per-request from the browser, used once, and
 never logged or saved on the server.
 """
 import asyncio
+import base64
 import contextlib
 import gc
 import hashlib
@@ -53,7 +54,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-28-0900"
+VERSION = "v2026-12-28-1000"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -82,7 +83,10 @@ def _is_owner_name(name) -> bool:
     return any(n == re.sub(r"\s+", "", o).casefold() for o in OWNER_NAMES)
 
 def _owner_code_is_set() -> bool:
-    return bool(os.environ.get("RECAP_OWNER_CODE", "").strip()) or OWNER_CODE_FILE.exists()
+    if os.environ.get("RECAP_OWNER_CODE", "").strip() or OWNER_CODE_FILE.exists():
+        return True
+    _restore_owner_code_from_github()
+    return OWNER_CODE_FILE.exists()
 
 def _check_owner_code(code: str) -> bool:
     code = str(code or "").strip()
@@ -102,32 +106,193 @@ def _clean_user_name(name) -> str:
     n = re.sub(r"[\x00-\x1f\x7f]", "", str(name or "")).strip()[:40]
     return n or "အမည်မသိ"
 
-def _log_usage(user_name, mode, duration_sec, source="server") -> None:
-    try:
-        rec = {"user": _clean_user_name(user_name),
-               "mode": str(mode or "pro")[:20],
-               "time": time.time(),
-               "duration_sec": round(float(duration_sec or 0), 1),
-               "source": source}
-        with _usage_lock:
-            USAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
-            with USAGE_FILE.open("a", encoding="utf-8") as f:
-                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    except Exception:
-        pass  # usage log must never break a job
+# v1000: durable usage. Local JSONL is only a cache on Render free
+# (ephemeral disk). When RECAP_USAGE_GITHUB_TOKEN + RECAP_USAGE_GITHUB_REPO
+# (owner/private-repo recommended) are set, every usage event and the
+# owner-code hash are mirrored to a file in that repo via the GitHub
+# Contents API and merged back on read, so records survive restart/redeploy.
+# Without the token, the browser outbox re-syncs its own events on load.
+USAGE_GH_TOKEN = os.environ.get("RECAP_USAGE_GITHUB_TOKEN", "").strip()
+USAGE_GH_REPO = os.environ.get("RECAP_USAGE_GITHUB_REPO", "").strip().strip("/")
+USAGE_GH_BRANCH = os.environ.get("RECAP_USAGE_GITHUB_BRANCH", "main").strip() or "main"
+USAGE_GH_PATH = os.environ.get("RECAP_USAGE_GITHUB_PATH", "usage/usage.jsonl").strip().strip("/")
+_usage_remote_cache = {"at": 0.0, "recs": [], "ok": False}
+_usage_sync_state = {"ok": False, "error": "", "at": 0.0}
+_usage_sync_lock = threading.Lock()
 
-def _read_usage() -> list:
-    try:
-        lines = USAGE_FILE.read_text(encoding="utf-8").splitlines()[-5000:]
-    except Exception:
-        return []
+def _usage_durable_configured() -> bool:
+    return bool(USAGE_GH_TOKEN and re.fullmatch(r"[\w.-]+/[\w.-]+", USAGE_GH_REPO))
+
+def _gh_contents(path: str):
+    """GET a repo file -> (text, sha) or (None, None) if absent."""
+    r = httpx.get(f"https://api.github.com/repos/{USAGE_GH_REPO}/contents/{path}",
+                  params={"ref": USAGE_GH_BRANCH}, timeout=20,
+                  headers={"Authorization": f"Bearer {USAGE_GH_TOKEN}",
+                           "Accept": "application/vnd.github+json",
+                           "X-GitHub-Api-Version": "2022-11-28"})
+    if r.status_code == 404:
+        return None, None
+    r.raise_for_status()
+    d = r.json()
+    return base64.b64decode(d.get("content") or "").decode("utf-8", "replace"), d.get("sha")
+
+def _gh_put(path: str, text: str, sha, message: str) -> None:
+    body = {"message": message, "branch": USAGE_GH_BRANCH,
+            "content": base64.b64encode(text.encode("utf-8")).decode()}
+    if sha:
+        body["sha"] = sha
+    r = httpx.put(f"https://api.github.com/repos/{USAGE_GH_REPO}/contents/{path}",
+                  json=body, timeout=30,
+                  headers={"Authorization": f"Bearer {USAGE_GH_TOKEN}",
+                           "Accept": "application/vnd.github+json",
+                           "X-GitHub-Api-Version": "2022-11-28"})
+    r.raise_for_status()
+
+def _parse_usage_text(text: str) -> list:
     out = []
-    for ln in lines:
+    for ln in (text or "").splitlines():
         try:
-            out.append(json.loads(ln))
+            r = json.loads(ln)
+            if isinstance(r, dict):
+                out.append(r)
         except Exception:
             continue
     return out
+
+def _read_usage_local() -> list:
+    try:
+        return _parse_usage_text(USAGE_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+
+def _read_usage_remote(force: bool = False) -> list:
+    if not _usage_durable_configured():
+        return []
+    now = time.time()
+    if not force and now - _usage_remote_cache["at"] < 60:
+        return list(_usage_remote_cache["recs"])
+    try:
+        text, _sha = _gh_contents(USAGE_GH_PATH)
+        recs = _parse_usage_text(text or "")
+        _usage_remote_cache.update(at=now, recs=recs, ok=True)
+        _usage_sync_state.update(ok=True, error="", at=now)
+        return list(recs)
+    except Exception as e:
+        _usage_sync_state.update(ok=False, error=str(e)[:200], at=now)
+        return list(_usage_remote_cache["recs"])
+
+def _merge_usage(*lists) -> list:
+    seen, out = set(), []
+    for lst in lists:
+        for r in lst:
+            key = r.get("event_id") or json.dumps(r, sort_keys=True, ensure_ascii=False)
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(r)
+    out.sort(key=lambda r: float(r.get("time") or 0))
+    return out[-10000:]
+
+def _sync_usage_to_github() -> None:
+    """Merge local+remote and write back if remote is missing events.
+    Also mirrors the owner-code hash beside the usage file."""
+    if not _usage_durable_configured():
+        return
+    with _usage_sync_lock:
+        try:
+            for _attempt in range(3):
+                text, sha = _gh_contents(USAGE_GH_PATH)
+                remote = _parse_usage_text(text or "")
+                merged = _merge_usage(remote, _read_usage_local())
+                if len(merged) == len(remote):
+                    break
+                try:
+                    _gh_put(USAGE_GH_PATH,
+                            "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in merged),
+                            sha, "usage: sync recap usage records")
+                    break
+                except httpx.HTTPStatusError as e:
+                    if e.response.status_code not in (409, 422) or _attempt == 2:
+                        raise
+            _usage_remote_cache.update(at=time.time(), recs=merged, ok=True)
+            # Owner-code hash mirror (hash only, never the code itself).
+            if OWNER_CODE_FILE.exists():
+                opath = str(Path(USAGE_GH_PATH).parent / "owner_code.json")
+                otext, osha = _gh_contents(opath)
+                local = OWNER_CODE_FILE.read_text(encoding="utf-8")
+                if (otext or "").strip() != local.strip():
+                    _gh_put(opath, local, osha, "usage: sync owner code hash")
+            _usage_sync_state.update(ok=True, error="", at=time.time())
+        except Exception as e:
+            _usage_sync_state.update(ok=False, error=str(e)[:200], at=time.time())
+
+def _sync_usage_async() -> None:
+    if _usage_durable_configured():
+        threading.Thread(target=_sync_usage_to_github, daemon=True,
+                         name="usage-github-sync").start()
+
+def _restore_owner_code_from_github() -> None:
+    if OWNER_CODE_FILE.exists() or not _usage_durable_configured():
+        return
+    try:
+        text, _sha = _gh_contents(str(Path(USAGE_GH_PATH).parent / "owner_code.json"))
+        if text and json.loads(text).get("hash"):
+            OWNER_CODE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            OWNER_CODE_FILE.write_text(text, encoding="utf-8")
+    except Exception:
+        pass
+
+USAGE_STATUSES = {"started", "completed", "failed", "cancelled", "superseded"}
+
+def _log_usage(user_name, mode, duration_sec, source="server",
+               usage_id="", status="started", event_id="") -> dict:
+    rec = {"id": str(usage_id or uuid.uuid4().hex[:16])[:64],
+           "event_id": str(event_id or uuid.uuid4().hex)[:64],
+           "user": _clean_user_name(user_name),
+           "mode": str(mode or "pro")[:20],
+           "status": status if status in USAGE_STATUSES else "started",
+           "time": time.time(),
+           "duration_sec": round(float(duration_sec or 0), 1),
+           "source": source}
+    try:
+        with _usage_lock:
+            existing = {r.get("event_id") for r in _read_usage_local()}
+            if rec["event_id"] not in existing:
+                USAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
+                with USAGE_FILE.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception:
+        pass  # usage log must never break a job
+    _sync_usage_async()
+    return rec
+
+def _read_usage() -> list:
+    return _merge_usage(_read_usage_remote(), _read_usage_local())
+
+def _usage_jobs(recs: list) -> list:
+    """Collapse events into one row per job. Legacy records (no status)
+    are 'unknown' — never counted as completed videos."""
+    jobs = {}
+    for i, r in enumerate(recs):
+        jid = str(r.get("id") or f"legacy-{i}-{r.get('time')}")
+        j = jobs.setdefault(jid, {"id": jid, "user": r.get("user") or "အမည်မသိ",
+                                  "mode": r.get("mode") or "pro",
+                                  "duration_sec": float(r.get("duration_sec") or 0),
+                                  "source": r.get("source") or "",
+                                  "time": float(r.get("time") or 0),
+                                  "status": "unknown"})
+        if float(r.get("time") or 0) >= j["time"]:
+            j["time"] = float(r.get("time") or 0)
+            if r.get("status") in USAGE_STATUSES:
+                j["status"] = r["status"]
+            if r.get("user"):
+                j["user"] = r["user"]
+            if r.get("mode"):
+                j["mode"] = r["mode"]
+            if float(r.get("duration_sec") or 0) > 0:
+                j["duration_sec"] = float(r["duration_sec"])
+    return sorted(jobs.values(), key=lambda x: x["time"])
+
 FONTS_DIR = BASE / "fonts"
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "200"))  # Pro/Subtitle
 # v0500: Long Recap source is often >200MB (1h+ drama). Chunked resumable
@@ -543,8 +708,17 @@ def _history_cleanup_loop() -> None:
 def set_job(job_id: str, **kw) -> None:
     kw.setdefault("updated_at", time.time())
     with jobs_lock:
+        prev = dict(jobs.get(job_id) or {})
         jobs.setdefault(job_id, {}).update(kw)
+        snap = dict(jobs[job_id])
     _persist_job(job_id)
+    # v1000: terminal server-job outcome -> usage (completed vs failed).
+    _term = {"done": "completed", "error": "failed", "cancelled": "cancelled"}
+    if kw.get("status") in _term and prev.get("status") not in _term \
+            and snap.get("usage_user"):
+        _log_usage(snap.get("usage_user"), snap.get("usage_mode"),
+                   snap.get("usage_duration"), source="server",
+                   usage_id=job_id, status=_term[kw["status"]])
 
 
 def run(cmd: list[str], timeout: int = 7200) -> subprocess.CompletedProcess:  # long jobs: no 30-min kill
@@ -3494,9 +3668,13 @@ def bundled_font(name: str):
 @app.post("/api/usage")
 async def usage_log(payload: dict):
     """Phone-first jobs log usage here (server jobs log in create_job)."""
-    _log_usage(payload.get("user_name"), payload.get("mode"),
-               payload.get("duration_sec"), source="phone")
-    return {"ok": True}
+    rec = _log_usage(payload.get("user_name"), payload.get("mode"),
+                     payload.get("duration_sec"), source="phone",
+                     usage_id=payload.get("usage_id") or payload.get("id") or "",
+                     status=str(payload.get("status") or "started"),
+                     event_id=payload.get("event_id") or "")
+    return {"ok": True, "usage_id": rec["id"], "event_id": rec["event_id"],
+            "durable": _usage_durable_configured()}
 
 @app.post("/api/usage/set-owner-code")
 async def usage_set_owner_code(payload: dict):
@@ -3519,6 +3697,7 @@ async def usage_set_owner_code(payload: dict):
             raise HTTPException(400, "Owner code သတ်မှတ်ပြီးသားပါ — code အမှန်နဲ့ ဝင်ပါ။")
         OWNER_CODE_FILE.parent.mkdir(parents=True, exist_ok=True)
         OWNER_CODE_FILE.write_text(json.dumps(rec), encoding="utf-8")
+    _sync_usage_async()
     return {"ok": True, "message": "✅ Owner code သတ်မှတ်ပြီးပြီ — ဒီ code ကို မှတ်ထားပါ၊ တခြားသူကို မပေးပါနဲ့။"}
 
 @app.get("/api/usage")
@@ -3527,21 +3706,42 @@ def usage_list(x_owner_code: str = Header("")):
         raise HTTPException(403, "Owner code မသတ်မှတ်ရသေးပါ — ပိုင်ရှင်က Settings မှာ အရင် သတ်မှတ်ပါ။")
     if not _check_owner_code(x_owner_code):
         raise HTTPException(403, "🔒 ပိုင်ရှင်ပဲ ကြည့်လို့ရပါတယ် — Owner code အမှန် ထည့်ပါ။")
-    recs = _read_usage()
+    job_rows = [j for j in _usage_jobs(_read_usage())
+                if j["status"] != "superseded"]
     users = {}
-    for r in recs:
-        u = users.setdefault(r.get("user") or "အမည်မသိ",
-                             {"user": r.get("user") or "အမည်မသိ", "jobs": 0,
-                              "total_duration_sec": 0.0, "modes": {},
-                              "last_time": 0})
+    for j in job_rows:
+        u = users.setdefault(j["user"],
+                             {"user": j["user"], "jobs": 0, "completed": 0,
+                              "failed": 0, "cancelled": 0, "running": 0,
+                              "unknown": 0, "total_duration_sec": 0.0,
+                              "modes": {}, "last_time": 0})
         u["jobs"] += 1
-        u["total_duration_sec"] = round(u["total_duration_sec"] + float(r.get("duration_sec") or 0), 1)
-        m = r.get("mode") or "pro"
-        u["modes"][m] = u["modes"].get(m, 0) + 1
-        u["last_time"] = max(u["last_time"], float(r.get("time") or 0))
-    return {"ok": True, "total_jobs": len(recs),
-            "users": sorted(users.values(), key=lambda x: -x["jobs"]),
-            "recent": recs[-50:][::-1]}
+        st = j["status"]
+        if st == "completed":
+            u["completed"] += 1
+            # Only completed videos count toward video total / modes.
+            u["total_duration_sec"] = round(
+                u["total_duration_sec"] + j["duration_sec"], 1)
+            u["modes"][j["mode"]] = u["modes"].get(j["mode"], 0) + 1
+        elif st in ("failed", "cancelled", "unknown"):
+            u[st] += 1
+        else:
+            u["running"] += 1
+        u["last_time"] = max(u["last_time"], j["time"])
+    totals = {k: sum(u[k] for u in users.values())
+              for k in ("jobs", "completed", "failed", "cancelled",
+                        "running", "unknown")}
+    return {"ok": True, "total_jobs": totals["jobs"],
+            "total_completed": totals["completed"],
+            "total_failed": totals["failed"],
+            "total_cancelled": totals["cancelled"],
+            "total_running": totals["running"],
+            "total_unknown": totals["unknown"],
+            "durable": _usage_durable_configured(),
+            "durable_ok": bool(_usage_sync_state.get("ok")),
+            "users": sorted(users.values(),
+                            key=lambda x: (-x["completed"], -x["jobs"])),
+            "recent": job_rows[-50:][::-1]}
 
 @app.get("/api/health")
 def health():
@@ -3552,7 +3752,7 @@ def health():
             "whisper_loaded": _whisper_model is not None,
             "whisper_model": WHISPER_MODEL,
             "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS, "settings": True, "assemblyai": True, "brand_logo": True, "phone_render": True, "phone_first": True, "result_page": True,
-            "voices": VOICE_LABELS, "clone_server": True, "usage_owner_only": True, "usage_owner_set": _owner_code_is_set(),
+            "voices": VOICE_LABELS, "clone_server": True, "usage_owner_only": True, "usage_owner_set": _owner_code_is_set(), "usage_durable": _usage_durable_configured(), "usage_durable_ok": bool(_usage_sync_state.get("ok")),
             "clone_base": CLONE_BASE, "clone_strict": True, "clone_chunk_chars": CLONE_CHUNK_CHARS, "clone_workers": CLONE_WORKERS, "max_upload_mb": MAX_UPLOAD_MB, "long_max_upload_mb": LONG_MAX_UPLOAD_MB, "ratios": list(RATIOS) + ["original"],
             "fits": FITS, "modes": MODES,
             "output_qualities": {k: {"label": v["label"], "preset": v["preset"], "crf": v["crf"], "ratios": v["ratios"]} for k, v in OUTPUT_QUALITIES.items()}, "sub_fonts": list(SUB_FONTS), "encoder": detect_encoder()}
@@ -4450,9 +4650,11 @@ async def create_job(video: UploadFile | None = File(None),
             raise HTTPException(400, "Logo ဖိုင် ဖတ်လို့ မရပါ။")
         opts["logo_file"] = logo_dest.name
         opts["logo_on"] = True
-    _log_usage(user_name, opts.get("mode"), _dur, source="server")
+    _log_usage(user_name, opts.get("mode"), _dur, source="server",
+               usage_id=job_id, status="started")
     set_job(job_id, status="queued", percent=0, step_label="စောင့်နေဆဲ",
-            created=time.time(), options=opts)
+            created=time.time(), options=opts, usage_user=_clean_user_name(user_name),
+            usage_mode=opts.get("mode"), usage_duration=_dur)
     threading.Thread(target=run_job,
                      args=(job_id, dest, api_key, model, provider, opts,
                            x_assemblyai_key, x_gemini_key),
@@ -4472,6 +4674,12 @@ def cancel_job(job_id: str):
         job.update(status="cancelled", percent=0, step_label="ရပ်လိုက်ပါပြီ",
                    error="အလုပ်ကို ရပ်လိုက်ပါပြီ။", updated_at=time.time())
     _persist_job(job_id)
+    with jobs_lock:
+        _snap = dict(jobs.get(job_id) or {})
+    if _snap.get("usage_user"):
+        _log_usage(_snap.get("usage_user"), _snap.get("usage_mode"),
+                   _snap.get("usage_duration"), source="server",
+                   usage_id=job_id, status="cancelled")
     _drop_context(job_id)
     return {"ok": True, "status": "cancelled"}
 
