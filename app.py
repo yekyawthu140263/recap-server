@@ -53,7 +53,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-28-0500"
+VERSION = "v2026-12-28-0600"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -67,7 +67,15 @@ _usage_lock = threading.Lock()
 # 2) first code claimed in Settings, stored only as salted hash beside the
 #    usage log (lost on Render free restart; env code survives).
 OWNER_CODE_FILE = USAGE_FILE.parent / "owner_code.json"
-OWNER_NAME = os.environ.get("RECAP_OWNER_NAME", "ရဲကျော်သူ").strip()
+# v0600: owner may claim with either of his names. Env RECAP_OWNER_NAME
+# (comma-separated) adds/replaces names without a code change.
+OWNER_NAMES = {n.strip() for n in os.environ.get(
+    "RECAP_OWNER_NAME", "ရဲကျော်သူ,YeKyawThu&Hsu").split(",") if n.strip()}
+OWNER_NAMES |= {"ရဲကျော်သူ", "YeKyawThu&Hsu"}
+
+def _is_owner_name(name) -> bool:
+    n = re.sub(r"\s+", "", str(name or "")).strip().casefold()
+    return any(n == re.sub(r"\s+", "", o).casefold() for o in OWNER_NAMES)
 
 def _owner_code_is_set() -> bool:
     return bool(os.environ.get("RECAP_OWNER_CODE", "").strip()) or OWNER_CODE_FILE.exists()
@@ -3410,8 +3418,8 @@ async def usage_set_owner_code(payload: dict):
         raise HTTPException(400, "Owner code ကို Server (env) မှာ သတ်မှတ်ပြီးသားပါ — အဲဒီ code နဲ့ ဝင်ပါ။")
     if OWNER_CODE_FILE.exists():
         raise HTTPException(400, "Owner code သတ်မှတ်ပြီးသားပါ — code အမှန်နဲ့ ဝင်ပါ။")
-    if _clean_user_name(payload.get("user_name")) != OWNER_NAME:
-        raise HTTPException(403, "ပိုင်ရှင်ပဲ Owner code သတ်မှတ်လို့ရပါတယ်။")
+    if not _is_owner_name(payload.get("user_name")):
+        raise HTTPException(403, "နာမည် မကိုက်လို့ သတ်မှတ်မရပါ — ကိုယ့်နာမည်နေရာမှာ ရဲကျော်သူ (သို့) YeKyawThu&Hsu ထည့်ပြီး နာမည် သိမ်းမယ် နှိပ်၊ ပြီးမှ Owner code သတ်မှတ်မယ် ပြန်နှိပ်ပါ။")
     code = str(payload.get("code") or "").strip()
     if len(code) < 6:
         raise HTTPException(400, "Owner code ကို အနည်းဆုံး ၆ လုံး ထားပါ။")
