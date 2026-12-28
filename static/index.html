@@ -762,7 +762,7 @@ input[type=range]{accent-color:#4f46e5}
 <div id="historyView" style="display:none">
 <div class="card"><button class="btn" id="historyBack">← နောက်သို့</button>
 <h2 style="margin:12px 0 0">🕘 Job History</h2>
-<div class="note">ဒီ Browser မှာ လုပ်ခဲ့တဲ့ Job တွေ။ ပြီးထားတဲ့ Video ကို ဖုန်းထဲမှာ သိမ်းထားပေးလို့ Page ပျောက်သွားလည်း ဒီက ပြန်ဒေါင်းလို့ရမယ်။</div></div>
+<div class="note">ဒီ Browser မှာ လုပ်ခဲ့တဲ့ Job တွေ။ ပြီးထားတဲ့ Video ကို ဖုန်းထဲမှာ သိမ်းထားပေးလို့ Page ပျောက်သွားလည်း ဒီက ပြန်ဒေါင်းလို့ရမယ်။ ⏰ History နဲ့ ဖုန်းထဲက Video ကို <b>၂၄ နာရီ ပြည့်ရင် အလိုအလျောက် ဖျက်ပါမယ်</b> — လိုရင် အဲ့ဒီမတိုင်ခင် သိမ်းထားပါ။</div></div>
 <div class="card" id="historyList"></div>
 </div>
 
@@ -900,7 +900,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0600</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0700</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2318,13 +2318,42 @@ await previewAudio.play();
 $('previewErr').textContent='⚠️ '+e.message;$('previewErr').style.display='block';}};
 // ---- Processing view + Job History ----
 const HIST_KEY='ys_job_history';
+/* v0700: History auto-delete after 24h (phone list + OPFS result video).
+   Age from last update (histUpsert stamps it), so a still-running job
+   is never cut; finished jobs disappear 24h after they last changed. */
+const HIST_TTL_MS=24*60*60*1000;
+function histExpired(x,now){const t=Number((x&&(x.updated||x.time))||0);
+return t>0&&(now||Date.now())-t>HIST_TTL_MS;}
+async function ysDeleteCachedResult(id){
+try{const root=await ysOpfsRoot();if(!root)return;
+await root.removeEntry(ysResultFileName(id));}catch(e){}}
+async function ysPruneOldCachedResults(){
+/* Orphan OPFS result videos (entry already gone) older than 24h. */
+try{const root=await ysOpfsRoot();if(!root||!root.values)return;
+const now=Date.now();
+for await(const e of root.values()){
+if(e.kind==='file'&&(/^ys-result-.+\.mp4$/.test(e.name)||
+e.name==='ys-recap-render.mp4')){
+try{const f=await e.getFile();
+if(f&&now-(f.lastModified||0)>HIST_TTL_MS)
+await root.removeEntry(e.name);}catch(_){}}}}catch(e){}}
+function pruneHistory(){
+try{const now=Date.now();
+const raw=JSON.parse(localStorage.getItem(HIST_KEY)||'[]');
+const keep=[],gone=[];
+for(const x of (Array.isArray(raw)?raw:[]))
+(histExpired(x,now)?gone:keep).push(x);
+if(gone.length){localStorage.setItem(HIST_KEY,JSON.stringify(keep));
+for(const x of gone)ysDeleteCachedResult(x.id);}
+ysPruneOldCachedResults();
+syncHistBadge();return gone.length;}catch(e){return 0;}}
 const STEP_NAMES=['Upload','Transcript','ဘာသာပြန် စောင့်ဆိုင်း','အသံထုတ်','Sync / Render','ပြီးဆုံး'];
 let curFileName='',curFileDur=0;
-function loadHistory(){try{return JSON.parse(localStorage.getItem(HIST_KEY)||'[]');}catch(e){return[];}}
+function loadHistory(){try{const now=Date.now();return (JSON.parse(localStorage.getItem(HIST_KEY)||'[]')||[]).filter(x=>!histExpired(x,now));}catch(e){return[];}}
 function saveHistory(h){localStorage.setItem(HIST_KEY,JSON.stringify(h.slice(0,30)));syncHistBadge();}
 function syncHistBadge(){const b=$('historyBtn');if(b)b.textContent=String(loadHistory().length);}
 function histUpsert(id,patch){const h=loadHistory();const i=h.findIndex(x=>x.id===id);
-if(i>=0)h[i]={...h[i],...patch};else h.unshift({id,name:curFileName||'Video',time:Date.now(),status:'running',duration:curFileDur||0,...patch});
+if(i>=0)h[i]={...h[i],...patch,updated:Date.now()};else h.unshift({id,name:curFileName||'Video',time:Date.now(),updated:Date.now(),status:'running',duration:curFileDur||0,...patch});
 saveHistory(h);}
 function stepIndex(job){
 if(!job)return 1;
@@ -2484,6 +2513,7 @@ renderHistory();
 }catch(e){alert('⚠️ Download မရသေးပါ — အင်တာနက် စစ်ပြီး ထပ်နှိပ်ကြည့်ပါ။ ဖိုင် ပျောက်သွားတာ မဟုတ်နိုင်ပါ။ ('+friendlyErr((e&&e.message)||e)+')');}
 finally{btn.disabled=false;btn.textContent=old;}}
 function renderHistory(){
+pruneHistory();
 const h=loadHistory(),el=$('historyList');
 const _nd=h.find(y=>y.status==='done'&&!y.local_video&&!y.expired);
 if(_nd&&!window.__ysHistCaching){window.__ysHistCaching=_nd.id;
@@ -2519,7 +2549,7 @@ $('historyView').style.display='block';window.scrollTo(0,0);};
 $('historyBack').onclick=()=>{$('historyView').style.display='none';
 $('mainWrap').style.display='block';window.__ysStage(window.__ysStageName||'upload');};
 // Restore running job after page reopen
-(function(){syncHistBadge();const h=loadHistory();
+(function(){pruneHistory();setInterval(pruneHistory,60*60*1000);syncHistBadge();const h=loadHistory();
 const x=h.find(y=>['running','awaiting_translation','queued','phone_ready'].includes(y.status));
 if(x){currentJob=x.id;curFileName=x.name||'';curFileDur=x.duration||0;
 window.__ysStage('prog');
