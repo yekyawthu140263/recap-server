@@ -51,10 +51,45 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-28-0300"
+VERSION = "v2026-12-28-0400"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
+# v0400 usage log: who used the tool, how much. Append-only JSONL file.
+# Only user name + mode + time + video duration — never passwords/keys.
+USAGE_FILE = Path(os.environ.get("RECAP_USAGE_FILE", JOBS_DIR / "_usage" / "usage.jsonl"))
+_usage_lock = threading.Lock()
+
+def _clean_user_name(name) -> str:
+    n = re.sub(r"[\x00-\x1f\x7f]", "", str(name or "")).strip()[:40]
+    return n or "အမည်မသိ"
+
+def _log_usage(user_name, mode, duration_sec, source="server") -> None:
+    try:
+        rec = {"user": _clean_user_name(user_name),
+               "mode": str(mode or "pro")[:20],
+               "time": time.time(),
+               "duration_sec": round(float(duration_sec or 0), 1),
+               "source": source}
+        with _usage_lock:
+            USAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with USAGE_FILE.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception:
+        pass  # usage log must never break a job
+
+def _read_usage() -> list:
+    try:
+        lines = USAGE_FILE.read_text(encoding="utf-8").splitlines()[-5000:]
+    except Exception:
+        return []
+    out = []
+    for ln in lines:
+        try:
+            out.append(json.loads(ln))
+        except Exception:
+            continue
+    return out
 FONTS_DIR = BASE / "fonts"
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "200"))  # Pro/Subtitle
 # v0500: Long Recap source is often >200MB (1h+ drama). Chunked resumable
@@ -3334,6 +3369,31 @@ def bundled_font(name: str):
                         filename=name)
 
 
+@app.post("/api/usage")
+async def usage_log(payload: dict):
+    """Phone-first jobs log usage here (server jobs log in create_job)."""
+    _log_usage(payload.get("user_name"), payload.get("mode"),
+               payload.get("duration_sec"), source="phone")
+    return {"ok": True}
+
+@app.get("/api/usage")
+def usage_list():
+    recs = _read_usage()
+    users = {}
+    for r in recs:
+        u = users.setdefault(r.get("user") or "အမည်မသိ",
+                             {"user": r.get("user") or "အမည်မသိ", "jobs": 0,
+                              "total_duration_sec": 0.0, "modes": {},
+                              "last_time": 0})
+        u["jobs"] += 1
+        u["total_duration_sec"] = round(u["total_duration_sec"] + float(r.get("duration_sec") or 0), 1)
+        m = r.get("mode") or "pro"
+        u["modes"][m] = u["modes"].get(m, 0) + 1
+        u["last_time"] = max(u["last_time"], float(r.get("time") or 0))
+    return {"ok": True, "total_jobs": len(recs),
+            "users": sorted(users.values(), key=lambda x: -x["jobs"]),
+            "recent": recs[-50:][::-1]}
+
 @app.get("/api/health")
 def health():
     return {"ok": True, "version": VERSION,
@@ -4099,6 +4159,7 @@ async def create_job(video: UploadFile | None = File(None),
                      brand_apply: str = Form("0"),
                      logo_on: str = Form("0"),
                      render_mode: str = Form("server"),
+                     user_name: str = Form(""),
                      subtitle_font: UploadFile | None = File(None),
                      brand_logo: UploadFile | None = File(None),
                      x_assemblyai_key: str = Header(""),
@@ -4191,7 +4252,8 @@ async def create_job(video: UploadFile | None = File(None),
     else:
         shutil.rmtree(work, ignore_errors=True)
         raise HTTPException(400, "Preview Upload မတွေ့ပါ (Server Restart ဖြစ်သွားနိုင်ပါတယ်) — Video ဖိုင် ပြန်ရွေးပြီး စတင်ပါ။" if upload_id else "Video ဖိုင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ။")
-    if probe_duration(dest) <= 0:
+    _dur = probe_duration(dest)
+    if _dur <= 0:
         shutil.rmtree(work, ignore_errors=True)
         raise HTTPException(400, "Video ဖိုင် ဖတ်လို့ မရပါ။")
     try:
@@ -4238,6 +4300,7 @@ async def create_job(video: UploadFile | None = File(None),
             raise HTTPException(400, "Logo ဖိုင် ဖတ်လို့ မရပါ။")
         opts["logo_file"] = logo_dest.name
         opts["logo_on"] = True
+    _log_usage(user_name, opts.get("mode"), _dur, source="server")
     set_job(job_id, status="queued", percent=0, step_label="စောင့်နေဆဲ",
             created=time.time(), options=opts)
     threading.Thread(target=run_job,
