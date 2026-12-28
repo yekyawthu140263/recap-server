@@ -899,7 +899,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-0900</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-1000</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -911,6 +911,29 @@ var objUrl='';
 function toast(msg){var t=$('toast');if(!t)return;t.textContent='ℹ️ '+msg;t.style.display='block';
 clearTimeout(t._h);t._h=setTimeout(function(){t.style.display='none';},6000);}
 window.__ysToast=toast;
+/* v1000 usage outbox: every event kept in this browser and re-synced on
+   load, so a Render restart does not lose this user's records even before
+   the GitHub durable mirror is configured. Server dedupes by event_id. */
+window.__ysUsageEvent=function(usageId,status,mode,dur){
+  try{
+    var ev={usage_id:usageId,event_id:(Date.now().toString(36)+Math.random().toString(36).slice(2,12)),
+      user_name:window.__ysUserName||'',mode:mode||'',duration_sec:dur||0,status:status};
+    var box=[];try{box=JSON.parse(localStorage.getItem('ys_usage_outbox')||'[]');}catch(e){}
+    box.push(ev);if(box.length>500)box=box.slice(-500);
+    try{localStorage.setItem('ys_usage_outbox',JSON.stringify(box));}catch(e){}
+    fetch('/api/usage',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(ev)}).catch(function(){});
+    return ev;
+  }catch(e){return null;}
+};
+window.__ysUsageResync=function(){
+  try{var box=JSON.parse(localStorage.getItem('ys_usage_outbox')||'[]');
+    box.forEach(function(ev){fetch('/api/usage',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(ev)}).catch(function(){});});
+  }catch(e){}
+};
+setTimeout(function(){window.__ysUsageResync();},3000);
+
 window.__ysHideToast=function(){var t=$('toast');if(t){clearTimeout(t._h);t.style.display='none';}};
 function fmtSize(n){if(!n&&n!==0)return'';var u=['B','KB','MB','GB'],i=0;
 while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(i?1:0)+' '+u[i];}
@@ -3133,6 +3156,9 @@ async function startPhoneRender(job){
     resultBlobUrl=URL.createObjectURL(blob);
     histUpsert(currentJob,{status:'done',title:job.title||'',
       caption:job.caption||'',local_video:!!opfsHandle,video_size:blob.size,expired:false});
+    window.__ysUsageEvent(window.__ysPhoneUsageId||currentJob,'completed',
+      window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||curFileDur||0);
+    window.__ysPhoneUsageId='';
     if(!opfsHandle)ysCacheResultBlob(currentJob,blob);
     else ysPruneCachedResults(ysResultFileName(currentJob));
     $('phoneFallbackBtn').style.display='none';
@@ -3143,6 +3169,10 @@ async function startPhoneRender(job){
       '⚠️ ဒီဖုန်းမှာ AAC အသံ encode မရလို့ Video မှာ အသံ မပါပါ — အသံပါချင်ရင် ☁️ Server Render သုံးပါ။';
     showResult(doneJob,resultBlobUrl);
   }catch(e){
+    if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,
+      (e&&e.message==='__cancelled__')?'cancelled':'failed',
+      window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||curFileDur||0);
+      window.__ysPhoneUsageId='';}
     $('phoneFallbackBtn').style.display='block';
     if(e&&e.message==='__cancelled__'){
       showFailure('ဖုန်း Render ကို ရပ်လိုက်ပါပြီ။ ☁️ Server နဲ့ ဆက်လုပ်လို့လည်း ရပါတယ်။');
@@ -3887,7 +3917,9 @@ async function pfGeminiDirect(prompt,key,lines){
 }
 async function phoneFirstFlow(file){
   currentJob='';
-  try{fetch('/api/usage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_name:window.__ysUserName||'',mode:state.mode,duration_sec:videoDur||0})}).catch(()=>{});}catch(e){}
+  window.__ysPhoneUsageId='phone-'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+  window.__ysPhoneUsageMode=state.mode;window.__ysPhoneUsageDur=videoDur||0;
+  window.__ysUsageEvent(window.__ysPhoneUsageId,'started',state.mode,videoDur||0);
   const t0=Date.now();
   curFileName=file.name;curFileDur=videoDur||0;
   $('go').disabled=true;$('err').style.display='none';
@@ -4117,7 +4149,7 @@ $('go').onclick=async()=>{
   if(file&&!downloadId&&renderModeChoice==='phone'&&!customFont){
     try{if(window.__resetProg)window.__resetProg();await phoneFirstFlow(file);return;}
     catch(e){
-      if(phoneRenderCancel){showFailure('ရပ်လိုက်ပါပြီ။');return;}
+      if(phoneRenderCancel){if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,'cancelled',window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||0);window.__ysPhoneUsageId='';}showFailure('ရပ်လိုက်ပါပြီ။');return;}
       // Decode/extract failure (HEVC etc.) -> server chunk-upload flow.
       const msg=friendlyErr(String((e&&e.message)||e));
       if((e.fileRead||window.__ysIsFileReadError&&window.__ysIsFileReadError(e))
@@ -4129,15 +4161,18 @@ $('go').onclick=async()=>{
         $('go').disabled=false;
         try{await ensureServerUpload(pc=>updateProcessing({status:'running',
           step:'upload',percent:pc,step_label:'Server ကို တင်နေဆဲ… '+pc+'%'}));}
-        catch(e2){showFailure(friendlyErr(e2.message));return;}
+        catch(e2){if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,'failed',window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||0);window.__ysPhoneUsageId='';}showFailure(friendlyErr(e2.message));return;}
+        if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,'superseded',window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||0);window.__ysPhoneUsageId='';}
         return serverGoFlow();
       }
       if(/decode|EncodingError|NotSupported|no audio|အသံ ထုတ်/i.test(msg)
          &&!currentJob){
         if(window.__ysToast)window.__ysToast('ဖုန်းမှာ အသံ ထုတ်လို့ မရလို့ Server နဲ့ ဆက်လုပ်မယ်…');
         $('go').disabled=false;
+        if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,'superseded',window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||0);window.__ysPhoneUsageId='';}
         return serverGoFlow();
       }
+      if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,'failed',window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||0);window.__ysPhoneUsageId='';}
       showErr(msg);return;
     }
   }
@@ -4267,16 +4302,17 @@ try{const r=await fetch('/api/usage',{headers:{'X-Owner-Code':code}});const d=aw
 if(!r.ok){ysOwnerUI(false);$('usageMsg').textContent='🔒 '+(d.detail||'Owner code မှားနေပါတယ်။');return false;}
 ysOwnerCode=code;try{localStorage.setItem('ys_owner_code',code);}catch(e){}
 ysOwnerUI(true);
+try{localStorage.setItem('ys_usage_cache',JSON.stringify(d));}catch(e){}
 if(!d.users||!d.users.length){$('usageMsg').textContent='မှတ်တမ်း မရှိသေးပါ။';$('usageList').style.display='none';return true;}
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtT=t=>t?new Date(t*1000).toLocaleString():'-';
 const fmtD=sec=>{sec=Math.round(sec||0);return Math.floor(sec/60)+' မိနစ် '+(sec%60)+' စက္ကန့်';};
-$('usageMsg').textContent='Job စုစုပေါင်း '+d.total_jobs+' ခု (Server restart ဖြစ်ရင် မှတ်တမ်း ပျောက်နိုင်တယ်)';
+$('usageMsg').textContent='✅ Video အပြီး ထုတ်ရတာ '+(d.total_completed||0)+' ခု · ❌ မအောင်မြင်တာ '+(d.total_failed||0)+' ခု · Job စုစုပေါင်း '+d.total_jobs+' ခု'+(d.durable?' (GitHub မှာ သိမ်းထားလို့ Server restart ဖြစ်လည်း မပျောက်ပါ)':' (⚠️ အမြဲသိမ်းဖို့ Render env မှာ GitHub token ထည့်ရမယ် — အခုက ဖုန်း Browser ကနေ ပြန်ပို့ပေးနေတယ်)');
 $('usageList').style.display='';
-$('usageList').innerHTML=d.users.map(u=>'<div style="border:1px solid #e3e7f5;border-radius:12px;padding:12px;margin-top:10px"><b>'+esc(u.user)+'</b> — '+u.jobs+' Job<br><span class="note">Video စုစုပေါင်း '+fmtD(u.total_duration_sec)+' · '+
+$('usageList').innerHTML=d.users.map(u=>'<div style="border:1px solid #e3e7f5;border-radius:12px;padding:12px;margin-top:10px"><b>'+esc(u.user)+'</b> — ✅ အပြီး '+(u.completed||0)+' ခု · ❌ မအောင်မြင် '+(u.failed||0)+' ခု'+(u.running?' · ⏳ လုပ်နေဆဲ '+u.running:'')+(u.unknown?' · ❔ အဟောင်း '+u.unknown:'')+'<br><span class="note">အပြီး Video စုစုပေါင်း '+fmtD(u.total_duration_sec)+' · '+
 Object.entries(u.modes).map(([m,c])=>esc(m)+' '+c).join(' · ')+'<br>နောက်ဆုံးသုံး '+fmtT(u.last_time)+'</span></div>').join('')+
 '<div class="note" style="margin-top:12px"><b>နောက်ဆုံး Job များ</b></div>'+
-d.recent.slice(0,20).map(r=>'<div class="note">'+fmtT(r.time)+' · '+esc(r.user)+' · '+esc(r.mode)+' · '+fmtD(r.duration_sec)+'</div>').join('');
+d.recent.slice(0,20).map(r=>'<div class="note">'+({completed:'✅',failed:'❌',cancelled:'⏹',started:'⏳',unknown:'❔'}[r.status]||'❔')+' '+fmtT(r.time)+' · '+esc(r.user)+' · '+esc(r.mode)+' · '+fmtD(r.duration_sec)+'</div>').join('');
 return true;
 }catch(e){$('usageMsg').textContent='❌ မှတ်တမ်း ယူမရပါ — Server နိုးနေလား စစ်ပါ။';return false;}}
 $('usageBtn').onclick=()=>ysLoadUsage(ysOwnerCode);
