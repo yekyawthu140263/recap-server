@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-28-0200"
+VERSION = "v2026-12-28-0300"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -525,6 +525,10 @@ def clean_options(raw: dict) -> dict:
         "watermark_text": re.sub(r"[^A-Za-z0-9 &._-]", "", str(raw.get("watermark_text") or "Y&SRECAP"))[:30] or "Y&SRECAP",
         "watermark_size": int(num("watermark_size", 30, 12, 80)),
         "watermark_opacity": num("watermark_opacity", 25, 0, 100),
+        # v0300: fixed = dragged anywhere; moving = diagonal corner-to-corner
+        "watermark_mode": pick("watermark_mode", ("fixed", "moving"), "fixed"),
+        "watermark_x": num("watermark_x", -1, -1, 1),
+        "watermark_y": num("watermark_y", -1, -1, 1),
         # Auto Caption (burned subtitle lines) on/off; absent = on (old clients)
         "auto_caption": (str(raw.get("auto_caption")).lower() in ("1","true","on","yes")
                          if raw.get("auto_caption") not in (None, "")
@@ -2523,7 +2527,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def _overlay_chain(opts: dict, w: int, h: int, cur: str,
-                   ass: Path, fonts: str) -> str:
+                   ass: Path, fonts: str, time_offset: float = 0.0) -> str:
     """Blur-cover box + watermark + border + subtitles fragment starting
     at label `cur`, ending at [vout]. Burned in during the SAME encode
     as each segment — no second full-video re-encode at the end."""
@@ -2543,9 +2547,24 @@ def _overlay_chain(opts: dict, w: int, h: int, cur: str,
             Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
             FONTS_DIR / "NotoSansMyanmar-Bold.ttf") if f.exists()),
             FONTS_DIR / "NotoSansMyanmar-Bold.ttf")
+        if opts.get("watermark_mode") == "moving":
+            # Diagonal top-left <-> bottom-right, 8s each way, continuous
+            # across pieces via time_offset (t resets per piece).
+            tri = f"(1-abs(mod(t+{time_offset:.3f},16)-8)/8)"
+            wx = f"'12+{tri}*(w-text_w-24)'"
+            wy = f"'12+{tri}*(h-text_h-24)'"
+        else:
+            try:
+                fx, fy = float(opts.get("watermark_x", -1)), float(opts.get("watermark_y", -1))
+            except (TypeError, ValueError):
+                fx = fy = -1.0
+            if not (0 <= fx <= 1 and 0 <= fy <= 1):
+                fx = fy = 0.5
+            wx = f"'clip(w*{fx:.4f}-text_w/2,0,w-text_w)'"
+            wy = f"'clip(h*{fy:.4f}-text_h/2,0,h-text_h)'"
         parts.append(
             f"[{cur}]drawtext=fontfile={font}:text='{wm}':fontsize={fs}:"
-            f"fontcolor=white@{alpha:.2f}:x=(w-text_w)/2:y=(h-text_h)/2[wmout]")
+            f"fontcolor=white@{alpha:.2f}:x={wx}:y={wy}[wmout]")
         cur = "wmout"
     if opts.get("logo_on") and opts.get("logo_file"):
         logo_w = max(48, min(200, int(float(opts.get("watermark_size", 30)) * 3 * min(w, h) / 1080.0) or 72))
@@ -2685,7 +2704,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
                       f",fade=t=in:st=0:d=0.08,"
                       f"fade=t=out:st={fade_out:.3f}:d=0.08")
                    + "[vbase];"
-                 + _overlay_chain(opts, w, h, "vbase", ass, fonts))
+                 + _overlay_chain(opts, w, h, "vbase", ass, fonts, cum_out - out_dur))
         seg_out = work / f"piece_{i:03d}.mp4"
         logo_path = work / str(opts.get("logo_file") or "")
         logo_inputs = (["-loop", "1", "-t", f"{out_dur:.2f}",
@@ -2920,7 +2939,8 @@ def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
         "blur_enabled", "blur_x", "blur_y", "blur_w", "blur_h",
         "blur_width_pct", "blur_left_pct", "blur_height_pct",
         "blur_bottom_pct", "watermark_on", "watermark_text",
-        "watermark_size", "watermark_opacity", "logo_on", "auto_caption", "sub_font",
+        "watermark_size", "watermark_opacity", "watermark_mode",
+        "watermark_x", "watermark_y", "logo_on", "auto_caption", "sub_font",
         "sub_size", "sub_color", "sub_outline", "sub_outline_color",
         "sub_bottom_pct", "sub_align", "sub_pos_x", "sub_pos_y",
         "trim_start", "trim_end", "mode")}
@@ -4052,6 +4072,9 @@ async def create_job(video: UploadFile | None = File(None),
                      watermark_text: str = Form("Y&SRECAP"),
                      watermark_size: str = Form("30"),
                      watermark_opacity: str = Form("25"),
+                     watermark_mode: str = Form("fixed"),
+                     watermark_x: str = Form("-1"),
+                     watermark_y: str = Form("-1"),
                      sub_font: str = Form("a13"),
                      sub_size: str = Form("52"),
                      sub_color: str = Form("#ffffff"),
@@ -4101,6 +4124,9 @@ async def create_job(video: UploadFile | None = File(None),
                           "watermark_text": watermark_text,
                           "watermark_size": watermark_size,
                           "watermark_opacity": watermark_opacity,
+                          "watermark_mode": watermark_mode,
+                          "watermark_x": watermark_x,
+                          "watermark_y": watermark_y,
                           "sub_font": sub_font, "sub_size": sub_size,
                           "sub_color": sub_color,
                           "sub_outline": sub_outline,
@@ -4755,7 +4781,8 @@ async def phone_plan(payload: dict):
         "blur_enabled", "blur_x", "blur_y", "blur_w", "blur_h",
         "blur_width_pct", "blur_left_pct", "blur_height_pct",
         "blur_bottom_pct", "watermark_on", "watermark_text",
-        "watermark_size", "watermark_opacity", "logo_on", "auto_caption", "sub_font",
+        "watermark_size", "watermark_opacity", "watermark_mode",
+        "watermark_x", "watermark_y", "logo_on", "auto_caption", "sub_font",
         "sub_size", "sub_color", "sub_outline", "sub_outline_color",
         "sub_bottom_pct", "sub_align", "sub_pos_x", "sub_pos_y",
         "trim_start", "trim_end", "mode")}
