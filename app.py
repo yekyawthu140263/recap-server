@@ -51,7 +51,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-28-0100"
+VERSION = "v2026-12-28-0200"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1202,7 +1202,7 @@ def build_translation_prompt(lines: list[dict], mode: str = "pro", source_langua
         for l in lines)
     mode_note = {
         "pro": " PRO MODE: same faithful line-by-line sync; only the title/caption may use stronger hooks.",
-        "dialogue": " AI DIALOGUE MODE: translate as the character speaking directly in first person (direct dialogue dub, NOT third-person narration, no 'he said'), natural spoken line the actor would say at that moment. Original background music/sound is kept under your voice; original dialogue is ducked/removed.",
+        "dialogue": " AI DIALOGUE MODE: translate as the character speaking directly in first person (direct dialogue dub, NOT third-person narration, no 'he said'), natural spoken line the actor would say at that moment. Original sound plays only in non-speaking parts; while speaking the original is fully muted and only your AI voice plays.",
         "subtitle": " SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions. The ORIGINAL audio is kept and timing is unchanged — subtitles only, no narration voice.",
         "script": " SCRIPT MODE: retell in your own words in exact action order, still one line per ID, never previewing later action.",
     }.get(mode, "")
@@ -2575,17 +2575,14 @@ def _atempo_chain(factor: float) -> str:
     return ",".join(parts)
 
 def _orig_audio_filter(speak: bool, speed: float, channels: int) -> str:
-    """Dialogue mode original-audio treatment.
-    Non-speaking: full original. Speaking: keep BGM, remove/duck dialogue.
-    Stereo dialogue is usually centre: side signal (L-R) keeps wide BGM
-    and cancels centre voice. Mono cannot separate -> duck to 12%."""
+    """Dialogue mode original-audio treatment (v0200, user rule).
+    Non-speaking: full original. Speaking: original COMPLETELY muted
+    (volume=0, mono and stereo) — centre-cancel/duck left original
+    dialogue audible, so only the AI voice plays while speaking."""
     tempo=_atempo_chain(speed)
     if not speak:
         return f"{tempo},aresample=48000"
-    if channels>=2:
-        return (f"pan=stereo|c0=0.45*c0-0.45*c1|c1=0.45*c0-0.45*c1,"
-                f"highpass=f=80,{tempo},volume=0.85,aresample=48000")
-    return f"{tempo},volume=0.12,aresample=48000"
+    return f"{tempo},volume=0,aresample=48000"
 
 def _audio_channels(path: Path) -> int:
     r=run(["ffprobe","-v","error","-select_streams","a:0","-show_entries",
@@ -2849,18 +2846,6 @@ def _build_audio_mix(pieces: list[dict], work: Path, source: Path | None = None,
     for i, pc in enumerate(pieces):
         out_dur = max(0.05, pc["out_dur"])
         aud_out = work / f"piece_{i:03d}.wav"
-        if (opts or {}).get("mode") == "dialogue" and source is not None and has_audio_stream(source):
-            src_dur=max(0.05, pc["end"]-pc["start"]); spd=src_dur/out_dur
-            ch=_audio_channels(source)
-            if pc["kind"]=="speak":
-                fc=(f"[0:a]{_orig_audio_filter(True, spd, ch)},apad,atrim=duration={out_dur:.3f}[bg];"
-                    f"[1:a]apad,atrim=duration={out_dur:.3f},aresample=48000,pan=stereo|c0=c0|c1=c0[voice];"
-                    f"[bg][voice]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[out]")
-                r=run(["ffmpeg","-nostats","-loglevel","error","-y","-threads","1","-ss",f"{pc['start']:.3f}","-t",f"{src_dur:.3f}","-i",str(source),"-i",str(pc["audio"]),"-filter_complex",fc,"-map","[out]","-ac","2","-ar","48000",str(aud_out)])
-            else:
-                r=run(["ffmpeg","-nostats","-loglevel","error","-y","-threads","1","-ss",f"{pc['start']:.3f}","-t",f"{src_dur:.3f}","-i",str(source),"-map","0:a:0","-af",f"{_orig_audio_filter(False, spd, ch)},apad,atrim=duration={out_dur:.3f}","-ac","2","-ar","48000",str(aud_out)])
-            if r.returncode!=0: raise RuntimeError(f"အသံအပိုင်း {i+1} မအောင်မြင်ပါ။")
-            audios.append(aud_out); continue
         if pc["kind"] == "speak":
             _tempo = piece_audio_tempo(pc)
             af = ((f"atempo={_tempo:.4f}," if abs(_tempo - 1.0) > 0.001 else "")
