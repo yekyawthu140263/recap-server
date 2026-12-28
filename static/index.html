@@ -682,15 +682,17 @@ input[type=range]{accent-color:#4f46e5}
 <div class="card" id="manualCard" style="display:none">
   <b>📋 ၁။ Transcript ထုတ်ပြီးပြီ</b>
   <div class="note"><b>၂။ Copy ကူးပြီး Gemini မှာ ဘာသာပြန်</b> — အောက်က <b>📋 Copy ကူးမယ်</b> နှိပ်ပါ၊ နောက်တစ်ခါ ထပ်နှိပ်ရင် Gemini တန်းပွင့်မယ် — Paste လုပ်ပို့ပါ။<br>
-  <b>၃။ JSON ပြန်ထည့်</b> — Gemini ပြန်ပေးတဲ့ JSON ကို အောက်အကွက်မှာ ထည့်ပြီး <b>ဆက်လုပ်မယ်</b> နှိပ်ပါ။<br>
+  <b>၃။ JSON ပြန်ထည့်</b> — Gemini ပြန်ပေးတဲ့ JSON ကို အောက်အကွက်မှာ ထည့်ပြီး <b>ဆက်လုပ်မယ်</b> နှိပ်ပါ။ အရေအတွက်မကိုက် / ဇာတ်သိမ်းမပါ စတဲ့ Error ရှိရင် <b>🔧 Fix</b> နှိပ်ပါ — Error အလိုက် ပြင်စာ အလိုအလျောက် ထုတ်ပြီး Copy လုပ်ပေးမယ်၊ နောက်တစ်ခါ ထပ်နှိပ်ရင် Gemini ပွင့်မယ် — Paste လုပ်ပို့ပြီး JSON အသစ်ကို ပြန်ထည့်ပါ။<br>
   <b>၄။ Video+အသံ ညှိပြီး Render</b> — Thiha အသံကို တစ်ကြောင်းချင်း Video နဲ့ ညှိမယ်၊ စကားပြောတဲ့အပိုင်း အတိအကျ၊ မပြောတဲ့အပိုင်း မြန်ကျော်ပြီး Render လုပ်ပေးမယ်။ ပြီးရင် Video သိမ်းရုံပဲ။</div>
   <pre id="promptText"></pre>
   <button class="btn primary" id="copyPrompt">📋 Copy ကူးမယ်</button>
   <label class="lab">ဘာသာပြန် JSON ပြန်ထည့်ပါ</label>
   <textarea id="jsonInput" placeholder='Long Recap: {"segments":[{"start":0,"end":20,"narration":"..."}]} · ပုံမှန်: {"translations": ["..."], "title": "...", "caption": "... 😱", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}'></textarea>
   <div class="note" id="jsonCount" style="font-weight:700">0/0 ဘာသာပြန်ပြီး</div>
-  <button class="btn" id="fixJson" disabled style="margin-top:8px">🔧 အရေအတွက် မကိုက်ရင် ပြင်မယ် (Fix)</button>
-  <div class="note" id="jsonFixMsg" style="display:none;color:#d97706;font-weight:700"></div>
+  <button class="btn" id="fixJson" disabled style="margin-top:8px">🔧 Error ရှိရင် Gemini ပြင်စာ Copy (Fix)</button>
+  <div class="note" id="jsonFixMsg" style="display:none;color:#d97706;font-weight:700;white-space:pre-line"></div>
+  <pre id="fixPromptText" style="display:none"></pre>
+  <button class="btn" id="fixJsonLocal" style="display:none;margin-top:8px">⚙️ Gemini မပို့ဘဲ ဒီမှာပဲ အမြန်ပြင် (အချိန်လွဲနိုင်)</button>
   <button class="btn primary" id="submitTrans" disabled style="margin-top:10px;background:#16a34a">၃။ JSON ထည့်ပြီး ဆက်လုပ်မယ် ▶</button>
   <div class="err" id="manualErr"></div>
 </div>
@@ -901,7 +903,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-1200</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-1300</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2266,9 +2268,12 @@ if(ok&&$('historyView').style.display==='block')renderHistory();});
 else setTimeout(poll,2000);}
 
 // ys-fix-start (pure, testable)
-// v1100: explicit Fix for JSON line/segment count mismatch. Auto-repair
-// only when the user taps Fix, with a warning: splitting/merging keeps
-// every narration word, but timing can drift vs the picture.
+// v1300: Fix = correction prompt for Gemini, generated from the ACTUAL
+// error (count mismatch / missing ending / overlap / invalid JSON...).
+// Tap 1 copies the prompt, tap 2 opens Gemini to paste it. The v1100
+// local split/merge repair stays only as a secondary button, because
+// splitting/merging locally can drift narration off the picture and
+// can never invent a missing ending.
 function ysLooseJson(t){
   const clean=String(t||'').trim().replace(/^```(?:json)?|```$/gm,'').trim();
   if(!clean)return null;
@@ -2412,18 +2417,291 @@ function ysRepairLongSegments(raw,total){
   split.forEach(sg=>{delete sg.text;});
   return {segments:split,got:before,want:split.length,changed:changed};
 }
+function ysDiagnoseJson(t,opts){
+  opts=opts||{};
+  const mode=opts.mode||'',want=Number(opts.want)||0,
+    videoDur=Number(opts.videoDur)||0;
+  const issues=[];
+  const add=(code,en,my)=>issues.push({code:code,en:en,my:my});
+  const raw=String(t||'').trim();
+  if(!raw)return {issues:issues,data:null,parsed:null};
+  const parsed=ysLooseJson(raw);
+  if(!parsed||!parsed.data||typeof parsed.data!=='object'){
+    add('invalid_json',
+      'The returned text is not valid JSON and cannot be parsed at all.',
+      'JSON ပုံစံ မမှန်လို့ ဖတ်လို့ မရပါ');
+    return {issues:issues,data:null,parsed:null};
+  }
+  const d=parsed.data;
+  if(parsed.syntax)add('syntax',
+    'The JSON is wrapped in extra text / a markdown code fence, or has '+
+    'trailing commas — it is not one clean JSON object.',
+    'JSON အပြင်မှာ စာပို / code fence ပါနေတယ်');
+  // Post details (contract: title/caption/hashtags exactly as specified)
+  if(!String(d.title||'').trim())add('missing_title',
+    'Missing "title" (punchy thumbnail title, at most 30 characters, '+
+    'no emoji, no hashtags).','Title မပါပါ');
+  else if(String(d.title).trim().length>30)add('title_too_long',
+    '"title" is '+String(d.title).trim().length+
+    ' characters — it must be at most 30 characters.',
+    'Title စာလုံး ၃၀ ကျော်နေတယ်');
+  if(!String(d.caption||'').trim())add('missing_caption',
+    'Missing "caption" (ONE curiosity line, never reveal the ending, '+
+    'ending with exactly 1 emoji).','Caption မပါပါ');
+  if(!Array.isArray(d.hashtags)||d.hashtags.length!==5)
+    add('hashtags_count',
+      '"hashtags" must contain exactly 5 hashtags, but it has '+
+      (Array.isArray(d.hashtags)?d.hashtags.length:'none')+'.',
+      'Hashtag ၅ ခု အတိအကျ မဟုတ်ပါ');
+  else if(d.hashtags.some(h=>!/^#[^\s#]+$/.test(String(h||''))||
+      String(h).toLowerCase()==='#fyp'))
+    add('hashtags_format',
+      'Every hashtag must start with #, contain no spaces, and #fyp '+
+      'must NOT be included.','Hashtag ပုံစံ မမှန်ပါ');
+  if(mode==='long'){
+    if(!Array.isArray(d.segments)||!d.segments.length){
+      add('missing_segments',
+        'Missing "segments" array for Long Recap.',
+        'Long Recap segments မပါပါ');
+    }else{
+      const segs=d.segments;
+      const valid=segs.filter(x=>x&&typeof x==='object'&&
+        String(x.narration||x.text||'').trim());
+      const emptyIdx=segs.map((x,i)=>(!x||typeof x!=='object'||
+        !String(x.narration||x.text||'').trim())?i+1:0).filter(Boolean);
+      if(emptyIdx.length)add('empty_segments',
+        'Segment(s) '+emptyIdx.join(', ')+' have empty narration.',
+        'အကွက် '+emptyIdx.join(', ')+' မှာ စာသား အလွတ်ဖြစ်နေတယ်');
+      if(valid.length<3)add('too_few_segments',
+        'Only '+valid.length+' usable segment(s) — Long Recap needs '+
+        'at least 3, normally 15-40 segments telling the complete story.',
+        'အကွက် '+valid.length+' ခုပဲ ရှိတယ် — အနည်းဆုံး ၃ ခု၊ ပုံမှန် ၁၅–၄၀ ခု လိုတယ်');
+      else if(valid.length<10)add('few_segments',
+        'Only '+valid.length+' segments — the story is probably '+
+        'incomplete. Use 15-40 segments (more only if completeness '+
+        'needs it) so hook, setup, turning points, climax and ending '+
+        'are all fully told.',
+        'အကွက် '+valid.length+' ခုပဲ ရှိလို့ ဇာတ်ကြောင်း မပြည့်နိုင်ပါ');
+      const acts=valid.map(x=>String(x.act||'').trim().toLowerCase());
+      const noAct=acts.filter(a=>!['hook','setup','turning','payoff']
+        .includes(a)).length;
+      if(noAct)add('missing_act',
+        noAct+' segment(s) have no valid "act" — every segment must '+
+        'be "hook", "setup", "turning" or "payoff".',
+        'အကွက် '+noAct+' ခုမှာ act မပါပါ / မမှန်ပါ');
+      if(valid.length&&acts[0]&&acts[0]!=='hook')add('missing_hook',
+        'The FIRST segment must be act "hook" (first-5-seconds '+
+        'question or shocking moment), but it is "'+acts[0]+'".',
+        'ပထမအကွက်က Hook မဟုတ်ပါ');
+      const lastEnd=Math.max(0,...valid.map(x=>+x.end||0));
+      const hasPayoff=acts.includes('payoff');
+      if(videoDur>0&&lastEnd<videoDur*0.88)add('missing_ending',
+        'The ENDING IS MISSING: the last segment ends at '+
+        Math.round(lastEnd)+'s but the video is '+Math.round(videoDur)+
+        's long, so the final '+Math.round(videoDur-lastEnd)+
+        's (climax + payoff/ending) are not told. Add segment(s) up '+
+        'to the end: the LAST segment must be act "payoff", anchored '+
+        'to the final transcript IDs near '+Math.round(videoDur)+
+        's, telling the climax and how the story ENDS. Do not end on '+
+        'a cliffhanger.',
+        'ဇာတ်သိမ်း မပါပါ — နောက်ဆုံးအကွက်က '+Math.round(lastEnd)+
+        's မှာပဲ ရပ်နေပြီး Video က '+Math.round(videoDur)+'s ရှိတယ်');
+      else if(!hasPayoff)add('missing_payoff',
+        'No segment has act "payoff" — the LAST segment must be the '+
+        'payoff: climax/final battle AND the final result, how the '+
+        'story ends.','Payoff (ဇာတ်သိမ်း) အကွက် မပါပါ');
+      if(d.ending_included!==true)add('ending_not_confirmed',
+        '"ending_included" must be true, and only true when the '+
+        'climax and complete ending really are included.',
+        'ending_included: true မဟုတ်ပါ');
+      // Timing / sync problems, by segment number in the given order
+      const badTime=[],tiny=[],overlong=[],noIds=[],risky=[];
+      valid.forEach((x,i)=>{
+        const s=+x.start,e=+x.end;
+        if(!isFinite(s)||!isFinite(e)||e<=s||s<0||
+            (videoDur>0&&e>videoDur+1))badTime.push(i+1);
+        else{
+          if(e-s<3)tiny.push(i+1);
+          if(e-s>75)overlong.push(i+1);
+          const ratio=(String(x.narration||x.text).trim().length/17)/
+            Math.max(1,e-s);
+          if(ratio<0.55||ratio>1.8)risky.push(i+1);
+        }
+        if(x.start_id==null||x.end_id==null)noIds.push(i+1);
+      });
+      if(badTime.length)add('bad_segment_time',
+        'Segment(s) '+badTime.join(', ')+' have invalid start/end '+
+        'times (end must be after start, inside the video).',
+        'အကွက် '+badTime.join(', ')+' အချိန် မမှန်ပါ');
+      if(tiny.length)add('tiny_segments',
+        'Segment(s) '+tiny.join(', ')+' are shorter than 3 seconds — '+
+        'each segment should be 6-60 seconds.',
+        'အကွက် '+tiny.join(', ')+' တိုလွန်းတယ် (၃ စက္ကန့်အောက်)');
+      if(overlong.length)add('overlong_segments',
+        'Segment(s) '+overlong.join(', ')+' are longer than 75 '+
+        'seconds — split them so each segment is 6-60 seconds.',
+        'အကွက် '+overlong.join(', ')+' ရှည်လွန်းတယ် (၇၅ စက္ကန့်ကျော်)');
+      const sorted=[...valid].sort((a,b)=>(+a.start||0)-(+b.start||0));
+      let overlaps=0;
+      for(let i=1;i<sorted.length;i++)
+        if((+sorted[i].start||0)<(+sorted[i-1].end||0))overlaps++;
+      if(overlaps)add('overlapping_segments',
+        overlaps+' segment(s) overlap the previous segment — segments '+
+        'must be chronological and never overlapping.',
+        'အကွက် '+overlaps+' ခု အချိန် ထပ်နေတယ်');
+      if(valid.some((x,i)=>i>0&&(+x.start||0)<(+valid[i-1].start||0)))
+        add('segments_not_chronological',
+          'Segments are not in chronological order.',
+          'အကွက်တွေ အချိန်အစဉ် မမှန်ပါ');
+      if(noIds.length)add('missing_segment_ids',
+        'Segment(s) '+noIds.join(', ')+' are missing start_id/end_id '+
+        '— every segment MUST give start_id and end_id = the '+
+        'transcript IDs whose action its narration describes, plus '+
+        'start/end = those IDs\' timestamps, so narration matches '+
+        'the picture exactly (not early, not late).',
+        'အကွက် '+noIds.join(', ')+' မှာ start_id/end_id မပါပါ');
+      if(risky.length)add('narration_length_sync',
+        'In segment(s) '+risky.join(', ')+' the narration length '+
+        'does not match the segment duration — narration should be '+
+        'about (end-start) x 14 to x 19 characters and describe ONLY '+
+        'what happens inside its own IDs, never preview the next '+
+        'scene or repeat the previous one.',
+        'အကွက် '+risky.join(', ')+' မှာ စာသားနဲ့ အချိန် မကိုက်လို့ Sync လွဲနိုင်တယ်');
+    }
+  }else{
+    if(!Array.isArray(d.translations)){
+      add('missing_translations',
+        'Missing "translations" array'+(want>0?
+          ' with exactly '+want+' strings, one per ID in order.':'.'),
+        'translations မပါပါ');
+    }else{
+      const tr=d.translations,got=tr.length;
+      const emptyIdx=tr.map((x,i)=>String(x==null?'':x).trim()?'':i+1)
+        .filter(Boolean);
+      if(want>0&&got!==want)add('count_mismatch',
+        'COUNT MISMATCH: "translations" has '+got+' string(s) but '+
+        'there are exactly '+want+' transcript lines (IDs 1-'+want+
+        '). '+(got<want?
+          (want-got)+' line(s) are MISSING — translate every ID, do '+
+          'not merge several IDs into one string.':
+          (got-want)+' string(s) are EXTRA — do not split one ID '+
+          'into several strings or add lines that are not in the '+
+          'transcript.')+
+        ' Return exactly '+want+' strings: string 1 = ID 1, string 2 '+
+        '= ID 2, ... string '+want+' = ID '+want+', in order.',
+        'စာကြောင်း အရေအတွက် မကိုက်ပါ — '+got+' ကြောင်း ရပြီး '+
+        want+' ကြောင်း အတိအကျ လိုတယ် ('+
+        (got<want?(want-got)+' ကြောင်း လိုနေတယ်':
+          (got-want)+' ကြောင်း ပိုနေတယ်')+')');
+      if(emptyIdx.length)add('empty_lines',
+        'Translation(s) for ID '+emptyIdx.join(', ')+' are empty — '+
+        'every ID must have a non-empty translation.',
+        'ID '+emptyIdx.join(', ')+' ဘာသာပြန် အလွတ်ဖြစ်နေတယ်');
+    }
+  }
+  return {issues:issues,data:d,parsed:parsed};
+}
+function ysBuildFixPrompt(diag,rawText,opts){
+  opts=opts||{};
+  const issues=(diag&&diag.issues)||[];
+  if(!issues.length)return '';
+  const mode=opts.mode||'',want=Number(opts.want)||0,
+    videoDur=Number(opts.videoDur)||0;
+  const L=[];
+  L.push('Your previous JSON has the following problem(s). Fix ALL of '+
+    'them and return the COMPLETE corrected JSON (the whole object, '+
+    'not only the changed part). Keep the parts that are already '+
+    'correct. Use the transcript and the original instructions from '+
+    'earlier in this same conversation — never invent facts that are '+
+    'not in the transcript.');
+  L.push('');
+  L.push('PROBLEMS TO FIX:');
+  issues.forEach((x,i)=>L.push((i+1)+'. '+x.en));
+  L.push('');
+  if(mode==='long'){
+    L.push('CORRECTED JSON MUST FOLLOW ALL OF THIS:');
+    L.push('- Story structure in order: hook (first segment) -> '+
+      'setup & emotion -> turning point -> payoff (LAST segment: '+
+      'climax + complete ending, never a cliffhanger instead of the '+
+      'ending). Cause-effect bridges between scenes so viewers '+
+      'understand why each thing happens.');
+    L.push('- 15-40 segments (more only if completeness needs it), '+
+      'chronological, never overlapping, each 6-60 seconds. NO fixed '+
+      'output duration and NO minute limit: the recap is as long as '+
+      'the complete story needs, and no longer. Never cut story '+
+      'beats or the ending to fit any duration.');
+    L.push('- Every segment: {"act": "hook|setup|turning|payoff", '+
+      '"start_id": ..., "end_id": ..., "start": ..., "end": ..., '+
+      '"narration": "..."} where start_id/end_id are the transcript '+
+      'IDs whose action the narration describes and start/end are '+
+      'those IDs\' timestamps. Narration describes ONLY its own IDs '+
+      '(not early, not late), about (end-start) x 14 to x 19 '+
+      'characters.');
+    if(videoDur>0)L.push('- The video is '+Math.round(videoDur)+
+      ' seconds long: the last (payoff) segment must be anchored to '+
+      'the final IDs near '+Math.round(videoDur)+'s.');
+    L.push('- "ending_included": true, plus title (at most 30 '+
+      'characters, no emoji, no hashtags), caption (ONE curiosity '+
+      'line, never reveal the ending, ending with exactly 1 emoji), '+
+      'hashtags (exactly 5, each starting with #, no spaces, no #fyp).');
+    L.push('- Narration language and style exactly as in the original '+
+      'instructions (modern colloquial Burmese storytelling, short '+
+      'punchy present-tense sentences, role labels instead of many '+
+      'names), unless the original instructions said English.');
+  }else{
+    L.push('CORRECTED JSON MUST FOLLOW ALL OF THIS:');
+    if(want>0)L.push('- "translations": exactly '+want+' non-empty '+
+      'strings, one per transcript ID in order (string 1 = ID 1 ... '+
+      'string '+want+' = ID '+want+'). Never merge, split, drop, '+
+      'repeat or add lines.');
+    L.push('- Each translation contains ONLY the content of its own '+
+      'ID line at that exact moment — never summarize the story, '+
+      'never preview the next line, never repeat the previous line, '+
+      'never add facts not in that line. Length about 90-105% of '+
+      'that line\'s TargetChars.');
+    L.push('- Language and style exactly as in the original '+
+      'instructions (natural spoken Burmese, Myanmar script only, '+
+      'modern colloquial), unless the original instructions said '+
+      'English / dialogue / subtitle style — then keep that style.');
+    L.push('- title (at most 30 characters, no emoji, no hashtags), '+
+      'caption (ONE curiosity line, never reveal the ending, ending '+
+      'with exactly 1 emoji), hashtags (exactly 5, each starting '+
+      'with #, no spaces, no #fyp).');
+  }
+  L.push('- Return STRICTLY one valid JSON object only. No markdown '+
+    'code fence, no explanation, no text before or after the JSON.');
+  L.push('');
+  L.push('PREVIOUS JSON TO CORRECT:');
+  L.push(String(rawText||'').trim());
+  return L.join('\n');
+}
 // ys-fix-end
-let ysFixKind='';
+let ysFixKind='';       // local-repair kind (secondary button only)
+let ysFixDiag=null;     // diagnosis of the JSON currently in the box
+let ysFixCopiedFor='';  // correction prompt already copied (tap 2 opens Gemini)
+let ysFixCopiedJson=''; // JSON text that prompt was generated from
+function ysFixOpts(){
+  return {mode:state.mode,want:expectedTransCount,videoDur:videoDur||0};
+}
 function ysUpdateFixButton(){
   const btn=$('fixJson');if(!btn)return;
+  const t=$('jsonInput').value;
+  // Editing the JSON invalidates a previously copied correction prompt.
+  if(t!==ysFixCopiedJson){ysFixCopiedFor='';ysFixCopiedJson='';}
+  ysFixDiag=ysDiagnoseJson(t,ysFixOpts());
+  const n=ysFixDiag.issues.length;
+  btn.disabled=!n;
+  btn.textContent=!n?'🔧 Error ရှိရင် Gemini ပြင်စာ Copy (Fix)':
+    ysFixCopiedFor?'✅ Copy ပြီးပြီ — နောက်တစ်ခါနှိပ်ရင် Gemini ပွင့်မယ်':
+    '🔧 Error '+n+' ခု — Gemini ပြင်စာ Copy (Fix)';
+  // Secondary local repair: only when split/merge/clean can actually help.
   ysFixKind='';
-  const t=$('jsonInput').value.trim();
-  const parsed=t?ysLooseJson(t):null;
+  const parsed=t.trim()?ysLooseJson(t):null;
   if(parsed&&parsed.data){
     const d=parsed.data;
     if(state.mode==='long'&&Array.isArray(d.segments)){
       const r=ysRepairLongSegments(d.segments,videoDur||0);
-      if(r&&(r.changed||r.segments.length<3||parsed.syntax))ysFixKind='long';
+      if(r&&(r.changed||parsed.syntax))ysFixKind='long';
     }else if(Array.isArray(d.translations)){
       const want=expectedTransCount;
       const nonEmpty=d.translations.filter(x=>String(x||'').trim()).length;
@@ -2431,39 +2709,76 @@ function ysUpdateFixButton(){
         ysFixKind='translations';
     }else if(parsed.syntax)ysFixKind='syntax';
   }
-  btn.disabled=!ysFixKind;
-  btn.textContent=ysFixKind?'🔧 အရေအတွက် ပြင်မယ် (Fix)':
-    '🔧 အရေအတွက် မကိုက်ရင် ပြင်မယ် (Fix)';
+  const local=$('fixJsonLocal');
+  if(local)local.style.display=ysFixKind?'block':'none';
 }
-$('fixJson').onclick=()=>{
+$('fixJson').onclick=async()=>{
+  const msg=$('jsonFixMsg');
+  const show=(txt)=>{msg.textContent=txt;msg.style.display='block';};
+  const raw=$('jsonInput').value;
+  const diag=ysDiagnoseJson(raw,ysFixOpts());
+  if(!diag.issues.length){show('✅ Error မတွေ့ပါ — ဒီအတိုင်း ဆက်လုပ်နိုင်ပါတယ်။');return;}
+  const prompt=ysBuildFixPrompt(diag,raw,ysFixOpts());
+  const secondTap=ysFixCopiedFor===prompt&&prompt.length>0;
+  // Show the generated correction text so the user can see/copy it.
+  const pre=$('fixPromptText');
+  if(pre){pre.textContent=prompt;pre.style.display='block';}
+  const issueList=diag.issues.map((x,i)=>(i+1)+'. '+x.my).join('\n');
+  // Initiate copy first, open Gemini inside the tap handler (popup
+  // blockers) on the second tap — same pattern as Copy prompt.
+  let copyPromise=null;
+  try{copyPromise=navigator.clipboard.writeText(prompt);}catch(e){}
+  if(secondTap)window.open('https://gemini.google.com/app','_blank');
+  try{
+    await copyPromise;
+    ysFixCopiedFor=prompt;ysFixCopiedJson=raw;
+    $('fixJson').textContent=secondTap?
+      '✅ Gemini ဖွင့်ပြီးပြီ — Paste လုပ်ပို့ပါ':
+      '✅ Copy ပြီးပြီ — နောက်တစ်ခါနှိပ်ရင် Gemini ပွင့်မယ်';
+    show('⚠️ တွေ့တဲ့ Error '+diag.issues.length+' ခု:\n'+issueList+'\n'+
+      (secondTap?
+        '📋 Gemini ပွင့်ပြီးပြီ — Paste လုပ်ပို့ပါ။ Gemini ပြန်ပေးတဲ့ JSON အသစ်ကို အပေါ်အကွက်မှာ အစားထိုး ထည့်ပါ။':
+        '📋 Error အလိုက် ပြင်စာ ထုတ်ပြီး Copy လုပ်ပြီးပြီ — 🔧 Fix ကို နောက်တစ်ခါ ထပ်နှိပ်ရင် Gemini တန်းပွင့်မယ်၊ Paste လုပ်ပို့ပါ။'));
+  }catch(e){
+    if(pre){const r=document.createRange();r.selectNodeContents(pre);
+      getSelection().removeAllRanges();getSelection().addRange(r);}
+    show('⚠️ တွေ့တဲ့ Error '+diag.issues.length+' ခု:\n'+issueList+'\n'+
+      '📋 ပြင်စာကို အောက်မှာ ရွေးထားပေးပြီ — Copy နှိပ်ပြီး Gemini မှာ Paste လုပ်ပို့ပါ။');
+  }
+};
+$('fixJsonLocal').onclick=()=>{
   const msg=$('jsonFixMsg');
   const show=(txt)=>{msg.textContent=txt;msg.style.display='block';};
   const parsed=ysLooseJson($('jsonInput').value);
-  if(!parsed){show('⚠️ JSON ဖတ်လို့ မရသေးပါ — Gemini ကို JSON အသစ် ပြန်တောင်းပါ။');return;}
+  if(!parsed){show('⚠️ JSON ဖတ်လို့ မရသေးပါ — 🔧 Fix နဲ့ Gemini ကို ပြင်စာ ပို့ပါ။');return;}
   const d=parsed.data;let warn='';
   if(state.mode==='long'&&Array.isArray(d.segments)){
     const r=ysRepairLongSegments(d.segments,videoDur||0);
-    if(!r){show('⚠️ Segment ပြင်လို့ မရပါ — Gemini ကို ပြန်တောင်းပါ။');return;}
+    if(!r){show('⚠️ Segment ပြင်လို့ မရပါ — 🔧 Fix နဲ့ Gemini ကို ပြင်စာ ပို့ပါ။');return;}
     d.segments=r.segments;
-    warn='🔧 Segment ပြင်ပြီးပြီ: '+r.got+' ခု → '+r.segments.length+
+    warn='⚙️ Segment ပြင်ပြီးပြီ: '+r.got+' ခု → '+r.segments.length+
       ' ခု (ထပ်နေတာ/တိုလွန်းတာ ပေါင်း၊ ရှည်လွန်းတာ ခွဲထားတယ်)။'+
-      (r.segments.length<3?' ⚠️ အနည်းဆုံး ၃ ခု လိုသေးတယ် — Gemini ကို ပြန်တောင်းပါ။':'')+
-      ' ⚠️ ဇာတ်သိမ်း မပါရင် Fix က ဖန်တီးမပေးနိုင်ပါ။';
+      ' ⚠️ ဇာတ်သိမ်း မပါရင် ဒီမှာ ဖန်တီးမပေးနိုင်ပါ — 🔧 Fix နဲ့ Gemini ကို ပြင်စာ ပို့ပါ။';
   }else if(Array.isArray(d.translations)){
     const r=ysRepairTranslations(d.translations,expectedTransCount);
-    if(!r){show('⚠️ ပြင်လို့ မရပါ — ဘာသာပြန် စာသား နည်းလွန်းတယ်၊ Gemini ကို အရေအတွက် အတိအကျ ပြန်တောင်းပါ။');return;}
+    if(!r){show('⚠️ ပြင်လို့ မရပါ — ဘာသာပြန် စာသား နည်းလွန်းတယ်၊ 🔧 Fix နဲ့ Gemini ကို ပြင်စာ ပို့ပါ။');return;}
     d.translations=r.list;
     const far=r.got<r.want*0.5||r.got>r.want*2;
-    warn='🔧 ပြင်ပြီးပြီ: '+r.got+' ကြောင်း → '+r.want+' ကြောင်း ('+
+    warn='⚙️ ပြင်ပြီးပြီ: '+r.got+' ကြောင်း → '+r.want+' ကြောင်း ('+
       (r.action==='split'?'ရှည်တဲ့ကြောင်း ခွဲထား':r.action==='merge'?'ပိုတဲ့ကြောင်း ပေါင်းထား':'အလွတ်ကြောင်း ရှင်းထား')+
-      ')။ ⚠️ အလိုအလျောက် ပြင်တာမို့ Video နဲ့ အချိန်ကိုက် လွဲနိုင်ပါတယ်'+
-      (far?' — အရေအတွက် အရမ်းကွာလို့ Gemini ကို အတိအကျ ပြန်တောင်းတာ ပိုကောင်းပါတယ်။':' — စစ်ပြီးမှ ဆက်လုပ်ပါ။');
+      ')။ ⚠️ ဒီမှာ အလိုအလျောက် ပြင်တာမို့ Video နဲ့ အချိန်ကိုက် လွဲနိုင်ပါတယ်'+
+      (far?' — အရေအတွက် အရမ်းကွာလို့ 🔧 Fix နဲ့ Gemini ကို ပြင်စာ ပို့တာ ပိုကောင်းပါတယ်။':' — စစ်ပြီးမှ ဆက်လုပ်ပါ။');
   }else if(parsed.syntax){
-    warn='🔧 JSON ပုံစံ ပြင်ပြီးပြီ။';
-  }else{show('⚠️ ပြင်စရာ မတွေ့ပါ။');return;}
+    warn='⚙️ JSON ပုံစံ ပြင်ပြီးပြီ။';
+  }else{show('⚠️ ဒီမှာ ပြင်စရာ မတွေ့ပါ။');return;}
   $('jsonInput').value=JSON.stringify(d,null,2);
-  show(warn);
+  const pre=$('fixPromptText');if(pre)pre.style.display='none';
   validateJsonInput();
+  // Keep the local-repair warning visible after validation refresh.
+  show(warn+(ysFixDiag&&ysFixDiag.issues.length?
+    '\n⚠️ Error '+ysFixDiag.issues.length+' ခု ကျန်သေးတယ်:\n'+
+    ysFixDiag.issues.map((x,i)=>(i+1)+'. '+x.my).join('\n')+
+    '\n🔧 Fix နှိပ်ပြီး Gemini ကို ပြင်စာ ပို့ပါ။':''));
 };
 
 let expectedTransCount=0;
