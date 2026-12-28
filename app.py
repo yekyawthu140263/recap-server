@@ -53,7 +53,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-28-0700"
+VERSION = "v2026-12-28-0800"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1443,7 +1443,7 @@ def build_long_prompt(lines: list[dict], total: float = 0.0,
             "no phonetic guides), modern colloquial storytelling, "
             "soften sentence endings with \u1015\u102b (pa) where it fits, "
             "never end sentences with \u101b\u103e\u1004\u103a (shin)")
-    return f"""You are a professional long-video Story Recap writer. Read the WHOLE transcript below (video length {total:.0f} seconds; each block shows its timestamp range AND transcript ID range) from start to end, understand the full story and its meaning, then condense it into an engaging story recap spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice. The target length is about {target} seconds, but that is a GUIDE ONLY — completeness, clear cause-effect and the ENDING are more important than the minute limit; exceed the target if the story needs it, never cut the climax or ending to fit the target.
+    return f"""You are a professional long-video Story Recap writer. Read the WHOLE transcript below (video length {total:.0f} seconds; each block shows its timestamp range AND transcript ID range) from start to end, understand the full story and its meaning, then condense it into an engaging story recap spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice. There is NO fixed output duration and NO minute limit: YOU decide the recap length from the story itself — as long as the complete story needs (hook, setup, turning points, climax and payoff/ending all fully included), and no longer. Condense repetitive/irrelevant material, but never cut story beats, cause-effect or the ending to fit any duration.
 
 STORY STRUCTURE (three acts, in this order, chronological):
 1. HOOK (act "hook", FIRST segment): open in the first 5 seconds with a question or a shocking moment, e.g. "သေခါနီးမှ ကိုယ်ချစ်ရတဲ့သူနဲ့ အချစ်ဆုံးသူငယ်ချင်းရဲ့ သစ္စာဖောက်မှုကို သိလိုက်ရရင် ခင်ဗျား ဘာလုပ်မလဲ။" Then bridge with cause: "သူက ဒီလိုမဖြစ်ခင် ဘာဖြစ်ခဲ့တယ်၊ သူ ဘာကြောင့် ဒီလို လုပ်ရတယ်" — he did this BECAUSE these things happened to him before. Anchor the hook to the opening/low-point scene actually shown in its IDs; the question may tease, but do not describe later action that is not in those IDs.
@@ -1455,7 +1455,7 @@ CONNECTED STORY, NOT SCENES: between chosen scenes the video is CUT, so every se
 
 WRITING STYLE: narration in {lang}. Short punchy sentences. Present tense ("လုပ်လိုက်ပါပြီ / ရောက်လာပါပြီ", not "လုပ်ခဲ့တယ်"). Use connectors ဒါပေမဲ့ / အဲဒီအချိန်မှာပဲ / မထင်မှတ်ဘဲ at turning points. Few names: hero's name only, everyone else by role label (သူ့ရည်းစားဟောင်း၊ ဂိုဏ်းချုပ်ကြီး). Turn dialogue into story narration — retell what characters said as part of the story, do NOT directly translate line by line; quote directly only one short iconic line if truly needed. Never invent facts not in the transcript.
 
-EXACT SYNC (no early, no late): choose 15-40 segments (more only if completeness needs it), chronological, never overlapping, each 6-60 seconds. Each segment MUST give start_id and end_id = the transcript IDs whose action the narration describes, plus start/end = those IDs' timestamps. Narration of a segment contains ONLY what happens inside its own IDs — never preview the next scene, never repeat the previous one. Narration length per segment: about (end-start) x 14 to x 19 characters (spoken at ~17 chars/sec), so the fixed-speed voice starts and ends with that exact action. Total narration guide about {target * 17} characters; longer is allowed for a complete ending, a short recap that loses the story is not.
+EXACT SYNC (no early, no late): choose 15-40 segments (more only if completeness needs it), chronological, never overlapping, each 6-60 seconds. Each segment MUST give start_id and end_id = the transcript IDs whose action the narration describes, plus start/end = those IDs' timestamps. Narration of a segment contains ONLY what happens inside its own IDs — never preview the next scene, never repeat the previous one. Narration length per segment: about (end-start) x 14 to x 19 characters (spoken at ~17 chars/sec), so the fixed-speed voice starts and ends with that exact action. Total narration length is decided by story completeness only — no character or duration target.
 
 Also write post details: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE curiosity line, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp.
 Return STRICTLY JSON {{"segments": [{{"act": "hook", "start_id": 1, "end_id": 8, "start": 0, "end": 20, "narration": "..."}}, {{"act": "payoff", "start_id": 900, "end_id": 920, "start": {max(0, int(total) - 30)}, "end": {int(total)}, "narration": "...ending..."}}], "ending_included": true, "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
@@ -1571,16 +1571,8 @@ def parse_long_recap(content: str, total: float = 0.0,
     if acts and out[0]["act"] != "hook":
         warnings.append("⚠️ ပထမ အကွက်က Hook မဟုတ်ပါ — အစ ၅ စက္ကန့် "
                         "ဆွဲဆောင်မှု ပါမပါ စစ်ပါ။")
-    if est < target * 0.5:
-        warnings.append(
-            f"⚠️ Long Recap အကွက် {len(out)} ခုပဲ ရှိပြီး အသံခန့်မှန်း "
-            f"{est:.0f} စက္ကန့်ပဲ ရှိပါတယ် (ရည်မှန်း {target} စက္ကန့်) — "
-            "ဇာတ်ကြောင်း ပြည့်မပြည့် စစ်ပါ။")
-    if est > target * 1.6:
-        warnings.append(
-            f"ℹ️ အသံခန့်မှန်း {est:.0f} စက္ကန့် (ရည်မှန်း {target}) — "
-            "မိနစ် ကန့်သတ်ချက် မဟုတ်ပါ၊ ဇာတ်ကြောင်း ပြည့်ဖို့နဲ့ "
-            "ဇာတ်သိမ်း ပါဖို့က အဓိကပါ။ ဒီအတိုင်း ဆက်လုပ်နိုင်ပါတယ်။")
+    if len(out) < 10:
+        warnings.append(f"⚠️ Long Recap အကွက် {len(out)} ခုပဲ ရှိပါတယ် — ဇာတ်ကြောင်း ပြည့်မပြည့် စစ်ပါ။")
     # Sync risk: narration far longer/shorter than its anchored action
     # would clamp video speed and drift off the picture.
     risky = sum(1 for sg in out
@@ -1592,7 +1584,7 @@ def parse_long_recap(content: str, total: float = 0.0,
     warning = "\n".join(warnings)
     log.extend(warnings)
     log.append(f"🎬 Long Recap: Hook→Setup→Turning→Payoff အကွက် {len(out)} ခု "
-               f"(အသံခန့်မှန်း {est:.0f}/{target} စက္ကန့်၊ "
+               f"(အသံခန့်မှန်း {est:.0f} စက္ကန့်၊ ကြာချိန် အလိုအလျောက်၊ "
                f"ဇာတ်သိမ်း {'ပါ' if ending_ok else 'စစ်ရန်'})။")
     return {"title": title, "caption": caption, "hashtags": hashtags,
             "segments": out, "log": log, "warning": warning,
