@@ -901,7 +901,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-1100</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-28-1200</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2867,6 +2867,77 @@ function ysCodecFor(w,h){
   return 'avc1.640033';
 }
 /*PHONE_PURE_END*/
+
+/*CODEC_PURE_START*/
+function ysCodecInBytes(bytes){
+  // Video codec fourcc inside moov/stsd (or MKV codec id in head).
+  const txt=(()=>{let t='';const CH=32768;
+    for(let i=0;i<bytes.length;i+=CH)
+      t+=String.fromCharCode.apply(null,bytes.subarray(i,i+CH));
+    return t;})();
+  if(txt.includes('V_MPEGH/ISO/HEVC'))return 'hvc1';
+  if(txt.includes('V_MPEG4/ISO/AVC'))return 'avc1';
+  if(txt.includes('V_AV1'))return 'av01';
+  for(const c of ['hvc1','hev1','avc1','av01','vp09','mp4v'])
+    if(txt.includes(c))return c;
+  return '';
+}
+function ysCodecNeedsProbe(codec){
+  return ['hvc1','hev1','av01','vp09'].includes(codec||'');
+}
+/*CODEC_PURE_END*/
+async function ysProbeVideoCodec(file){
+  // Walk MP4 top-level boxes to moov (may sit after a huge mdat);
+  // reads headers + moov only, never the whole file.
+  try{
+    let off=0;const size=file.size;
+    for(let n=0;n<40&&off+8<=size;n++){
+      const hdr=new Uint8Array(await file.slice(off,off+16).arrayBuffer());
+      if(hdr.length<8)break;
+      let boxSize=((hdr[0]<<24)|(hdr[1]<<16)|(hdr[2]<<8)|hdr[3])>>>0;
+      const type=String.fromCharCode(hdr[4],hdr[5],hdr[6],hdr[7]);
+      if(boxSize===1&&hdr.length>=16){ // 64-bit largesize
+        boxSize=Number((BigInt(hdr[8])<<56n)|(BigInt(hdr[9])<<48n)|
+          (BigInt(hdr[10])<<40n)|(BigInt(hdr[11])<<32n)|
+          (BigInt(hdr[12])<<24n)|(BigInt(hdr[13])<<16n)|
+          (BigInt(hdr[14])<<8n)|BigInt(hdr[15]));}
+      else if(boxSize===0)boxSize=size-off;
+      if(type==='moov'){
+        const moov=new Uint8Array(await file.slice(off,
+          Math.min(size,off+Math.min(boxSize,16*1024*1024))).arrayBuffer());
+        return ysCodecInBytes(moov);
+      }
+      if(boxSize<8)break;
+      off+=boxSize;
+    }
+    // MKV/WebM or unknown container: scan head only.
+    const head=new Uint8Array(await file.slice(0,
+      Math.min(size,1024*1024)).arrayBuffer());
+    return ysCodecInBytes(head);
+  }catch(e){return '';}
+}
+async function ysPhoneCanDecode(file,codec){
+  // Only gate codecs browsers commonly refuse (HEVC/AV1/VP9-in-MP4);
+  // H.264 etc. keep the existing fast path untouched.
+  if(!ysCodecNeedsProbe(codec))return true;
+  const v=document.createElement('video');
+  v.muted=true;v.playsInline=true;v.preload='auto';
+  const url=URL.createObjectURL(file);
+  try{
+    v.src=url;
+    await new Promise((res,rej)=>{
+      const to=setTimeout(()=>rej(new Error('probe-timeout')),6000);
+      v.onloadedmetadata=()=>{clearTimeout(to);
+        if(v.videoWidth>0)res();else rej(new Error('no-video'));};
+      v.onerror=()=>{clearTimeout(to);rej(new Error('decode-error'));};
+    });
+    // Metadata alone can load audio-only; require a real seeked frame.
+    await seekVideo(v,Math.min(0.5,Math.max(0,(v.duration||1)/2)));
+    return v.videoWidth>0&&v.readyState>=2;
+  }catch(e){return false;}
+  finally{try{v.removeAttribute('src');v.load();}catch(e){}
+    URL.revokeObjectURL(url);}
+}
 let phoneSupported=null,phoneAudioSupported=null,renderModeChoice='server';
 let phoneRenderCancel=false,phoneRenderRunning=false,phoneJobId='';
 let resultBlobUrl='',resultJob=null,thumbSel='9x16',thumbUrls={},tagState=[];
@@ -3008,12 +3079,12 @@ async function startPhoneRender(job){
       try{srcVideo=await loadVideo(srcBlob);}
       catch(e){srcVideo=null;srcNote='မူရင်း codec ကို ဖုန်းက ဖတ်လို့ မရလို့ ';}
     }
-    if(!srcVideo){
+    if(!srcVideo&&plan.source_url){
       phoneProgress(85,'📱 မူရင်း Video ကို Server ကနေ ယူနေဆဲ…');
       const r=await fetch(plan.source_url);
       if(!r.ok)throw new Error('မူရင်း Video ယူလို့ မရပါ။');
       srcBlob=await r.blob();
-      try{srcVideo=await loadVideo(srcBlob);}
+      try{srcVideo=srcBlob?await loadVideo(srcBlob):null;}
       catch(e){
         if(previewUploadId){
           const pr=await fetch('/api/preview-upload/'+previewUploadId+'/video');
@@ -3024,6 +3095,8 @@ async function startPhoneRender(job){
           'ဒီ Video codec (HEVC ဖြစ်နိုင်) ကို ဖုန်း Browser က ဖတ်လို့ မရပါ — ☁️ Server Render ကို သုံးပါ။');
       }
     }
+    if(!srcVideo)throw new Error(
+      'ဒီ Video codec (HEVC ဖြစ်နိုင်) ကို ဖုန်း Browser က ဖတ်လို့ မရပါ — ☁️ Server Render ကို သုံးပါ။');
     // Audio: subtitle mode keeps the ORIGINAL audio from the source
     // file itself; recap fetches the narration mix from the server.
     let audioBlob;
@@ -3384,37 +3457,82 @@ async function startPhoneRender(job){
       '⚠️ ဒီဖုန်းမှာ AAC အသံ encode မရလို့ Video မှာ အသံ မပါပါ — အသံပါချင်ရင် ☁️ Server Render သုံးပါ။';
     showResult(doneJob,resultBlobUrl);
   }catch(e){
-    if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,
-      (e&&e.message==='__cancelled__')?'cancelled':'failed',
-      window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||curFileDur||0);
-      window.__ysPhoneUsageId='';}
-    $('phoneFallbackBtn').style.display='block';
     if(e&&e.message==='__cancelled__'){
+      if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,
+        'cancelled',window.__ysPhoneUsageMode||state.mode,
+        window.__ysPhoneUsageDur||curFileDur||0);
+        window.__ysPhoneUsageId='';}
+      $('phoneFallbackBtn').style.display='block';
       showFailure('ဖုန်း Render ကို ရပ်လိုက်ပါပြီ။ ☁️ Server နဲ့ ဆက်လုပ်လို့လည်း ရပါတယ်။');
     }else{
-      showFailure('📱 ဖုန်း Render မအောင်မြင်ပါ: '+((e&&e.message)||e)+
-        ' — အောက်က ☁️ Server နဲ့ Render လုပ်မယ် ကို နှိပ်ပြီး ဆက်လုပ်ပါ။');
-      $('failBtns').style.display='flex';
+      // v1200: NEVER dead-end here. Auto-switch to Server Render,
+      // reusing the JSON + voice already produced; no tap needed.
+      const ok=await autoServerFallback(job,e).catch(()=>false);
+      if(!ok){
+        if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,
+          'failed',window.__ysPhoneUsageMode||state.mode,
+          window.__ysPhoneUsageDur||curFileDur||0);
+          window.__ysPhoneUsageId='';}
+        $('phoneFallbackBtn').style.display='block';
+        showFailure('📱 ဖုန်း Render မအောင်မြင်ပါ: '+((e&&e.message)||e)+
+          ' — ☁️ Server ကိုလည်း အလိုအလျောက် ပြောင်းလို့ မရပါ၊ အင်တာနက် စစ်ပြီး အောက်က ခလုတ် နှိပ်ပါ။');
+        $('failBtns').style.display='flex';
+      }
     }
   }finally{
     phoneRenderRunning=false;
     if(wakeLock){try{await wakeLock.release();}catch(e){}}
   }
 }
+let _autoFallbackBusy=false;
+async function autoServerFallback(job,cause){
+  // Phone render failed (HEVC etc.) -> Server Render automatically.
+  // Phone-first: source video is only on the phone, so chunk-upload it
+  // first (resumable, progress shown); server reuses kept pieces /
+  // segments / voice, so JSON + voice progress is NOT redone.
+  if(_autoFallbackBusy)return false;
+  _autoFallbackBusy=true;
+  try{
+    phoneRenderCancel=false;
+    window.__ysStage('prog');window.scrollTo(0,0);
+    $('phoneFallbackBtn').style.display='none';
+    $('failBtns').style.display='none';
+    if(window.__ysToast)window.__ysToast(
+      'ဖုန်း Render မရလို့ ☁️ Server နဲ့ အလိုအလျောက် ဆက်လုပ်မယ်…');
+    let uploadId='';
+    const phoneFirst=!!(job&&job.plan&&job.plan.phone_first);
+    if(phoneFirst){
+      updateProcessing({status:'running',step:'upload',percent:83,
+        step_label:'☁️ Server ကို Video တင်နေဆဲ… 0% (JSON/အသံ အဆင်သင့်၊ ပြန်မလုပ်ပါ)'});
+      uploadId=await ensureServerUpload(pc=>updateProcessing({
+        status:'running',step:'upload',
+        percent:83+Math.round(pc*0.05),
+        step_label:'☁️ Server ကို Video တင်နေဆဲ… '+pc+'% (JSON/အသံ အဆင်သင့်၊ ပြန်မလုပ်ပါ)'}));
+    }
+    updateProcessing({status:'running',step:'render',percent:88,
+      step_label:'☁️ Server မှာ Fast render လုပ်နေပါတယ်...'});
+    const r=await fetch('/api/jobs/'+currentJob+'/server-render',
+      {method:'POST',headers:{'Content-Type':'application/json'},
+       body:JSON.stringify({upload_id:uploadId||''})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d.detail||'Server Render စလို့ မရပါ');
+    if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,
+      'superseded',window.__ysPhoneUsageMode||state.mode,
+      window.__ysPhoneUsageDur||curFileDur||0);
+      window.__ysPhoneUsageId='';}
+    histUpsert(currentJob,{status:'running'});
+    phoneRenderRunning=false; // poll() ignores updates while phone renders
+    setTimeout(poll,300);
+    return true;
+  }finally{_autoFallbackBusy=false;}
+}
 $('phoneFallbackBtn').onclick=async()=>{
   phoneRenderCancel=true;
   $('phoneFallbackBtn').disabled=true;
   try{
-    const r=await fetch('/api/jobs/'+currentJob+'/server-render',
-      {method:'POST'});
-    const d=await r.json();
-    if(!r.ok)throw new Error(d.detail||'Server Render စလို့ မရပါ');
-    $('phoneFallbackBtn').style.display='none';
-    window.__ysStage('prog');
-    updateProcessing({status:'running',step:'render',percent:83,
-      step_label:'☁️ Server မှာ Fast render လုပ်နေပါတယ်...'});
-    poll();
-  }catch(e){alert(e.message);}
+    const ok=await autoServerFallback(resultJob||{plan:{phone_first:true}},null);
+    if(!ok)throw new Error('Server Render စလို့ မရပါ');
+  }catch(e){alert(e.message);$('phoneFallbackBtn').style.display='block';}
   finally{$('phoneFallbackBtn').disabled=false;}
 };
 
@@ -4143,6 +4261,15 @@ async function phoneFirstFlow(file){
     return /^[\x21-\x7E]+$/.test(k)?k:'';};
   const aKey=cleanKey(localStorage.getItem(AKEY));
   const gKey=cleanKey(localStorage.getItem(GKEY));
+  // 0/6 codec probe FIRST (v1200): HEVC the browser cannot decode
+  // must switch to Server now, not after transcript+JSON+voice.
+  pfStep(3,'upload','🔍 Video codec စစ်နေဆဲ…',t0);
+  const _codec=await ysProbeVideoCodec(file);
+  if(_codec&&!(await ysPhoneCanDecode(file,_codec))){
+    const er=new Error('decode: ဒီ Video codec ('+_codec.toUpperCase()+
+      ') ကို ဖုန်း Browser က ဖတ်လို့ မရပါ');
+    er.phoneDecode=true;er.codec=_codec;throw er;
+  }
   // 1/6 extract audio on phone
   const audio=await pfExtractAudio(file,t0);
   const total=audio.duration||videoDur||0;
@@ -4380,9 +4507,11 @@ $('go').onclick=async()=>{
         if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,'superseded',window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||0);window.__ysPhoneUsageId='';}
         return serverGoFlow();
       }
-      if(/decode|EncodingError|NotSupported|no audio|အသံ ထုတ်/i.test(msg)
+      if((e.phoneDecode||/decode|EncodingError|NotSupported|no audio|အသံ ထုတ်/i.test(msg))
          &&!currentJob){
-        if(window.__ysToast)window.__ysToast('ဖုန်းမှာ အသံ ထုတ်လို့ မရလို့ Server နဲ့ ဆက်လုပ်မယ်…');
+        if(window.__ysToast)window.__ysToast(e.phoneDecode?
+          'ဒီ Video codec ကို ဖုန်းက ဖတ်လို့ မရလို့ ☁️ Server နဲ့ အလိုအလျောက် ဆက်လုပ်မယ်…':
+          'ဖုန်းမှာ အသံ ထုတ်လို့ မရလို့ Server နဲ့ ဆက်လုပ်မယ်…');
         $('go').disabled=false;
         if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,'superseded',window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||0);window.__ysPhoneUsageId='';}
         return serverGoFlow();
