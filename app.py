@@ -53,10 +53,14 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-28-0600"
+VERSION = "v2026-12-28-0700"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
+# v0700: History auto-delete after 24h (user request 2026-12-28).
+# Server job dirs + stale upload/preview/link dirs older than this are
+# removed; usage log + owner code (_usage) are NOT history and are kept.
+HISTORY_TTL_SEC = _env_int("RECAP_HISTORY_TTL_HOURS", 24, 1, 720) * 3600
 # v0400 usage log: who used the tool, how much. Append-only JSONL file.
 # Only user name + mode + time + video duration — never passwords/keys.
 USAGE_FILE = Path(os.environ.get("RECAP_USAGE_FILE", JOBS_DIR / "_usage" / "usage.jsonl"))
@@ -445,6 +449,95 @@ def _load_persisted_jobs() -> None:
                        step_label="Server ပြန်စသွားပါတယ်")
         if job.get("status") == "cancelled": cancelled_jobs.add(d.name)
         jobs[d.name] = job
+
+
+_history_cleanup_lock = threading.Lock()
+_last_history_cleanup = 0.0
+
+def _cleanup_old_history(now: float | None = None, force: bool = False) -> int:
+    """Delete server History older than HISTORY_TTL_SEC (24h default).
+
+    Age is measured from the job's last update (updated_at in job.json,
+    refreshed by set_job while running, so an active job is never cut),
+    falling back to the newest file/dir mtime. Stale chunk/preview/link
+    upload dirs use mtime. _usage (usage log + owner code) is kept.
+    Returns how many dirs were removed. Throttled to once / 10 min
+    unless force=True (startup + hourly thread)."""
+    global _last_history_cleanup
+    now = time.time() if now is None else now
+    with _history_cleanup_lock:
+        if not force and now - _last_history_cleanup < 600:
+            return 0
+        _last_history_cleanup = now
+    removed = 0
+    try:
+        entries = list(JOBS_DIR.iterdir())
+    except Exception:
+        return 0
+    for d in entries:
+        try:
+            if not d.is_dir() or d.name == "_usage":
+                continue
+            ref = 0.0
+            if d.name.startswith(("_chunk_uploads", "_preview_uploads",
+                                  "_preview", "_links")) or "_" in d.name[:1]:
+                # container dirs: clean their children, not the container
+                for child in list(d.iterdir()):
+                    try:
+                        mt = child.stat().st_mtime
+                        if now - mt > HISTORY_TTL_SEC:
+                            if child.is_dir():
+                                shutil.rmtree(child, ignore_errors=True)
+                            else:
+                                child.unlink(missing_ok=True)
+                            removed += 1
+                    except Exception:
+                        continue
+                continue
+            # regular job dir (also phone_tx_* transcript dirs)
+            try:
+                job = json.loads((d / "job.json").read_text(encoding="utf-8"))
+                if isinstance(job, dict):
+                    ref = float(job.get("updated_at") or job.get("time") or 0)
+            except Exception:
+                pass
+            if not ref:
+                try:
+                    ref = max([d.stat().st_mtime] +
+                              [f.stat().st_mtime for f in d.iterdir()])
+                except Exception:
+                    ref = d.stat().st_mtime
+            if now - ref > HISTORY_TTL_SEC:
+                shutil.rmtree(d, ignore_errors=True)
+                with jobs_lock:
+                    jobs.pop(d.name, None)
+                job_contexts.pop(d.name, None)
+                cancelled_jobs.discard(d.name)
+                removed += 1
+        except Exception:
+            continue
+    # in-memory jobs with no dir left behind
+    try:
+        with jobs_lock:
+            stale = [jid for jid, j in jobs.items()
+                     if now - float((j or {}).get("updated_at") or now)
+                     > HISTORY_TTL_SEC]
+            for jid in stale:
+                jobs.pop(jid, None)
+        for jid in stale:
+            job_contexts.pop(jid, None)
+            cancelled_jobs.discard(jid)
+    except Exception:
+        pass
+    return removed
+
+def _history_cleanup_loop() -> None:
+    while True:
+        time.sleep(3600)
+        try:
+            _cleanup_old_history(force=True)
+        except Exception:
+            pass
 
 
 def set_job(job_id: str, **kw) -> None:
@@ -2898,6 +2991,9 @@ def timeline_text(pieces: list[dict]) -> str:
 
 job_contexts: dict[str, dict] = {}
 _load_persisted_jobs()
+_cleanup_old_history(force=True)
+threading.Thread(target=_history_cleanup_loop, daemon=True,
+                 name="history-cleanup").start()
 
 
 def _srt_time(t: float) -> str:
@@ -3457,7 +3553,8 @@ def usage_list(x_owner_code: str = Header("")):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": VERSION,
+    _cleanup_old_history()  # throttled; keeps 24h History rule on wake
+    return {"ok": True, "version": VERSION, "history_ttl_hours": HISTORY_TTL_SEC // 3600,
             "ffmpeg_threads": FFMPEG_THREADS, "tts_workers": TTS_WORKERS,
             "heavy_busy": _heavy_lock.locked(),
             "whisper_loaded": _whisper_model is not None,
