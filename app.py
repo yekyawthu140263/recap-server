@@ -54,7 +54,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-29-0600"
+VERSION = "v2026-12-29-0700"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -894,6 +894,9 @@ def clean_options(raw: dict) -> dict:
         # Dragged subtitle anchor as fractions of output frame (-1 = unset,
         # fall back to sub_bottom_pct + sub_align margins).
         "sub_pos_x": num("sub_pos_x", -1, -1, 1),
+        "title_size": int(num("title_size", 64, 32, 96)),
+        "title_pos_x": num("title_pos_x", -1, -1, 1),
+        "title_pos_y": num("title_pos_y", -1, -1, 1),
         "sub_pos_y": num("sub_pos_y", -1, -1, 1),
         # Crop box as fractions of source frame (w/h 0 = no crop box).
         "crop_x": num("crop_x", 0, 0, 1),
@@ -2892,7 +2895,7 @@ def build_ass(title: str, pieces: list[dict], w: int, h: int, opts: dict | None 
     if opts.get("sub_font_family"):
         font_name = str(opts["sub_font_family"]).replace(",", " ")
         bold = -1 if opts.get("sub_font_bold") else 0
-    title_fs = int(64 * scale)
+    title_fs = max(12, int(float(opts.get("title_size", 64)) * scale))
     cap_fs = max(12, int(float(opts.get("sub_size", 40)) * scale))
     margin_v = int(h * float(opts.get("sub_bottom_pct", 31)) / 100)
     align = SUB_ALIGNS.get(opts.get("sub_align", "center"), 2)
@@ -2915,8 +2918,14 @@ Style: Caption,{font_name},{cap_fs},{primary},{primary},{outline_c},&H96000000,{
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     total = sum(p["out_dur"] for p in pieces)
+    try:
+        tpx, tpy = float(opts.get("title_pos_x", -1)), float(opts.get("title_pos_y", -1))
+    except (TypeError, ValueError):
+        tpx = tpy = -1.0
+    title_tag = ("{\\pos(%d,%d)}" % (round(tpx * w), round(tpy * h))
+                 if 0 <= tpx <= 1 and 0 <= tpy <= 1 else "")
     events = [f"Dialogue: 0,{ass_time(0)},{ass_time(total)},Title,,0,0,0,,"
-              f"{wrap_caption(title, 30, 2)}"]
+              f"{title_tag}{wrap_caption(title, 30, 2)}"]
     t = 0.0
     # Dragged subtitle position: \pos anchor (x per alignment, y = bottom)
     pos_tag = ""
