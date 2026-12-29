@@ -54,7 +54,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-29-0900"
+VERSION = "v2026-12-29-1000"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -539,7 +539,7 @@ def _check_cancel(job_id: str) -> None:
 jobs_lock = threading.Lock()
 preview_uploads: dict[str, dict] = {}
 chunk_uploads: dict[str, dict] = {}
-CHUNK_SIZE = 1024 * 1024  # 1 MB chunks: mobile/VPN drops lose <=1 MB
+CHUNK_SIZE = 2 * 1024 * 1024  # v1000: 2 MB chunks x4 parallel (was 1 MB sequential)
 
 # ONE heavy operation at a time (preview transcode / trim+extract+whisper /
 # render / frame extract / link download+merge). Solo use is unaffected;
@@ -4224,7 +4224,8 @@ def chunk_status(up_id: str):
     received = _chunk_received(up_id, meta["total_chunks"])
     return {**meta, "received": received, "complete": False,
             "received_bytes": sum(
-                min(CHUNK_SIZE, meta["size"] - i * CHUNK_SIZE)
+                min(meta.get("chunk_size") or CHUNK_SIZE,
+                    meta["size"] - i * (meta.get("chunk_size") or CHUNK_SIZE))
                 for i in received)}
 
 
@@ -4297,22 +4298,29 @@ async def chunk_put(up_id: str, index: int, request: Request):
     total = meta["total_chunks"]
     if index < 0 or index >= total:
         raise HTTPException(400, "Chunk နံပါတ် မမှန်ပါ။")
-    expected = min(CHUNK_SIZE, meta["size"] - index * CHUNK_SIZE)
+    # v1000: chunk_size is per-upload so an old 1 MB resume still works
+    # after the server default grew to 2 MB.
+    csize = meta.get("chunk_size") or CHUNK_SIZE
+    expected = min(csize, meta["size"] - index * csize)
+    data = await request.body()
+    if len(data) != expected:
+        raise HTTPException(400, f"Chunk မပြည့်စုံပါ ({len(data)}/{expected}) — ပြန်တင်ပါ။")
     cdir = _chunk_dir(up_id) / "chunks"
     cdir.mkdir(parents=True, exist_ok=True)
-    tmp = cdir / f"{index:06d}.tmp"
-    got = 0
-    with tmp.open("wb") as f:
-        async for piece in request.stream():
-            got += len(piece)
-            if got > expected:
-                tmp.unlink(missing_ok=True)
-                raise HTTPException(400, "Chunk အရွယ် မမှန်ပါ။")
-            f.write(piece)
-    if got != expected:
+    # Unique tmp per attempt: 4 parallel chunks (and a retry racing a
+    # timed-out attempt of the same index) must never share a tmp file.
+    tmp = cdir / f"{index:06d}.{uuid.uuid4().hex[:8]}.tmp"
+
+    def _write():
+        tmp.write_bytes(data)
+        tmp.replace(cdir / f"{index:06d}.part")
+
+    try:
+        # Disk write off the event loop so parallel chunks truly overlap.
+        await asyncio.to_thread(_write)
+    except Exception:
         tmp.unlink(missing_ok=True)
-        raise HTTPException(400, f"Chunk မပြည့်စုံပါ ({got}/{expected}) — ပြန်တင်ပါ။")
-    tmp.replace(cdir / f"{index:06d}.part")
+        raise
     received = _chunk_received(up_id, total)
     return {"ok": True, "index": index, "received_count": len(received),
             "total_chunks": total}
