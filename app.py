@@ -54,7 +54,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-29-0200"
+VERSION = "v2026-12-29-0300"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -728,6 +728,16 @@ def set_job(job_id: str, **kw) -> None:
 
 def run(cmd: list[str], timeout: int = 7200) -> subprocess.CompletedProcess:  # long jobs: no 30-min kill
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+def _ffmpeg_fail(r, msg: str) -> RuntimeError:
+    """Gemini review: never swallow ffmpeg stderr — keep its tail so the
+    job log shows the exact failing line/flag, not just a generic msg."""
+    tail = " ".join((getattr(r, "stderr", "") or "").strip().splitlines()[-3:])[:500]
+    return RuntimeError(f"{msg} [{tail}]" if tail else msg)
+
+def _check_piece(path: Path, r, msg: str) -> None:
+    if r.returncode != 0 or not path.exists() or path.stat().st_size == 0:
+        raise _ffmpeg_fail(r, msg)
 
 
 def probe_duration(path: Path) -> float:
@@ -3019,6 +3029,8 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     watermark + border + captions all in one pass, scale early at output
     size), then concat stream-copy + audio mux copy. Returns
     {encoder, width, height}."""
+    if not pieces:
+        raise RuntimeError("Render အပိုင်း မရှိပါ။")
     quality = opts.get("output_quality") or "fast"
     src_w, src_h = probe_size(source)
     w, h = output_dims(opts["ratio"], src_w, src_h, quality)
@@ -3122,8 +3134,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
                  "-filter_complex_threads", str(FFMPEG_THREADS),
                  "-map", "[vout]", *enc,
                  "-r", str(fps), str(seg_out)])
-        if r.returncode != 0:
-            raise RuntimeError(f"Render အပိုင်း {i + 1} မအောင်မြင်ပါ။")
+        _check_piece(seg_out, r, f"Render အပိုင်း {i + 1} မအောင်မြင်ပါ။")
         piece_videos.append(seg_out)
         # matching audio piece: subtitle mode = ORIGINAL audio slice;
         # recap = narration, or silence over fast-forward
@@ -3183,8 +3194,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
             r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-f", "lavfi", "-i",
                      "anullsrc=r=48000:cl=mono", "-t", f"{out_dur:.3f}",
                      str(aud_out)])
-        if r.returncode != 0:
-            raise RuntimeError(f"အသံအပိုင်း {i + 1} မအောင်မြင်ပါ။")
+        _check_piece(aud_out, r, f"အသံအပိုင်း {i + 1} မအောင်မြင်ပါ။")
         piece_audios.append(aud_out)
 
     if progress_cb:
@@ -3192,13 +3202,14 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     # Concat video stream-copy (already fully rendered) + narration mix,
     # mux with video copy — no second video encode.
     total_out = round(sum(pc["out_dur"] for pc in pieces), 3)
+    if len(piece_videos) != len(pieces) or len(piece_audios) != len(pieces):
+        raise RuntimeError("Video/အသံ အပိုင်းအရေအတွက် မကိုက်ပါ။")
     vlist = work / "videos.txt"
     vlist.write_text("".join(f"file '{p.name}'\n" for p in piece_videos))
     silent = work / "silent.mp4"
     r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-f", "concat", "-safe", "0", "-i", str(vlist),
              "-c", "copy", str(silent)])
-    if r.returncode != 0:
-        raise RuntimeError("Video အပိုင်းတွေ ဆက်လို့ မရပါ။")
+    _check_piece(silent, r, "Video အပိုင်းတွေ ဆက်လို့ မရပါ။")
     alist = work / "audios.txt"
     alist.write_text("".join(f"file '{p.name}'\n" for p in piece_audios))
     narration = work / "narration_mix.wav"
@@ -3207,14 +3218,19 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
     r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-f", "concat", "-safe", "0", "-i", str(alist),
              "-af", _af,
              "-ar", "48000", str(narration)])
-    if r.returncode != 0:
-        raise RuntimeError("Narration အသံ ဆက်လို့ မရပါ။")
-    r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-i", str(silent), "-i", str(narration),
+    _check_piece(narration, r, "Narration အသံ ဆက်လို့ မရပါ။")
+    # Drift guard: concat-copy video + trimmed narration must both land
+    # on total_out; >1s off means a piece/concat bug, fail loudly.
+    for _f, _lbl in ((silent, "Video"), (narration, "Narration")):
+        _d = probe_duration(_f)
+        if _d and abs(_d - total_out) > 1.0:
+            raise RuntimeError(f"{_lbl} ကြာချိန် လွဲနေပါတယ် ({_d:.1f}s vs {total_out:.1f}s)။")
+    r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y", "-threads", "1", "-fflags", "+genpts", "-i", str(silent), "-i", str(narration),
              "-map", "0:v", "-map", "1:a", "-c:v", "copy",
              "-c:a", "aac", "-b:a", "160k", "-t", f"{total_out:.3f}",
+             "-avoid_negative_ts", "make_zero",
              "-movflags", "+faststart", str(out_path)])
-    if r.returncode != 0:
-        raise RuntimeError("နောက်ဆုံး Render မအောင်မြင်ပါ။")
+    _check_piece(out_path, r, "နောက်ဆုံး Render မအောင်မြင်ပါ။")
     return {"encoder": encoder, "width": w, "height": h,
             "quality": quality,
             "sync": sync_report(pieces, narration, out_path)}
@@ -3285,8 +3301,7 @@ def _build_audio_mix(pieces: list[dict], work: Path, source: Path | None = None,
                      "-threads", "1", "-f", "lavfi", "-i",
                      "anullsrc=r=48000:cl=mono", "-t", f"{out_dur:.3f}",
                      str(aud_out)])
-        if r.returncode != 0:
-            raise RuntimeError(f"အသံအပိုင်း {i + 1} မအောင်မြင်ပါ။")
+        _check_piece(aud_out, r, f"အသံအပိုင်း {i + 1} မအောင်မြင်ပါ။")
         audios.append(aud_out)
     total_out = round(sum(pc["out_dur"] for pc in pieces), 3)
     alist = work / "audios.txt"
@@ -3296,8 +3311,7 @@ def _build_audio_mix(pieces: list[dict], work: Path, source: Path | None = None,
              "-f", "concat", "-safe", "0", "-i", str(alist),
              "-af", (f"apad,atrim=duration={total_out:.3f}" if (opts or {}).get("mode")=="dialogue" else f"dynaudnorm=f=200:g=7:p=0.9:m=5,alimiter=limit=0.89,apad,atrim=duration={total_out:.3f}"),
              "-ar", "48000", str(narration)])
-    if r.returncode != 0:
-        raise RuntimeError("Narration အသံ ဆက်လို့ မရပါ။")
+    _check_piece(narration, r, "Narration အသံ ဆက်လို့ မရပါ။")
     return narration
 
 
@@ -3420,7 +3434,11 @@ def _do_server_render(job_id: str) -> None:
 
 
 def _finish_job(job_id: str, narration: dict) -> None:
-    ctx = job_contexts[job_id]
+    ctx = job_contexts.get(job_id)
+    if not ctx:
+        set_job(job_id, status="error", percent=100,
+                step_label="Server restart ကြောင့် ဒီအလုပ် ဆက်လုပ်လို့ မရတော့ပါ — Video ပြန်ရွေးပြီး အသစ်စပါ။")
+        return
     video, opts, total, log = ctx["video"], ctx["opts"], ctx["total"], ctx["log"]
     work = JOBS_DIR / job_id
     _t0 = time.time()
