@@ -54,7 +54,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-29-0800"
+VERSION = "v2026-12-29-0900"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -485,6 +485,40 @@ WORD_PAUSE_SPLIT = 0.5  # Whisper: split a segment at word gaps > this
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="Y&S Recap Server")
 
+# v0900 (ChatGPT review #1): user keys live in the browser and are sent
+# per-request only (never a server env key for a shared link: that would
+# spend the owner's quota for every visitor). Defence in depth: API
+# responses are no-store, secrets are redacted from job payloads, and
+# error/log text is scrubbed of key-shaped strings.
+_SECRET_KEYS = {"api_key", "key", "hf_token", "assemblyai_key",
+                "gemini_key", "x_assemblyai_key", "x_gemini_key",
+                "owner_code", "x_owner_code"}
+_SECRET_RE = re.compile(
+    r"(AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{20,}|hf_[0-9A-Za-z]{20,})")
+
+def _scrub_secrets(text) -> str:
+    return _SECRET_RE.sub("[key]", str(text or ""))
+
+def _redact_secrets(v):
+    if isinstance(v, dict):
+        return {k: ("[saved in browser]" if k in _SECRET_KEYS and x
+                    else _redact_secrets(x)) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_redact_secrets(x) for x in v]
+    if isinstance(v, str):
+        return _scrub_secrets(v)
+    return v
+
+@app.middleware("http")
+async def _security_headers(request, call_next):
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    if request.url.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
+
 
 @app.exception_handler(Exception)
 async def _unhandled(request, exc):
@@ -712,8 +746,26 @@ def _history_cleanup_loop() -> None:
 
 def set_job(job_id: str, **kw) -> None:
     kw.setdefault("updated_at", time.time())
+    if kw.get("step"):
+        kw.setdefault("progress_stage", kw["step"])
+    if "error" in kw and kw["error"]:
+        kw["error"] = _scrub_secrets(kw["error"])[:500]
     with jobs_lock:
         prev = dict(jobs.get(job_id) or {})
+        # v0900 progress accuracy: percent is stage/work based and must
+        # never run backwards (voice 70% -> sync step 66%, AssemblyAI
+        # poll heartbeat 0 lines -> transcript 16%). Terminal states and
+        # a brand-new job may reset it.
+        if "percent" in kw:
+            try:
+                pct = max(0, min(100, int(kw["percent"])))
+            except (TypeError, ValueError):
+                pct = prev.get("percent") or 0
+            if prev and kw.get("status") not in ("cancelled", "error") \
+                    and prev.get("status") not in ("done", "error",
+                                                   "cancelled"):
+                pct = max(pct, int(prev.get("percent") or 0))
+            kw["percent"] = pct
         jobs.setdefault(job_id, {}).update(kw)
         snap = dict(jobs[job_id])
     _persist_job(job_id)
@@ -1405,10 +1457,27 @@ def transcribe_assemblyai(wav: Path, api_key: str, source_language: str = "auto"
     headers = {"authorization": api_key.strip()}
     if not headers["authorization"]:
         raise RuntimeError("AssemblyAI Key မထည့်ရသေးပါ။")
+    # v0900 long-video: 2h of 16kHz WAV is ~230MB — uploading that raw
+    # from a weak free server times out. Speech MP3 48k mono is ~43MB
+    # for 2h with identical timestamps. Short audio stays WAV.
+    upload_path, _tmp_mp3 = wav, None
+    est_dur = wav.stat().st_size / 32000.0 if wav.exists() else 0
+    if est_dur > 900:
+        _tmp_mp3 = wav.with_name(wav.stem + "_aai.mp3")
+        r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                 "-threads", "1", "-i", str(wav), "-ac", "1", "-ar", "16000",
+                 "-c:a", "libmp3lame", "-b:a", "48k", str(_tmp_mp3)],
+                timeout=1800)
+        if r.returncode == 0 and _tmp_mp3.exists() \
+                and _tmp_mp3.stat().st_size > 1000:
+            upload_path = _tmp_mp3
+        else:
+            _tmp_mp3.unlink(missing_ok=True)
+            _tmp_mp3 = None
     try:
-        with wav.open("rb") as fh:
+        with upload_path.open("rb") as fh:
             up = httpx.post(f"{ASSEMBLYAI_BASE}/v2/upload", headers=headers,
-                            content=fh, timeout=600)
+                            content=fh, timeout=1800)
         if up.status_code in (401, 403):
             raise RuntimeError("AssemblyAI Key မှားနေပါတယ် — Settings မှာ ပြန်စစ်ပါ။")
         if up.status_code != 200:
@@ -1432,7 +1501,8 @@ def transcribe_assemblyai(wav: Path, api_key: str, source_language: str = "auto"
         tid = sub.json().get("id")
         if not tid:
             raise RuntimeError("AssemblyAI transcript id မရပါ။")
-        deadline = time.time() + 1800
+        # Poll budget scales with source length (2h source >> 30 min).
+        deadline = time.time() + max(1800, min(7200, est_dur * 1.5))
         while time.time() < deadline:
             r = httpx.get(f"{ASSEMBLYAI_BASE}/v2/transcript/{tid}",
                           headers=headers, timeout=60)
@@ -1457,6 +1527,9 @@ def transcribe_assemblyai(wav: Path, api_key: str, source_language: str = "auto"
         raise
     except Exception as e:
         raise RuntimeError(f"AssemblyAI ဆက်သွယ်လို့ မရပါ: {type(e).__name__}")
+    finally:
+        if _tmp_mp3 is not None:
+            _tmp_mp3.unlink(missing_ok=True)
 
 
 def speaking_ranges(transcript: list[dict], total: float) -> list[dict]:
@@ -1755,7 +1828,13 @@ def parse_long_recap(content: str, total: float = 0.0,
     rest = segs[1:] if hook else segs
     rest.sort(key=lambda x: x["start"])
     out, cursor = ([hook] if hook else []), 0.0
+    _seen = set()
     for sg in rest:
+        _dk = (sg["start"], sg["end"], sg["text"][:80])
+        if _dk in _seen:
+            log.append("ထပ်နေတဲ့ segment တစ်ခု ဖြုတ်ထားပါတယ်။")
+            continue
+        _seen.add(_dk)
         if sg["start"] < cursor:  # overlap: clamp head, drop if eaten
             sg = {**sg, "start": round(cursor, 3)}
             if sg["end"] - sg["start"] < 3:
@@ -2683,7 +2762,13 @@ def build_timeline(segments: list[dict], total: float,
     gap_speed accepted only for cached-page compatibility."""
     pieces: list[dict] = []
     cursor = 0.0
-    segs = sorted(segments, key=lambda s: s["start"])
+    # v0900: Long Recap (cut_gaps) segment order IS the story order —
+    # hook (turning point, later in the source) first, then setup ->
+    # payoff chronologically. Sorting by start silently destroyed the
+    # hook opening and the cursor clamp then corrupted every following
+    # segment. Pro/Subtitle segments are chronological and still sort.
+    segs = list(segments) if cut_gaps else sorted(
+        segments, key=lambda s: s["start"])
 
     def add_gap(start: float, end: float, edge: bool = False) -> None:
         if cut_gaps:  # Long Recap: unchosen scenes are CUT entirely
@@ -2697,9 +2782,13 @@ def build_timeline(segments: list[dict], total: float,
                        "speed": round(speed, 4), "text": ""})
 
     for seg in segs:
-        start = max(cursor, min(seg["start"], total))
-        end = max(start + 0.05, min(seg["end"], total))
-        if start > cursor:
+        if cut_gaps:
+            start = max(0.0, min(seg["start"], total))
+            end = max(start + 0.05, min(seg["end"], total))
+        else:
+            start = max(cursor, min(seg["start"], total))
+            end = max(start + 0.05, min(seg["end"], total))
+        if not cut_gaps and start > cursor:
             add_gap(cursor, start, edge=not pieces)
         out_dur, tempo = sync_speak_timing(end - start, seg["audio_dur"])
         pc = {"kind": "speak", "start": round(start, 3),
@@ -2714,7 +2803,7 @@ def build_timeline(segments: list[dict], total: float,
         pc["speed"] = speak_video_speed(pc)
         pieces.append(pc)
         cursor = end
-    if total > cursor:
+    if not cut_gaps and total > cursor:
         add_gap(cursor, total, edge=True)
     t = 0.0
     for pc in pieces:  # cumulative timeline: no drift accumulation
@@ -3417,6 +3506,20 @@ def _do_server_render(job_id: str) -> None:
                                 out, opts, progress_cb=_render_progress)
         if not out.exists() or out.stat().st_size == 0 or probe_duration(out) <= 0:
             raise RuntimeError("Render output မထွက်ပါ (ဖိုင် အလွတ်/ကြာချိန် 0)")
+        # v0900 export verify: dimensions + audio stream + duration vs
+        # timeline must all match before the job may call itself done.
+        _ow, _oh = probe_size(out)
+        if (_ow, _oh) != (info["width"], info["height"]):
+            raise RuntimeError(
+                f"Output အရွယ် လွဲနေပါတယ် ({_ow}x{_oh} vs "
+                f"{info['width']}x{info['height']})။")
+        if not has_audio_stream(out):
+            raise RuntimeError("Output မှာ အသံ မပါပါ — Render ပြန်စမ်းပါ။")
+        _exp = float((info.get("sync") or {}).get("total_out") or 0)
+        if _exp and abs(probe_duration(out) - _exp) > 1.5:
+            raise RuntimeError(
+                f"Output ကြာချိန် လွဲနေပါတယ် ({probe_duration(out):.1f}s "
+                f"vs {_exp:.1f}s)။")
     except JobCancelled:
         raise
     except Exception as e:
@@ -3433,6 +3536,15 @@ def _do_server_render(job_id: str) -> None:
                f"({opts['ratio']}, {opts['fit']}), encoder "
                f"{info['encoder']}, quality {opts.get('output_quality','fast')}")
     _write_srt_mp3(work, pieces)
+    # v0900 temp cleanup: piece/silent/ASS intermediates are the bulk of
+    # a long job's disk; the finished video + narration + texts stay.
+    for _pat in ("piece_*.mp4", "piece_*.wav", "subs_*.ass"):
+        for _f in work.glob(_pat):
+            _f.unlink(missing_ok=True)
+    for _n in ("silent.mp4", "videos.txt", "audios.txt", "audio.wav",
+               "audio_aai.mp3"):
+        (work / _n).unlink(missing_ok=True)
+    shutil.rmtree(work / "fonts", ignore_errors=True)
     set_job(job_id, status="done", percent=100, step_label="ပြီးပါပြီ",
             duration=round(probe_duration(out), 1), log=log,
             encoder=info["encoder"], output_width=info["width"],
@@ -3613,7 +3725,11 @@ def _finish_job(job_id: str, narration: dict) -> None:
             set_job(job_id, status="error", error=str(e), log=log)
     finally:
         _stop_hb.set()
-        if not keep_ctx:
+        with jobs_lock:
+            _st = (jobs.get(job_id) or {}).get("status")
+        # Error keeps its context (transcript/narration/pieces on disk)
+        # so Server-render retry does not redo transcript+voice.
+        if not keep_ctx and _st != "error":
             _drop_context(job_id)
         gc.collect()
         _malloc_trim()
@@ -3728,6 +3844,7 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
             json.dumps({"transcript": transcript, "speaking": speaking,
                         "non_speaking": gaps}, ensure_ascii=False, indent=1),
             encoding="utf-8")
+        wav.unlink(missing_ok=True)  # 2h WAV ~230MB; transcript is saved
         lines = merge_transcript_lines(transcript)
         speech_dur = round(sum(l["end"] - l["start"] for l in lines), 1)
         log.append(f"Transcript {len(lines)} ကြောင်း · Video {total:.0f} "
@@ -4079,7 +4196,7 @@ async def chunk_init(payload: dict):
     # safety upload), so chunk init accepts the Long limit; the mode
     # limit is enforced again at job creation.
     _check_upload_size(size, "long")
-    _disk_guard(size)
+    _disk_guard(size * 2)  # chunks + assembled file coexist at complete
     up_id = uuid.uuid4().hex[:12]
     total = (size + CHUNK_SIZE - 1) // CHUNK_SIZE
     meta = {"upload_id": up_id, "filename": filename, "size": size, "mode": str((payload or {}).get("mode") or ""),
@@ -4637,6 +4754,7 @@ async def create_job(video: UploadFile | None = File(None),
                      logo_on: str = Form("0"),
                      render_mode: str = Form("server"),
                      user_name: str = Form(""),
+                     client_request_id: str = Form(""),
                      subtitle_font: UploadFile | None = File(None),
                      brand_logo: UploadFile | None = File(None),
                      x_assemblyai_key: str = Header(""),
@@ -4685,6 +4803,18 @@ async def create_job(video: UploadFile | None = File(None),
                           "output_language": output_language,
                           "brand_apply": brand_apply, "logo_on": logo_on,
                           "render_mode": render_mode})
+    # v0900 idempotency: the phone retries POST /api/jobs on 502; if the
+    # first attempt actually created the job, return THAT job instead of
+    # starting a duplicate heavy job on the 512MB server.
+    _crid = re.sub(r"[^A-Za-z0-9_-]", "", client_request_id or "")[:64]
+    if _crid:
+        with jobs_lock:
+            for _jid, _j in jobs.items():
+                if (_j or {}).get("client_request_id") == _crid and \
+                        _j.get("status") not in ("error", "cancelled") and \
+                        time.time() - float(_j.get("created") or 0) < 21600:
+                    return {"job_id": _jid, "deduped": True,
+                            "options": _redact_secrets(_j.get("options") or {})}
     job_id = uuid.uuid4().hex[:12]
     work = JOBS_DIR / job_id
     work.mkdir(parents=True, exist_ok=True)
@@ -4780,13 +4910,14 @@ async def create_job(video: UploadFile | None = File(None),
     _log_usage(user_name, opts.get("mode"), _dur, source="server",
                usage_id=job_id, status="started")
     set_job(job_id, status="queued", percent=0, step_label="စောင့်နေဆဲ",
-            created=time.time(), options=opts, usage_user=_clean_user_name(user_name),
+            created=time.time(), client_request_id=_crid,
+            options=_redact_secrets(opts), usage_user=_clean_user_name(user_name),
             usage_mode=opts.get("mode"), usage_duration=_dur)
     threading.Thread(target=run_job,
                      args=(job_id, dest, api_key, model, provider, opts,
                            x_assemblyai_key, x_gemini_key),
                      daemon=True).start()
-    return {"job_id": job_id, "options": opts}
+    return {"job_id": job_id, "options": _redact_secrets(opts)}
 
 
 @app.post("/api/jobs/{job_id}/cancel")
@@ -4820,6 +4951,10 @@ async def submit_translation(job_id: str, payload: dict):
         raise HTTPException(404, "Job မတွေ့ပါ — အစက ပြန်စပါ။")
     if job.get("status") != "awaiting_translation":
         raise HTTPException(400, "ဒီ Job က ဘာသာပြန် စောင့်နေတာ မဟုတ်ပါ။")
+    with jobs_lock:  # atomic claim: double-tap cannot finish twice
+        if (jobs.get(job_id) or {}).get("status") != "awaiting_translation":
+            raise HTTPException(400, "ဒီ Job က ဘာသာပြန် စောင့်နေတာ မဟုတ်ပါ။")
+        jobs[job_id]["status"] = "running"
     json_text = str((payload or {}).get("json_text") or "").strip()
     if not json_text:
         raise HTTPException(400, "ဘာသာပြန် JSON အရင် ထည့်ပါ။")
@@ -4856,10 +4991,12 @@ async def submit_translation(job_id: str, payload: dict):
                 narration.setdefault("log", []).append(
                     "Gemini Title/Caption မရလို့ Manual JSON အတိုင်း သုံးမယ်။")
     except _CountMismatch as m:
+        set_job(job_id, status="awaiting_translation")
         raise HTTPException(
             400, f"ဘာသာပြန် အရေအတွက် မကိုက်ပါ ({m.got}/{m.want} ကြောင်း) — "
                  f"translations ထဲမှာ စာကြောင်း {m.want} ကြောင်း အတိအကျ ပါရမယ်။")
     except RuntimeError as e:
+        set_job(job_id, status="awaiting_translation")
         raise HTTPException(400, str(e) + " JSON ပုံစံ မှန်မမှန် စစ်ပါ။")
     set_job(job_id, status="running", step_label="ဘာသာပြန် ရပြီ — ဆက်လုပ်နေဆဲ")
     threading.Thread(target=_finish_job, args=(job_id, narration),
@@ -4887,7 +5024,7 @@ def job_status(job_id: str):
         files[name] = {"exists": p.exists(),
                        "size": p.stat().st_size if p.exists() else 0}
     job["files"] = files
-    return JSONResponse(job)
+    return JSONResponse(_redact_secrets(job))
 
 
 THUMB_RATIOS = {"9x16": (720, 1280), "3x4": (720, 960), "16x9": (1280, 720)}
@@ -5212,11 +5349,16 @@ async def phone_tts_batch(payload: dict):
     for _j, _sg in enumerate(segs):
         if _sg.get("_idx") is None:
             _sg["_idx"] = len(prev) + _j
+    _prev_idx = {d.get("_idx") for d in prev}
+    _todo = [sg for sg in segs if sg.get("_idx") not in _prev_idx]
     try:
-        done, voice_label, vlog = await asyncio.wait_for(
-            asyncio.to_thread(synthesize_segments, segs, work, opts,
-                              len(prev), None, True),
-            timeout=(1800 if clone_wanted(opts) else 120))
+        if _todo:
+            done, voice_label, vlog = await asyncio.wait_for(
+                asyncio.to_thread(synthesize_segments, _todo, work, opts,
+                                  len(prev), None, True),
+                timeout=(1800 if clone_wanted(opts) else 120))
+        else:  # idempotent retry of a finished batch: no re-synthesis
+            done, voice_label, vlog = [], (ctx or {}).get("voice_label", ""), []
     except Exception as e:
         set_job(job_id, status="error", error=str(e))
         raise HTTPException(502, f"အသံထုတ်လို့ မရပါ: {e}")
