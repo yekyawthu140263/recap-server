@@ -903,7 +903,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0500</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0600</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1335,8 +1335,17 @@ function handleFile(f){
   window.__ysLargeFile=f.size>200*1024*1024;
   window.__ysTeeClaimed=false;window.__ysServerUploadReady=false;
   if(window.__ysLargeFile){
-    window.__ysStableFile=f;window.__ysStableOk=true;stableProgress(100);
-    window.__ysStablePromise=Promise.resolve(f);
+    /* v0600: >200MB / 25min file must NOT be read whole on phone
+       (pfExtractAudio arrayBuffer+decodeAudioData OOM -> mislabeled
+       file-read). Claim it at once for resumable chunk upload to
+       server (1MB slices only); OPFS tee skipped for size. */
+    window.__ysStableFile=null;window.__ysStableOk=false;
+    window.__ysStablePromise=null;
+    setTimeout(function(){
+      if(token===copyToken&&!window.__ysTeeClaimed){
+        window.__ysStablePromise=runStableCopy(f,token);
+        window.__ysStablePromise.catch(function(){});}
+    },2000);
   }else{
     /* v0500 ROOT FIX: the old flow ran up to FIVE sequential full
        stable-copy attempts (OPFS -> FR-OPFS -> memory -> OPFS-blob
@@ -1799,7 +1808,20 @@ const blob=file.slice(i*CHUNK_BYTES,Math.min(file.size,(i+1)*CHUNK_BYTES));
 let chunkBuf=null,readErr=null;
 for(let ra=1;ra<=3&&!chunkBuf;ra++){
 try{chunkBuf=window.__ysReadBlobBuffer?await window.__ysReadBlobBuffer(blob):await blob.arrayBuffer();}
-catch(e){readErr=e;if(ra<3)await sleep(500*ra);}}
+catch(e){readErr=e;
+  /* v0600: 1MB slice refused -> assemble from 256KB FileReader
+     sub-slices instead of dying as file-read. */
+  try{const parts=[];let ok=true;
+    for(let o=0;o<blob.size;o+=262144){
+      const sub=blob.slice(o,Math.min(blob.size,o+262144));
+      const b=await new Promise((res,rej)=>{const fr=new FileReader();
+        fr.onload=()=>res(fr.result);fr.onerror=()=>rej(fr.error||new Error('read'));
+        fr.readAsArrayBuffer(sub);});
+      if(!b||b.byteLength!==sub.size){ok=false;break;}parts.push(new Uint8Array(b));}
+    if(ok){const out=new Uint8Array(blob.size);let pos=0;
+      parts.forEach(u=>{out.set(u,pos);pos+=u.length;});chunkBuf=out.buffer;}
+  }catch(e2){readErr=e2;}
+  if(!chunkBuf&&ra<3)await sleep(500*ra);}}
 if(!chunkBuf||chunkBuf.byteLength!==blob.size){
 const er=new Error(window.__ysFileReadMsg||'Video ဖိုင် ဖတ်လို့ မရပါ');
 er.fileRead=true;er.kind='fileRead';er.cause=readErr;throw er;}
@@ -1858,10 +1880,10 @@ if(posterBusy){if(posterBusyKey!==key)posterPending=true;return;}
 posterBusy=true;posterBusyKey=key;posterFor=key;showPosterRetry(false);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const curKey=()=>posterKeyOf(window.__ysOriginalFile||window.__ysStableFile||f0);
-let stableF=null;
-try{if($('frameStatus')&&!previewReady)
+let stableF=window.__ysLargeFile?f0:null;
+try{if(!stableF&&$('frameStatus')&&!previewReady)
 $('frameStatus').textContent='Video ပြင်နေဆဲ… Preview ပုံ အရင် ထုတ်နေဆဲ (Blur ချိန်ဖို့)';
-stableF=await awaitStableFile(pc=>{if($('frameStatus')&&!previewReady)
+stableF=stableF||await awaitStableFile(pc=>{if($('frameStatus')&&!previewReady)
 $('frameStatus').textContent='Video ပြင်နေဆဲ… '+pc+'%';});}
 catch(e){stableF=null;}
 if(!stableF){posterBusy=false;posterBusyKey='';posterFor='';
@@ -2085,7 +2107,7 @@ window.__ysEnsureServerUpload=ensureServerUpload;
    user edits. Start then never depends on the picker handle. */
 window.addEventListener('ys-file',()=>{
   const f0=window.__ysOriginalFile;
-  if(!f0||f0.size>200*1024*1024)return;
+  if(!f0)return;
   window.__ysTeeClaimed=true;
   const p=ensureServerUpload();
   window.__ysStablePromise=p.then(
@@ -4612,6 +4634,7 @@ function pfOptions(){
   return o;
 }
 async function pfExtractAudio(file,t0){
+  if(file.size>100*1024*1024){const er=new Error('decode: ဖိုင်ကြီးလို့ Server နဲ့ ဆက်လုပ်မယ်');er.phoneDecode=true;throw er;}
   pfStep(5,'upload','🎧 ဖုန်းထဲမှာ အသံ ထုတ်နေဆဲ…',t0);
   const AC=window.AudioContext||window.webkitAudioContext;
   const ac=new AC();
@@ -4995,6 +5018,19 @@ $('go').onclick=async()=>{
   catch(e){$('go').disabled=false;showErr(e.message);return;}
   await resolveRenderMode();
   let file=getVideoFile();
+  if(window.__ysOriginalFile&&!downloadId&&
+     ((videoDur||0)>900||window.__ysOriginalFile.size>100*1024*1024)){
+    /* v0600: 25min file: never whole-file phone decode. Wait for
+       resumable chunk upload (started at pick), then server flow
+       reuses upload_id — no picker re-read. */
+    $('go').disabled=true;$('err').style.display='none';
+    window.__ysStage('prog');window.scrollTo(0,0);
+    if(window.__resetProg)window.__resetProg();
+    try{await ensureServerUpload(pc=>updateProcessing({status:'running',
+      step:'upload',percent:pc,step_label:'Server ကို တင်နေဆဲ… '+pc+'%'}));}
+    catch(e){showFailure(e);return;}
+    $('go').disabled=false;return serverGoFlow();
+  }
   if(!file&&window.__ysOriginalFile&&!downloadId&&serverUploadId&&
      renderModeChoice==='phone'){
     /* v0500: no local stable copy but server has the original —
