@@ -915,7 +915,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0800</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0900</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2329,7 +2329,8 @@ const _logoData=settings.brand_apply?localStorage.getItem(LOGO_KEY):null;
 let _logoBlob=null;
 if(_logoData){try{_logoBlob=await (await fetch(_logoData)).blob();}catch(e){}}
 let chunkUploadId='';
-const buildFd=()=>{const fd=new FormData();
+const _crid=(window.crypto&&crypto.randomUUID)?crypto.randomUUID().replace(/-/g,''):(Date.now().toString(36)+Math.random().toString(36).slice(2,12));
+const buildFd=()=>{const fd=new FormData();fd.append('client_request_id',_crid);
 if(chunkUploadId)fd.append('upload_id',chunkUploadId);
 else if(usePreview)fd.append('upload_id',_srvUpId);
 else if(file)fd.append('video',file);
