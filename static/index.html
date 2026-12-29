@@ -903,7 +903,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0100</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0200</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2542,7 +2542,7 @@ function ysDiagnoseJson(t,opts){
         'seconds — split them so each segment is 6-60 seconds '+
         '(hard maximum 60).',
         'အကွက် '+overlong.join(', ')+' ရှည်လွန်းတယ် (၆၀ စက္ကန့်ကျော်)');
-      const sorted=[...valid].sort((a,b)=>(+a.start||0)-(+b.start||0));
+      const sorted=[...(acts[0]==='hook'?valid.slice(1):valid)].sort((a,b)=>(+a.start||0)-(+b.start||0));
       let overlaps=0;
       for(let i=1;i<sorted.length;i++)
         if((+sorted[i].start||0)<(+sorted[i-1].end||0))overlaps++;
@@ -2550,7 +2550,7 @@ function ysDiagnoseJson(t,opts){
         overlaps+' segment(s) overlap the previous segment — segments '+
         'must be chronological and never overlapping.',
         'အကွက် '+overlaps+' ခု အချိန် ထပ်နေတယ်');
-      if(valid.some((x,i)=>i>0&&(+x.start||0)<(+valid[i-1].start||0)))
+      if(valid.some((x,i)=>i>1&&(+x.start||0)<(+valid[i-1].start||0)))
         add('segments_not_chronological',
           'Segments are not in chronological order.',
           'အကွက်တွေ အချိန်အစဉ် မမှန်ပါ');
@@ -2561,6 +2561,32 @@ function ysDiagnoseJson(t,opts){
         'start/end = those IDs\' timestamps, so narration matches '+
         'the picture exactly (not early, not late).',
         'အကွက် '+noIds.join(', ')+' မှာ start_id/end_id မပါပါ');
+      const estNar=valid.reduce((a,x)=>a+String(x.narration||x.text).trim().length,0)/17;
+      if(videoDur>=600&&estNar<videoDur*0.25)add('too_condensed',
+        'TOO CONDENSED: narration is only about '+Math.round(estNar)+
+        's for a '+Math.round(videoDur)+'s video. Aim for about 1/3 '+
+        'of the original, about '+Math.round(videoDur/3)+'s ('+
+        Math.round(videoDur*0.25)+'-'+Math.round(videoDur*0.40)+
+        's acceptable; e.g. 24 minutes -> about 8 minutes, never 3). '+
+        'Add the missing story beats and cause-effect bridges, at '+
+        'least '+Math.max(15,Math.min(50,Math.round(videoDur/60)))+
+        ' segments, keeping hook, turning points, climax and ending.',
+        'အရမ်းချုံ့လွန်းတယ် — အသံ '+Math.round(estNar)+'s ပဲ ရှိပြီး '+
+        'မူရင်းရဲ့ ၃ ပုံ ၁ ပုံ (~'+Math.round(videoDur/3)+'s) ဖြစ်သင့်တယ်');
+      else if(videoDur>=600&&estNar>videoDur*0.45)add('too_long',
+        'Narration about '+Math.round(estNar)+'s is too long for a '+
+        Math.round(videoDur)+'s video — condense to about 1/3, about '+
+        Math.round(videoDur/3)+'s, without cutting beats or ending.',
+        'Recap ရှည်လွန်းတယ် — ၃ ပုံ ၁ ပုံ (~'+Math.round(videoDur/3)+'s) ချုံ့ပါ');
+      const mySegs=valid.slice(1).filter(x=>/[\u1000-\u109f]/.test(String(x.narration||x.text)));
+      const noConn=mySegs.filter(x=>{const t=String(x.narration||x.text);
+        return !t.includes('ဒါပေမဲ့')&&!t.includes('ဒါကြောင့်');}).length;
+      if(mySegs.length&&noConn>mySegs.length*0.3)add('missing_connectors',
+        noConn+' segment(s) have no ဒါပေမဲ့ (but) / ဒါကြောင့် '+
+        '(therefore) connector. Connect every segment with but/' +
+        'therefore (obstacle or consequence), never only အဲ့ဒီနောက် '+
+        '(and then) sequence.',
+        'အကွက် '+noConn+' ခုမှာ ဒါပေမဲ့/ဒါကြောင့် အဆက်အစပ် မပါပါ');
       if(risky.length)add('narration_length_sync',
         'In segment(s) '+risky.join(', ')+' the narration length '+
         'does not match the segment duration — narration should be '+
@@ -4220,21 +4246,22 @@ function ysBuildLongPrompt(lines,total,targetSec,sourceLanguage,outputLanguage){
   const _fin=[...blocks].reverse().find(b=>b.ids.length);
   const finLo=_fin?_fin.ids[0]:1,finHi=_fin?_fin.ids[_fin.ids.length-1]:1;
   const endMin=Math.round(total*0.92);
+  const aim=Math.round(total/3),aimLo=Math.round(total*0.25),aimHi=Math.round(total*0.40),segMin=Math.max(15,Math.min(50,Math.round(aim/20)||15));
   const q=[0.25,0.5,0.75].map(f=>Math.round(total*f));
   const lang=outputLanguage==='en'?'natural spoken English (English only)':'natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides), modern colloquial storytelling, soften sentence endings with ပါ (pa) where it fits, never end sentences with ရှင် (shin)';
-  return 'You are a professional long-video Story Recap writer. Read the WHOLE transcript below (video length '+Math.round(total)+' seconds; each block shows its timestamp range AND transcript ID range) from start to end, understand the full story and its meaning, then condense it into an engaging story recap spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice. There is NO fixed output duration and NO minute limit: YOU decide the recap length from the story itself — as long as the complete story needs (hook, setup, turning points, climax and payoff/ending all fully included), and no longer. Never cut story beats or the ending to fit any duration.\n'
+  return 'You are a professional long-video Story Recap writer. Read the WHOLE transcript below (video length '+Math.round(total)+' seconds; each block shows its timestamp range AND transcript ID range) from start to end, understand the full story and its meaning, then condense it into an engaging story recap spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice. TARGET LENGTH ~1/3 OF THE ORIGINAL: aim for about '+aim+' seconds of narration (acceptable '+aimLo+'-'+aimHi+' seconds; e.g. a 24-minute video becomes about an 8-minute recap, NEVER only 3 minutes). Total narration characters about '+(aim*17)+', using at least '+segMin+' segments. Completeness and the ending still outrank the target, but condensing below '+aimLo+' seconds will be rejected as too condensed.\n'
   +'STORY STRUCTURE (three acts, in this order, chronological):\n'
-  +'1. HOOK (act "hook", FIRST segment): open in the first 5 seconds with a question or a shocking moment, e.g. "သေခါနီးမှ ကိုယ်ချစ်ရတဲ့သူနဲ့ အချစ်ဆုံးသူငယ်ချင်းရဲ့ သစ္စာဖောက်မှုကို သိလိုက်ရရင် ခင်ဗျား ဘာလုပ်မလဲ။" Then bridge with cause: "သူက ဒီလိုမဖြစ်ခင် ဘာဖြစ်ခဲ့တယ်၊ သူ ဘာကြောင့် ဒီလို လုပ်ရတယ်" — he did this BECAUSE these things happened to him before. Anchor the hook to the opening/low-point scene actually shown in its IDs; the question may tease, but do not describe later action that is not in those IDs.\n'
+  +'1. HOOK (act "hook", FIRST segment): do NOT start by retelling the story from its beginning. Start AT THE TURNING POINT: anchor this first segment to the strongest shocking/turning-point scene (usually 40-80% through, never the final payoff), open in the first 5 seconds with a question about that moment, teasing without revealing the outcome. The SECOND segment then rewinds to the beginning (setup) with a bridge like "ဒါပေမဲ့ ဒီလိုဖြစ်လာဖို့ အစက ဒီလိုပါ" and the rest runs chronological; the hook scene may appear again later in its proper place. Only the hook may be out of chronological order.\n'
   +'2. SETUP & EMOTION (act "setup"): who the hero is, his normal life, how he is looked down on / betrayed / suffers — make viewers feel his emotion and low point, not just list facts.\n'
   +'3. TURNING POINT (act "turning"): the inciting incident and key turning points, power/identity revealed, fighting back — raise the pace with strong words. Condense repetitive middle scenes (repeated bullying/fights with the same meaning) into ONE line; skip side characters, comedy and detail that do not change the story direction.\n'
   +'4. PAYOFF (act "payoff", LAST segment, REQUIRED): the climax/final battle AND the final result — enemies regret, hero succeeds, how the story ENDS. The last segment MUST be anchored to the final IDs '+finLo+'-'+finHi+' near '+Math.round(total)+'s, its "end" MUST be at least '+endMin+' (seconds), and it must tell the ending clearly. Never end on a cliffhanger instead of the ending; a short curiosity question may come only AFTER the ending is told.\n'
   +'COVERAGE — DO NOT STOP EARLY (most common failure): this video is '+Math.round(total)+' SECONDS long (about '+Math.round(total/60)+' minutes). All start/end values are SECONDS, never minutes — e.g. the payoff end is near '+Math.round(total)+', NOT near '+Math.round(total/60)+'. Your segments together must cover the WHOLE timeline: at least 3 segments starting in each quarter (0-'+q[0]+'s, '+q[0]+'-'+q[1]+'s, '+q[1]+'-'+q[2]+'s, '+q[2]+'-'+Math.round(total)+'s), including at least 3 in the final quarter ending with the payoff. A reply whose last segment ends before '+endMin+'s is WRONG and will be rejected — if yours does, you stopped reading early: continue to the final transcript blocks and rewrite.\n'
-  +'CONNECTED STORY, NOT SCENES: between chosen scenes the video is CUT, so every segment narration must bridge cause-effect ("ဒီလိုဖြစ်သွားတာကြောင့် သူ ဒါကို လုပ်လိုက်ရတယ်") so viewers who never saw the original understand why each thing happens. Never jump to a scene without saying why we are there.\n'
-  +'WRITING STYLE: narration in '+lang+'. Short punchy sentences. Present tense ("လုပ်လိုက်ပါပြီ / ရောက်လာပါပြီ", not "လုပ်ခဲ့တယ်"). Use connectors ဒါပေမဲ့ / အဲဒီအချိန်မှာပဲ / မထင်မှတ်ဘဲ at turning points. Few names: hero name only, everyone else by role label (သူ့ရည်းစားဟောင်း၊ ဂိုဏ်းချုပ်ကြီး). Turn dialogue into story narration — retell what characters said as part of the story, do NOT directly translate line by line; quote directly only one short iconic line if truly needed. Never invent facts not in the transcript.\n'
-  +'EXACT SYNC (no early, no late): choose 15-40 segments (25-40 for a video over 30 minutes; more only if completeness needs it), chronological, never overlapping, each 6-60 seconds — HARD MAXIMUM 60 seconds per segment: split any longer scene into two segments, never return a segment over 60s. Each segment MUST give start_id and end_id = the transcript IDs whose action the narration describes, plus start/end = those IDs timestamps. Narration of a segment contains ONLY what happens inside its own IDs — never preview the next scene, never repeat the previous one. Narration length per segment: about (end-start) x 14 to x 19 characters (spoken at ~17 chars/sec), so the fixed-speed voice starts and ends with that exact action. Total narration length is decided by story completeness only — no character or duration target.\n'
+  +'CONNECTED STORY, NOT SCENES: between chosen scenes the video is CUT, so connect every segment with BUT / THEREFORE, never a plain sequence: each segment after the hook must contain ဒါပေမဲ့ (but) or ဒါကြောင့် (therefore), and must NOT be linked only by အဲ့ဒီနောက် (and then). Every segment: what he wants -> obstacle -> choice -> consequence. Open a new question every 60-90 seconds and answer it later.\n'
+  +'WRITING STYLE: narration in '+lang+'. Short punchy sentences. Present tense ("လုပ်လိုက်ပါပြီ / ရောက်လာပါပြီ", not "လုပ်ခဲ့တယ်"). Use ဒါပေမဲ့ / ဒါကြောင့် in every segment; အဲဒီအချိန်မှာပဲ / မထင်မှတ်ဘဲ may add flavour at turning points. Few names: hero name only, everyone else by role label (သူ့ရည်းစားဟောင်း၊ ဂိုဏ်းချုပ်ကြီး). Turn dialogue into story narration — retell what characters said as part of the story, do NOT directly translate line by line; quote directly only one short iconic line if truly needed. Never invent facts not in the transcript.\n'
+  +'EXACT SYNC (no early, no late): choose at least '+segMin+' segments (more if completeness needs it), chronological after the hook, never overlapping (the hook scene may repeat later), each 6-60 seconds — HARD MAXIMUM 60 seconds per segment: split any longer scene into two segments, never return a segment over 60s. Each segment MUST give start_id and end_id = the transcript IDs whose action the narration describes, plus start/end = those IDs timestamps. Narration of a segment contains ONLY what happens inside its own IDs — never preview the next scene, never repeat the previous one. Narration length per segment: about (end-start) x 14 to x 19 characters (spoken at ~17 chars/sec), so the fixed-speed voice starts and ends with that exact action. Total narration about '+(aim*17)+' characters (~'+aim+' seconds, acceptable '+aimLo+'-'+aimHi+'s).\n'
   +'Also write post details: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE curiosity line, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp.\n'
   +'Return STRICTLY JSON {"segments": [{"act": "hook", "start_id": 1, "end_id": 8, "start": 0, "end": 20, "narration": "..."}, {"act": "payoff", "start_id": '+finLo+', "end_id": '+finHi+', "start": '+Math.max(0,Math.round(total)-30)+', "end": '+Math.round(total)+', "narration": "...ending..."}], "ending_included": true, "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nTranscript:\n'+inputs
-  +'\n\nFINAL SELF-CHECK before you answer (fix silently, then output JSON only):\n1. Last segment act is "payoff", start_id/end_id inside '+finLo+'-'+finHi+', end >= '+endMin+' seconds, narration tells climax + how the story ENDS.\n2. Segments cover all four quarters 0-'+q[0]+' / '+q[0]+'-'+q[1]+' / '+q[1]+'-'+q[2]+' / '+q[2]+'-'+Math.round(total)+'s, at least 3 starting in each; none over 60s; chronological, no overlap.\n3. Every start/end is in SECONDS (payoff end near '+Math.round(total)+', not '+Math.round(total/60)+'); narration chars about (end-start) x 14-19.\n4. "ending_included": true only if check 1 truly passes. If any check fails, rewrite the segments — do not output the failing JSON.';
+  +'\n\nFINAL SELF-CHECK before you answer (fix silently, then output JSON only):\n1. Last segment act is "payoff", start_id/end_id inside '+finLo+'-'+finHi+', end >= '+endMin+' seconds, narration tells climax + how the story ENDS.\n2. Total narration about '+aim+' seconds ('+aimLo+'-'+aimHi+'s, ~1/3, not over-condensed), at least '+segMin+' segments, every segment after the hook contains ဒါပေမဲ့ or ဒါကြောင့်, hook starts at a turning point. Segments cover all four quarters 0-'+q[0]+' / '+q[0]+'-'+q[1]+' / '+q[1]+'-'+q[2]+' / '+q[2]+'-'+Math.round(total)+'s, at least 3 starting in each; none over 60s; chronological, no overlap.\n3. Every start/end is in SECONDS (payoff end near '+Math.round(total)+', not '+Math.round(total/60)+'); narration chars about (end-start) x 14-19.\n4. "ending_included": true only if check 1 truly passes. If any check fails, rewrite the segments — do not output the failing JSON.';
 }
 function ysParseLongRecap(content,total,lines){
   // Mirror of server parse_long_recap v0600: snap to transcript IDs.
@@ -4271,9 +4298,11 @@ function ysParseLongRecap(content,total,lines){
       act:['hook','setup','turning','payoff'].includes(act)?act:'',
       start_id:sid,end_id:eid});
   }
-  segs.sort((a,b)=>a.start-b.start);
-  const out=[];let cursor=0;
-  for(let sg of segs){
+  const hook=(segs.length&&segs[0].act==='hook')?segs[0]:null;
+  const rest=hook?segs.slice(1):segs;
+  rest.sort((a,b)=>a.start-b.start);
+  const out=hook?[hook]:[];let cursor=0;
+  for(let sg of rest){
     if(sg.start<cursor){sg={...sg,start:cursor};if(sg.end-sg.start<3)continue;}
     out.push(sg);cursor=sg.end;
   }
