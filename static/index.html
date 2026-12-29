@@ -359,6 +359,11 @@ input[type=range]{accent-color:#4f46e5}
 .drop{padding:26px 12px;border-radius:16px}.drop b{font-size:18px}.up{width:48px;height:48px;border-radius:14px;font-size:24px}
 .cropbar .pill{padding:8px 4px;font-size:13px}
 @media(max-width:420px){.tabs button{font-size:12.5px}.mode b{font-size:12.5px}.voicewrap{max-height:200px}}
+.titleprev{position:absolute;z-index:4;left:50%;top:3%;transform:translate(-50%,0);max-width:92%;color:#ffff00;font-weight:800;text-align:center;line-height:1.25;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;padding:4px 10px;border:1.5px dashed rgba(255,255,0,.85);border-radius:10px;background:rgba(0,0,0,.28);text-shadow:2px 2px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
+.subbox{white-space:normal;overflow:visible;text-overflow:clip;max-width:92%;line-height:1.35}
+.textprev{background:#111827;border-radius:14px;padding:18px 10px;margin:10px 0;text-align:center;overflow:hidden}
+.textprev .tp-title{color:#ffff00;font-weight:800;line-height:1.25;text-shadow:2px 2px 0 #000}
+.textprev .tp-cap{display:inline-block;margin-top:14px;color:#fff;background:rgba(0,0,0,.45);border:1.5px solid rgba(255,255,255,.85);border-radius:999px;padding:4px 12px;line-height:1.35}
 </style></head><body>
 <div class="top"><div class="topl"><button class="burger" id="burgerBtn" title="ဆက်တင်" style="border:0;background:none;cursor:pointer;font-family:inherit;padding:4px">☰</button><span class="logobox" aria-label="YS">YS</span><span class="logo">Y&amp;S Recap</span></div><span class="topr"><button class="setlink" id="settingsBtn" title="ဆက်တင်">Auto Recap</button><button class="histcircle" id="historyBtn" title="Job History">0</button></span></div>
 <div class="wrap" id="mainWrap">
@@ -393,9 +398,9 @@ input[type=range]{accent-color:#4f46e5}
   </div>
   <div class="cropbar" id="cropBar"><span class="pill">နေရာကို ဆွဲ၍ ရွေးပါ</span><button class="pill dark" id="cropRemovePill" type="button">ဖြတ်ယူမှု ဖျက်</button><button class="pill black" id="cropDonePill" type="button">ပြီးပြီ</button></div>
   <div class="preview" id="preview">
-    <div class="phone" id="phone"><video id="pvBg" playsinline webkit-playsinline muted preload="metadata"></video><img id="pvFrameBg" alt=""><video id="pv" playsinline webkit-playsinline muted preload="metadata"></video><img id="pvFrame" alt="Preview ပုံ"><div class="pvloading" id="pvLoading"><div class="spin"></div><div>Video ဖွင့်နေဆဲ…</div><div style="font-size:13px;font-weight:400" id="pvLoadingName"></div></div><div id="borderPrev"></div><div class="cropbox" id="cropBox"><div class="grid"></div><div class="hd tl" data-c="tl"></div><div class="hd tr" data-c="tr"></div><div class="hd bl" data-c="bl"></div><div class="hd br" data-c="br"></div><div class="hd tm" data-c="t" title="အပေါ်ဘက် ဆွဲဖြတ်ရန်"></div><div class="hd bm" data-c="b" title="အောက်ဘက် ဆွဲဖြတ်ရန်"></div><div class="hd ml" data-c="l" title="ဘယ်ဘက် ဆွဲဖြတ်ရန်"></div><div class="hd mr" data-c="r" title="ညာဘက် ဆွဲဖြတ်ရန်"></div></div>
-      <div class="wm" id="wmPrev">Y&amp;SRECAP</div>
-      <div class="blurprev" id="blurPrev"><span class="blab">Blur ဖုံး</span><div class="bhd" id="blurHandle"></div></div><div class="subbox" id="subPrev">ဒီနေရာမှာ စာတန်းထိုး ပေါ်မယ်</div></div>
+    <div class="phone" id="phone"><video id="pvBg" playsinline webkit-playsinline muted preload="metadata"></video><img id="pvFrameBg" alt=""><video id="pv" playsinline webkit-playsinline preload="metadata"></video><img id="pvFrame" alt="Preview ပုံ"><div class="pvloading" id="pvLoading"><div class="spin"></div><div>Video ဖွင့်နေဆဲ…</div><div style="font-size:13px;font-weight:400" id="pvLoadingName"></div></div><div id="borderPrev"></div><div class="cropbox" id="cropBox"><div class="grid"></div><div class="hd tl" data-c="tl"></div><div class="hd tr" data-c="tr"></div><div class="hd bl" data-c="bl"></div><div class="hd br" data-c="br"></div><div class="hd tm" data-c="t" title="အပေါ်ဘက် ဆွဲဖြတ်ရန်"></div><div class="hd bm" data-c="b" title="အောက်ဘက် ဆွဲဖြတ်ရန်"></div><div class="hd ml" data-c="l" title="ဘယ်ဘက် ဆွဲဖြတ်ရန်"></div><div class="hd mr" data-c="r" title="ညာဘက် ဆွဲဖြတ်ရန်"></div></div>
+      <div class="wm" id="wmPrev">Y&amp;SRECAP</div><div class="titleprev" id="titlePrev" title="ခေါင်းစဉ် — ဖိဆွဲပြီး နေရာရွှေ့ပါ">ခေါင်းစဉ် နမူနာ</div>
+      <div class="blurprev" id="blurPrev"><span class="blab">Blur ဖုံး</span><div class="bhd" id="blurHandle"></div></div><div class="subbox" id="subPrev">စာတန်းထိုး နမူနာ</div></div>
     <div class="side">
       <button class="round" id="blurBtn" title="Blur">＋<small>Blur</small></button><label>Blur</label>
       <button class="round on" id="editBtn">✎</button><label>ပြင်မယ်</label>
@@ -403,7 +408,7 @@ input[type=range]{accent-color:#4f46e5}
       <button class="round on" id="doneBtn" title="ပြီးပြီ">✓<small>ပြီးပြီ</small></button><label>ပြီးပြီ</label>
     </div>
   </div>
-  <div class="playbar" id="playbar"><button class="btn" id="playBtn">▶</button>
+  <div class="playbar" id="playbar"><button class="btn" id="playBtn">▶</button><button class="btn" id="muteBtn" title="အသံ ဖွင့်/ပိတ်">🔊</button>
   <input type="range" id="seek" min="0" max="100" value="0"><span id="time">0:00 / 0:00</span>
   <span class="badge" id="ratioBadge">9:16</span><button type="button" id="fsBtn" title="အပြည့်မြင်ကွင်း" style="border:0;background:none;cursor:pointer;font-size:18px;padding:4px">⛶</button></div><div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap"><button class="btn" id="frameBtn" style="padding:9px 12px;font-size:14px">🎬 Preview ထုတ်မယ်</button><button class="btn" id="posterRetryBtn" style="padding:9px 12px;font-size:14px;display:none">↻ Preview ပုံ ပြန်ထုတ်မယ်</button><span class="note" id="frameStatus" style="margin:0"></span></div><div class="amber" id="durationWarn" style="display:none"></div><div class="note" id="cropHint" style="display:none">⛶ Crop အကွက်ကို လက်နဲ့ ဆွဲရွှေ့ပါ၊ ထောင့်အဝိုင်းတွေကို ဆွဲပြီး အရွယ်ချိန်ပါ။ ပြီးရင် ✓ ပြီးပြီ နှိပ်ပါ။ စာတန်းကိုလည်း ဖိဆွဲပြီး နေရာရွှေ့လို့ရပါတယ်။</div>
 </div>
@@ -492,6 +497,13 @@ input[type=range]{accent-color:#4f46e5}
     <div class="note">ဖွင့်ထားရင် မြန်မာစာတန်း အလိုအလျောက် ထိုးပေးမယ်။ ပိတ်ထားရင် စာတန်း မထည့်ဘဲ Video ပဲ ထွက်မယ်။</div></div>
     <button class="switch on" id="autoCaptionOn" aria-label="Auto Caption ဖွင့်/ပိတ်"></button></div>
     <hr style="border:0;border-top:1px solid #e5e7eb;margin:16px 0">
+    <b>ခေါင်းစဉ် (အဝါရောင်)</b>
+    <div class="note">အပေါ် Preview မှာ <b>ခေါင်းစဉ်ကို လက်နဲ့ ဖိဆွဲပြီး</b> ကိုယ်ထားချင်တဲ့နေရာ ထားပါ — Render မှာ အဲ့နေရာပဲ ပေါ်မယ်။</div>
+    <label class="lab">ခေါင်းစဉ် စာလုံးအရွယ် <span id="titleSizeVal" style="float:right;color:#4f46e5">64px</span></label>
+    <div class="sl"><button data-t="title_size" data-d="-1">−</button>
+    <input type="range" id="title_size" min="32" max="96" step="1" value="64">
+    <button data-t="title_size" data-d="1">＋</button></div>
+    <div class="textprev" id="textPrevBox"><div class="tp-title" id="tpTitle">ခေါင်းစဉ် နမူနာ</div><div><span class="tp-cap" id="tpCap">စာတန်းထိုး နမူနာ</span></div></div>
     <b>မြန်မာစာတန်းထိုး ပုံစံ</b>
     <label class="lab">ဖောင့်</label>
     <select id="sub_font">
@@ -903,7 +915,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0600</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0700</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1380,7 +1392,7 @@ function handleFile(f){
     objUrl=URL.createObjectURL(f);
     window.__ysObjUrl=objUrl;
     var v=$('pv');
-    v.muted=true;v.playsInline=true;v.preload='metadata';
+    v.muted=!!window.__ysPvMuted;v.volume=1;v.playsInline=true;v.preload='metadata';
     v.src=objUrl;
     if(v.load)v.load();
   }catch(e){previewFailedOnce(token);}
@@ -1449,7 +1461,7 @@ if(v){
 const $=id=>document.getElementById(id);
 let downloadId='', blurCount=0, currentJob='';
 const state={mode:'pro',ratio:'9:16',ratioChosen:false,sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.80},
-autoCaption:true,wm_mode:'fixed',wm_pos:{x:0.5,y:0.5},blurBox:{enabled:true,x:0,y:0.70,w:1,h:0.12}}; // full-width default over original subtitles
+autoCaption:true,wm_mode:'fixed',wm_pos:{x:0.5,y:0.5},title_pos:{x:0.5,y:0.03},blurBox:{enabled:true,x:0,y:0.70,w:1,h:0.12}}; // full-width default over original subtitles
 let objUrl=''; let videoDur=0, customFontFamily='';
 function getVideoFile(){return (window.__ysStableOk&&window.__ysStableFile)||null;}
 function friendlyErr(e){
@@ -1497,7 +1509,7 @@ try{const r=await fetch('/api/link-download',{method:'POST',headers:{'Content-Ty
 const d=await r.json();if(!r.ok)throw new Error(d.detail||'ဒေါင်းလို့ မရပါ');
 downloadId=d.download_id;$('video').value='';$('fileName').textContent='🎬 Link Video ('+d.duration+'s) ရပြီ';
 $('sumTop').textContent='Link Video';$('editorName').textContent=d.filename||'link-video.mp4';
-showEditor();$('pv').muted=true;$('pv').preload='metadata';$('pv').src='/api/link-download/'+downloadId+'/video';setVideoDuration(d.duration||0);
+showEditor();$('pv').muted=!!window.__ysPvMuted;$('pv').volume=1;$('pv').preload='metadata';$('pv').src='/api/link-download/'+downloadId+'/video';setVideoDuration(d.duration||0);
 }catch(e){alert(e.message);}finally{$('dlLink').disabled=false;$('dlLink').textContent='ဒေါင်းမည်';}};
 // side buttons
 $('blurBtn').onclick=()=>{$('fit').value='blur';$('fit').dispatchEvent(new Event('change'));exitCropMode();
@@ -1520,7 +1532,12 @@ if(_cp&&isFinite(_cp.x)&&isFinite(_cp.y)){state.sub_pos={x:Math.min(1,Math.max(0
 if(_cp.align)state.sub_align=_cp.align;}
 const _wp=JSON.parse(localStorage.getItem('ys_wm_pos')||'null');
 if(_wp&&isFinite(_wp.x)&&isFinite(_wp.y))state.wm_pos={x:Math.min(1,Math.max(0,_wp.x)),y:Math.min(1,Math.max(0,_wp.y))};
-state.wm_mode=localStorage.getItem('ys_wm_mode')==='moving'?'moving':'fixed';}catch(e){}
+state.wm_mode=localStorage.getItem('ys_wm_mode')==='moving'?'moving':'fixed';
+const _tp=JSON.parse(localStorage.getItem('ys_title_pos')||'null');
+if(_tp&&isFinite(_tp.x)&&isFinite(_tp.y))state.title_pos={x:Math.min(1,Math.max(0,_tp.x)),y:Math.min(1,Math.max(0,_tp.y))};
+const _ts=Number(localStorage.getItem('ys_title_size'));if(_ts>=32&&_ts<=96)$('title_size').value=_ts;}catch(e){}
+function saveTitlePos(){try{localStorage.setItem('ys_title_pos',JSON.stringify(state.title_pos));
+localStorage.setItem('ys_title_size',String($('title_size').value));}catch(e){}}
 function saveCaptionPos(){try{localStorage.setItem('ys_caption_pos',JSON.stringify({x:state.sub_pos.x,y:state.sub_pos.y,align:state.sub_align}));}catch(e){}}
 function saveWmPos(){try{localStorage.setItem('ys_wm_pos',JSON.stringify(state.wm_pos));
 localStorage.setItem('ys_wm_mode',state.wm_mode);}catch(e){}}
@@ -1540,16 +1557,16 @@ $('pitchVal').textContent=($('pitch').value>0?'+':'')+$('pitch').value+'Hz';
 $('bwVal').textContent=$('blur_width_pct').value+'%';$('bhVal').textContent=$('blur_height_pct').value+'%';
 $('blVal').textContent=$('blur_left_pct').value+'%';$('bbVal').textContent=$('blur_bottom_pct').value+'%';
 $('subSizeVal').textContent=$('sub_size').value+'px';$('subOutlineVal').textContent=$('sub_outline').value;$('subBottomVal').textContent=$('sub_bottom_pct').value+'%';
-$('wmSizeVal').textContent=$('watermark_size').value+'px';$('wmOpVal').textContent=$('watermark_opacity').value+'%';
+$('wmSizeVal').textContent=$('watermark_size').value+'px';$('titleSizeVal').textContent=$('title_size').value+'px';$('wmOpVal').textContent=$('watermark_opacity').value+'%';
 $('zoomVal').textContent=Number($('zoom').value).toFixed(2);
 $('vspVal').textContent=$('video_speed_pct').value+'%';
 $('brightVal').textContent=Math.round($('brightness').value*100)+'%';
 $('contrastVal').textContent=Math.round($('contrast').value*100)+'%';
 $('satVal').textContent=Math.round($('saturation').value*100)+'%';
 $('hueVal').textContent=$('hue').value+'°';
-syncSubPrev();syncWm();syncCopyrightPrev();}
+syncSubPrev();syncTitlePrev();syncWm();syncCopyrightPrev();}
 ['voice_speed_60','pitch','watermark_size','watermark_opacity','sub_size','sub_outline',
-'zoom','video_speed_pct','brightness','contrast','saturation','hue']
+'zoom','video_speed_pct','brightness','contrast','saturation','hue','title_size']
 .forEach(id=>$(id).oninput=syncSliders);
 $('sub_bottom_pct').oninput=()=>{state.sub_pos.y=1-Number($('sub_bottom_pct').value)/100;saveCaptionPos();syncSliders();};
 // Blur-cover box sliders (+/− buttons dispatch 'input' too): width/height/left/bottom
@@ -1567,7 +1584,10 @@ el.style.left=(state.sub_pos.x*100)+'%';el.style.top=(state.sub_pos.y*100)+'%';e
 el.style.transform='translate('+(state.sub_align==='left'?'0':state.sub_align==='right'?'-100%':'-50%')+',-100%)';
 el.style.minHeight='auto';
 el.style.color=$('sub_color').value;
-el.style.fontSize=Math.max(14,Math.min(27,Math.round($('sub_size').value*0.46)))+'px';
+const _pw=($('phone').clientWidth||260);
+el.style.fontSize=Math.max(8,Math.round($('sub_size').value*_pw/1080*10)/10)+'px';
+const _tc=$('tpCap');if(_tc){_tc.style.fontSize=Math.max(10,Math.round($('sub_size').value*0.5))+'px';
+_tc.style.color=$('sub_color').value;}
 const fontMap={a13:'"A13_WenYoe","Noto Sans Myanmar",sans-serif','myanmar-black':'"Myanmar Black","Noto Sans Myanmar",sans-serif','serif-regular':'"Noto Serif Myanmar",serif','serif-bold':'"Noto Serif Myanmar",serif'};
 el.style.fontFamily=customFontFamily?('"'+customFontFamily+'","Noto Sans Myanmar",sans-serif'):(fontMap[$('sub_font').value]||'"Noto Sans Myanmar",sans-serif');
 el.style.fontWeight=$('sub_font').value.endsWith('bold')?'800':'400';
@@ -1577,6 +1597,15 @@ el.style.webkitTextStroke=ow?Math.max(0.5,ow*0.35)+'px '+oc:'0';
 el.style.textShadow=ow?('2px 2px 0 '+oc+',-1px -1px 0 '+oc+',1px -1px 0 '+oc+',-1px 1px 0 '+oc):'none';
 el.style.border='1.5px solid rgba(255,255,255,.85)';el.style.background='rgba(0,0,0,.45)';el.style.borderRadius='999px';
 syncBlurPrev();}
+function syncTitlePrev(){const el=$('titlePrev');if(!el)return;
+const pw=($('phone').clientWidth||260);
+el.style.left=(state.title_pos.x*100)+'%';el.style.top=(state.title_pos.y*100)+'%';
+el.style.transform='translate(-50%,0)';
+el.style.fontSize=Math.max(10,Math.round($('title_size').value*pw/1080*10)/10)+'px';
+const fontMap={a13:'"A13_WenYoe","Noto Sans Myanmar",sans-serif','myanmar-black':'"Myanmar Black","Noto Sans Myanmar",sans-serif','serif-regular':'"Noto Serif Myanmar",serif','serif-bold':'"Noto Serif Myanmar",serif'};
+el.style.fontFamily=customFontFamily?('"'+customFontFamily+'","Noto Sans Myanmar",sans-serif'):(fontMap[$('sub_font').value]||'"Noto Sans Myanmar",sans-serif');
+const tt=$('tpTitle');if(tt){tt.style.fontSize=Math.max(14,Math.round($('title_size').value*0.5))+'px';
+tt.style.fontFamily=el.style.fontFamily;}}
 function syncBlurPrev(){const b=state.blurBox,el=$('blurPrev');
 // keep sliders/labels/toggles in sync with the box (drag, resize, +/−, sliders)
 $('blur_width_pct').value=Math.round(b.w*100);$('blur_height_pct').value=Math.round(b.h*100);
@@ -1642,10 +1671,23 @@ updateEta();}
 // play bar
 const pv=$('pv');pv.onloadedmetadata=()=>{setVideoDuration(pv.duration||0);$('time').textContent='0:00 / '+fmt(pv.duration);try{if(pv.currentTime<0.05&&pv.duration>0.2)pv.currentTime=0.1;}catch(e){}setSrcDims(pv.videoWidth,pv.videoHeight);if(window.__ysHideToast)window.__ysHideToast();if(state.cropMode&&!state.crop)defaultCrop();applyPreviewMode();renderCrop();syncBlurPrev();};
 function fmt(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
-$('playBtn').onclick=()=>{if(pv.paused){pv.play();$('playBtn').textContent='⏸';}else{pv.pause();$('playBtn').textContent='▶';}};
+function syncPvBg(play){const bg=$('pvBg');if(!bg||!bg.getAttribute('src'))return;
+bg.muted=true;try{if(Math.abs((bg.currentTime||0)-(pv.currentTime||0))>0.35)bg.currentTime=pv.currentTime||0;}catch(e){}
+if(play){const p=bg.play();if(p&&p.catch)p.catch(()=>{});}else bg.pause();}
+function pvToggle(){if(pv.paused){pv.muted=!!window.__ysPvMuted;pv.volume=1;
+const p=pv.play();if(p&&p.catch)p.catch(()=>{pv.muted=true;window.__ysPvMuted=true;
+$('muteBtn').textContent='🔇';pv.play().catch(()=>{});});
+syncPvBg(true);}else{pv.pause();syncPvBg(false);}}
+$('playBtn').onclick=pvToggle;
+pv.addEventListener('click',pvToggle);
+pv.onplay=()=>{$('playBtn').textContent='⏸';syncPvBg(true);};
+pv.onpause=()=>{$('playBtn').textContent='▶';syncPvBg(false);};
+$('muteBtn').onclick=()=>{window.__ysPvMuted=!window.__ysPvMuted;
+pv.muted=!!window.__ysPvMuted;pv.volume=1;
+$('muteBtn').textContent=window.__ysPvMuted?'🔇':'🔊';};
 pv.ontimeupdate=()=>{if(pv.duration)$('seek').value=pv.currentTime/pv.duration*100;
 $('time').textContent=fmt(pv.currentTime)+' / '+fmt(pv.duration);};
-$('seek').oninput=()=>{if(pv.duration)pv.currentTime=$('seek').value/100*pv.duration;};
+$('seek').oninput=()=>{if(pv.duration){pv.currentTime=$('seek').value/100*pv.duration;syncPvBg(!pv.paused);}};
 
 // Honest ETA: server processing only (transcript+voice+render), excluding
 // upload and Gemini manual wait. Render free CPU is slow, so ranges are
@@ -1991,7 +2033,7 @@ const im=$('pvFrame');im.onload=()=>{im.style.display='block';applyPreviewMode()
 im.src='/api/preview-upload/'+previewUploadId+'/poster';}
 if(d.status==='ready'){previewReady=true;clearInterval(previewPoll);previewPoll=null;
 frameBusy=false;$('frameBtn').disabled=false;
-const v=$('pv');v.muted=true;v.playsInline=true;v.preload='auto';
+const v=$('pv');v.muted=!!window.__ysPvMuted;v.volume=1;v.playsInline=true;v.preload='auto';
 v.src='/api/preview-upload/'+previewUploadId+'/video';if(v.load)v.load();
 const _hideFrame=()=>{$('pvFrame').style.display='none';syncBlurBgSrc();};
 if(v.readyState>=3)_hideFrame();else v.addEventListener('canplay',_hideFrame,{once:true});
@@ -2212,6 +2254,17 @@ state.wm_pos.x=Math.min(0.98,Math.max(0.02,(e.clientX-drag.dx-drag.ph.left)/drag
 state.wm_pos.y=Math.min(0.98,Math.max(0.02,(e.clientY-drag.dy-drag.ph.top)/drag.ph.height));
 saveWmPos();syncWm();});
 ['pointerup','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>{drag=null;saveWmPos();}));})();
+// ---- Title drag (finger/mouse): dragged place = rendered place ----
+(function(){const el=$('titlePrev');if(!el)return;let drag=null;
+el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();
+el.setPointerCapture(e.pointerId);
+const ph=$('phone').getBoundingClientRect(),r=el.getBoundingClientRect();
+drag={dx:e.clientX-(r.left+r.width/2),dy:e.clientY-r.top,ph:ph};});
+el.addEventListener('pointermove',e=>{if(!drag)return;e.preventDefault();
+state.title_pos.x=Math.min(0.98,Math.max(0.02,(e.clientX-drag.dx-drag.ph.left)/drag.ph.width));
+state.title_pos.y=Math.min(0.95,Math.max(0,(e.clientY-drag.dy-drag.ph.top)/drag.ph.height));
+saveTitlePos();syncTitlePrev();});
+['pointerup','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>{drag=null;saveTitlePos();}));})();
 // ---- Blur-cover box drag / corner resize (finger + mouse) ----
 (function(){const el=$('blurPrev');let drag=null;
 el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();
@@ -2225,7 +2278,7 @@ b.h=Math.min(Math.max(0.03,o.h+dy),1-o.y);}
 else{b.x=Math.min(Math.max(0,o.x+dx),1-o.w);b.y=Math.min(Math.max(0,o.y+dy),1-o.h);}
 syncBlurPrev();});
 ['pointerup','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>drag=null));})();
-window.addEventListener('resize',syncBlurPrev);
+window.addEventListener('resize',()=>{syncBlurPrev();syncSubPrev();syncTitlePrev();});
 // ---- Copyright preview (CSS) ----
 function syncCopyrightPrev(){const pvEl=$('pv'),imEl=$('pvFrame');
 const _f='brightness('+(1+Number($('brightness').value))+') contrast('+$('contrast').value+
@@ -2297,6 +2350,8 @@ fd.append('ratio',state.ratio);fd.append('fit',$('fit').value);
 fd.append('trim_start','0');
 fd.append('trim_end',String(videoDur||pv.duration||0));
 fd.append('sub_align',state.sub_align);
+fd.append('title_size',$('title_size').value);
+fd.append('title_pos_x',state.title_pos.x.toFixed(4));fd.append('title_pos_y',state.title_pos.y.toFixed(4));
 fd.append('sub_pos_x',state.sub_pos.x.toFixed(4));fd.append('sub_pos_y',state.sub_pos.y.toFixed(4));
 const cr=(state.crop&&state.crop.w>0&&state.crop.h>0)?state.crop:{x:0,y:0,w:0,h:0};
 fd.append('crop_x',cr.x.toFixed(4));fd.append('crop_y',cr.y.toFixed(4));
@@ -3727,14 +3782,16 @@ async function startPhoneRender(job){
       }
       // Title (yellow, top)
       ctx.save();ctx.textAlign='center';ctx.textBaseline='top';
-      const tfs=Math.round(64*scale);
+      const tfs=Math.max(12,Math.round((Number(o.title_size)||64)*scale));
       ctx.font='800 '+tfs+'px '+fontFamily;
       const tLines=wrapText(ctx,plan.title,W-80,2);
+      const tx=(o.title_pos_x>=0&&o.title_pos_x<=1)?o.title_pos_x*W:W/2;
+      const ty=(o.title_pos_y>=0&&o.title_pos_y<=1)?o.title_pos_y*H:60*scale;
       tLines.forEach((ln,i)=>{
-        const y=60*scale+i*(tfs*1.25);
+        const y=ty+i*(tfs*1.25);
         ctx.lineWidth=Math.max(3,4*scale);ctx.strokeStyle='#000';
-        ctx.strokeText(ln,W/2,y);ctx.fillStyle='#ffff00';
-        ctx.fillText(ln,W/2,y);});
+        ctx.strokeText(ln,tx,y);ctx.fillStyle='#ffff00';
+        ctx.fillText(ln,tx,y);});
       ctx.restore();
       // Caption
       if(o.auto_caption!==false&&piece&&piece.kind==='speak'&&piece.text){
@@ -4614,7 +4671,9 @@ function pfOptions(){
     logo_on:(settings.brand_apply&&localStorage.getItem(LOGO_KEY))?'1':'0',
     trim_start:'0',trim_end:String(videoDur||0),
     sub_align:state.sub_align,
-    sub_pos_x:state.sub_pos.x.toFixed(4),sub_pos_y:state.sub_pos.y.toFixed(4)};
+    sub_pos_x:state.sub_pos.x.toFixed(4),sub_pos_y:state.sub_pos.y.toFixed(4),
+    title_size:$('title_size').value,
+    title_pos_x:state.title_pos.x.toFixed(4),title_pos_y:state.title_pos.y.toFixed(4)};
   ['voice','voice_speed_60','pitch','clarity','output_quality',
    'blur_width_pct','blur_height_pct','blur_left_pct','blur_bottom_pct',
    'watermark_text','watermark_size','watermark_opacity','sub_font',
