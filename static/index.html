@@ -359,7 +359,7 @@ input[type=range]{accent-color:#4f46e5}
 .drop{padding:26px 12px;border-radius:16px}.drop b{font-size:18px}.up{width:48px;height:48px;border-radius:14px;font-size:24px}
 .cropbar .pill{padding:8px 4px;font-size:13px}
 @media(max-width:420px){.tabs button{font-size:12.5px}.mode b{font-size:12.5px}.voicewrap{max-height:200px}}
-.titleprev{position:absolute;z-index:4;left:50%;top:3%;transform:translate(-50%,0);max-width:92%;color:#ffff00;font-weight:800;text-align:center;line-height:1.25;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;padding:4px 10px;border:1.5px dashed rgba(255,255,0,.85);border-radius:10px;background:rgba(0,0,0,.28);text-shadow:2px 2px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
+.titleprev{position:absolute;z-index:12;left:50%;top:14%;transform:translate(-50%,0);max-width:92%;color:#ffff00;font-weight:800;text-align:center;line-height:1.25;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;padding:8px 14px;min-height:44px;display:flex;align-items:center;justify-content:center;border:1.5px dashed rgba(255,255,0,.85);border-radius:10px;background:rgba(0,0,0,.28);text-shadow:2px 2px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
 .subbox{white-space:normal;overflow:visible;text-overflow:clip;max-width:92%;line-height:1.35}
 .textprev{background:#111827;border-radius:14px;padding:18px 10px;margin:10px 0;text-align:center;overflow:hidden}
 .textprev .tp-title{color:#ffff00;font-weight:800;line-height:1.25;text-shadow:2px 2px 0 #000}
@@ -915,7 +915,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0700</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0800</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1461,7 +1461,7 @@ if(v){
 const $=id=>document.getElementById(id);
 let downloadId='', blurCount=0, currentJob='';
 const state={mode:'pro',ratio:'9:16',ratioChosen:false,sub_align:'center',crop:null,cropMode:false,sub_pos:{x:0.5,y:0.80},
-autoCaption:true,wm_mode:'fixed',wm_pos:{x:0.5,y:0.5},title_pos:{x:0.5,y:0.03},blurBox:{enabled:true,x:0,y:0.70,w:1,h:0.12}}; // full-width default over original subtitles
+autoCaption:true,wm_mode:'fixed',wm_pos:{x:0.5,y:0.5},title_pos:{x:0.5,y:0.14},blurBox:{enabled:true,x:0,y:0.70,w:1,h:0.12}}; // full-width default over original subtitles
 let objUrl=''; let videoDur=0, customFontFamily='';
 function getVideoFile(){return (window.__ysStableOk&&window.__ysStableFile)||null;}
 function friendlyErr(e){
@@ -1533,10 +1533,10 @@ if(_cp.align)state.sub_align=_cp.align;}
 const _wp=JSON.parse(localStorage.getItem('ys_wm_pos')||'null');
 if(_wp&&isFinite(_wp.x)&&isFinite(_wp.y))state.wm_pos={x:Math.min(1,Math.max(0,_wp.x)),y:Math.min(1,Math.max(0,_wp.y))};
 state.wm_mode=localStorage.getItem('ys_wm_mode')==='moving'?'moving':'fixed';
-const _tp=JSON.parse(localStorage.getItem('ys_title_pos')||'null');
-if(_tp&&isFinite(_tp.x)&&isFinite(_tp.y))state.title_pos={x:Math.min(1,Math.max(0,_tp.x)),y:Math.min(1,Math.max(0,_tp.y))};
+const _tp=JSON.parse(localStorage.getItem('ys_title_pos_v2')||localStorage.getItem('ys_title_pos')||'null');
+if(_tp&&isFinite(_tp.x)&&isFinite(_tp.y))state.title_pos={x:Math.min(1,Math.max(0,_tp.x)),y:Math.min(1,Math.max(localStorage.getItem('ys_title_pos_v2')?0:0.14,_tp.y))};
 const _ts=Number(localStorage.getItem('ys_title_size'));if(_ts>=32&&_ts<=96)$('title_size').value=_ts;}catch(e){}
-function saveTitlePos(){try{localStorage.setItem('ys_title_pos',JSON.stringify(state.title_pos));
+function saveTitlePos(){try{localStorage.setItem('ys_title_pos_v2',JSON.stringify(state.title_pos));localStorage.setItem('ys_title_pos',JSON.stringify(state.title_pos));
 localStorage.setItem('ys_title_size',String($('title_size').value));}catch(e){}}
 function saveCaptionPos(){try{localStorage.setItem('ys_caption_pos',JSON.stringify({x:state.sub_pos.x,y:state.sub_pos.y,align:state.sub_align}));}catch(e){}}
 function saveWmPos(){try{localStorage.setItem('ys_wm_pos',JSON.stringify(state.wm_pos));
