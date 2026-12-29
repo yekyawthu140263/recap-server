@@ -903,7 +903,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0300</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0400</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -982,8 +982,37 @@ window.__ysStableFile=null;window.__ysStablePromise=null;
 window.__ysStableOk=false;window.__ysStablePct=0;window.__ysStableError=null;window.__ysEnsurePromise=null;
 var FILE_READ_MSG='Video ဖိုင် ဖတ်လို့ မရပါ — ဖုန်းက ဖိုင်ခွင့်ပြုချက် သက်တမ်းကုန်သွားတာ ဖြစ်နိုင်ပါတယ်။ အလိုအလျောက် ပြန်ကူးသိမ်းပြီး ပြန်ကြိုးစားပေးပါမယ်၊ မရသေးရင် ↺ Video ပြောင်းမယ် နှိပ်ပြီး ဖိုင်ကို ပြန်ရွေးပါ။';
 window.__ysFileReadMsg=FILE_READ_MSG;
-window.__ysIsFileReadError=function(e){var m=String((e&&e.message)||e||'');
-  return /could not be read|permission problems|NotReadableError|requested file/i.test(m);};
+/* v0400 (Gemini review): split error mapping. A network drop, a
+   413, a sleeping-server 502 and an expired Android file handle
+   are different failures with different next actions — never show
+   the file-permission message for all of them. */
+window.__ysClassifyError=function(e){
+  var m=String((e&&e.message)||e||''),name=String((e&&e.name)||'');
+  var status=(e&&e.status)||0;
+  if(!status){var hm=m.match(/HTTP\s*(\d{3})/i);if(hm)status=+hm[1];}
+  var kind=(e&&e.kind)||'';
+  if(!kind){
+    if(status===413||/payload too large|file too large|entity too large/i.test(m))kind='tooLarge';
+    else if(status===408||/timeout|timed out|အချိန်ကျော်/i.test(m))kind='timeout';
+    else if(status===429)kind='rateLimit';
+    else if([502,503,504].indexOf(status)>=0)kind='server';
+    else if(/QuotaExceeded|quota|no space|storage.*full|နေရာမလောက်/i.test(name+' '+m))kind='storage';
+    else if(/NotReadableError|permission problems|could not be read|requested file|0-byte|empty file/i.test(name+' '+m)||(e&&e.fileRead))kind='fileRead';
+    else if(/failed to fetch|network|load failed|err_network|err_connection|ဆက်သွယ်မှု ပြတ်/i.test(m))kind='network';
+    else kind='unknown';
+  }
+  var msg=m;
+  if(kind==='fileRead')msg=FILE_READ_MSG;
+  else if(kind==='tooLarge')msg='Video ဖိုင် ကြီးလွန်းလို့ Server က လက်မခံပါ (HTTP 413) — Long Recap နဲ့ စမ်းပါ၊ ဒါမှမဟုတ် ဖိုင်သေးတာ ရွေးပါ။ ဖိုင်ခွင့်ပြုချက် ပြဿနာ မဟုတ်ပါ။';
+  else if(kind==='timeout')msg='အချိန်ကျော်သွားပါတယ် (Timeout) — အင်တာနက် နှေးတာ/VPN ကြောင့် ဖြစ်နိုင်ပါတယ်။ VPN ဖွင့်ထားရင် ပိတ်စမ်းပြီး ↻ ပြန်စမည် နှိပ်ပါ၊ တင်ပြီးသားအပိုင်းကနေ ဆက်တင်ပါမယ်။';
+  else if(kind==='server')msg='Server အိပ်နေတာ/ပြန်စနေတာ ဖြစ်နိုင်ပါတယ် (HTTP '+status+') — ခဏစောင့်ပြီး ↻ ပြန်စမည် နှိပ်ပါ၊ တင်ပြီးသားအပိုင်းကနေ ဆက်တင်ပါမယ်။ ဖိုင်ခွင့်ပြုချက် ပြဿနာ မဟုတ်ပါ။';
+  else if(kind==='rateLimit')msg='Server က ခဏ စောင့်ခိုင်းနေပါတယ် (HTTP 429) — ခဏစောင့်ပြီး ↻ ပြန်စမည် နှိပ်ပါ။';
+  else if(kind==='storage')msg='ဖုန်း Storage ပြည့်နေလို့ Video ကူးသိမ်းလို့ မရပါ — နေရာလွတ်အောင် ရှင်းပြီး Video ကို ပြန်ရွေးပါ။';
+  else if(kind==='network')msg='အင်တာနက် ဆက်သွယ်မှု ပြတ်သွားပါတယ် — VPN ဖွင့်ထားရင် ပိတ်စမ်းပါ၊ Wi-Fi ကောင်းကောင်းနဲ့ ↻ ပြန်စမည် နှိပ်ပါ၊ တင်ပြီးသားအပိုင်းကနေ ဆက်တင်ပါမယ်။ ဖိုင်ခွင့်ပြုချက် ပြဿနာ မဟုတ်ပါ။';
+  return {kind:kind,status:status,msg:msg};
+};
+window.__ysIsFileReadError=function(e){
+  return window.__ysClassifyError(e).kind==='fileRead';};
 function stableProgress(pc){window.__ysStablePct=Math.max(0,Math.min(100,pc|0));
   var ld=$('pvLoading'),ln=$('pvLoadingName');
   if(ln&&ld&&ld.style.display!=='none'&&!window.__ysPreviewOk)
@@ -1247,7 +1276,9 @@ window.__ysEnsureStable=function(onProgress){
     window.__ysStablePromise=runStableCopy(f,token);
     var stable=await window.__ysStablePromise;
     if(stable&&window.__ysStableOk)return stable;
-    var err=new Error(FILE_READ_MSG);err.fileRead=true;throw err;
+    var _c=window.__ysClassifyError?window.__ysClassifyError(window.__ysStableError):null;
+    if(_c&&_c.kind==='storage'){var _se=new Error(_c.msg);_se.kind='storage';throw _se;}
+    var err=new Error(FILE_READ_MSG);err.fileRead=true;err.kind='fileRead';throw err;
   }finally{if(tick)clearInterval(tick);}
   })();
   window.__ysEnsurePromise=p;
@@ -1286,16 +1317,16 @@ function handleFile(f){
      The File object itself is kept in __ysOriginalFile/stable copy. */
   var inp0=$('video');if(inp0)try{inp0.value='';}catch(e){}
   var sizeText=fmtSize(f.size);
-  /* 1) Editor FIRST, synchronously — before createObjectURL/metadata.
-        Editor NEVER bounces back to upload/reselect on its own;
-        only the user's own ↺ Video ပြောင်းမယ် button does that. */
-  showEditorNow(f.name,sizeText);
   var okType=/^video\//.test(f.type||'')||/\.(mp4|mov|mkv|m4v|webm)$/i.test(f.name||'');
-  if(!okType){hideLoading();
+  if(!okType){showEditorNow(f.name,sizeText);hideLoading();
     toast('ဒီဖိုင်က Video ဖိုင် မဟုတ်နိုင်ပါ ('+f.name+') — MP4 / MOV / MKV ဖိုင် ရွေးပါ။ Editor ကိုတော့ ပြထားပေးပါတယ်။');
     return;}
-  /* v0900: stable copy FIRST, immediately on select, before preview/
-     poster reads compete and Android picker permission expires. */
+  if(!f.size){showEditorNow(f.name,sizeText);hideLoading();
+    toast('Video ဖိုင်က 0-byte ဖြစ်နေပါတယ် — ဖိုင်ပျက်နေနိုင်လို့ တခြား Video ပြန်ရွေးပါ။');return;}
+  /* v0400 snapshot FIRST: start the stable copy in the same tick as
+     the pick, before editor/preview/poster reads compete for the
+     short-lived Android file handle. Editor still shows at once
+     on the next synchronous line. */
   window.__ysLargeFile=f.size>200*1024*1024;
   if(window.__ysLargeFile){
     window.__ysStableFile=f;window.__ysStableOk=true;stableProgress(100);
@@ -1304,6 +1335,11 @@ function handleFile(f){
     window.__ysStablePromise=runStableCopy(f,token);
     window.__ysStablePromise.catch(function(){});
   }
+  /* 1) Editor FIRST, synchronously — before createObjectURL/metadata.
+        Editor NEVER bounces back to upload/reselect on its own;
+        only the user's own ↺ Video ပြောင်းမယ် button does that. */
+  showEditorNow(f.name,sizeText);
+  /* stable copy already started above (v0400) */
   /* 2) Preview from the original file, immediately.
         v2700 fix: preview used to wait for the whole stable copy
         (OPFS/memory) to finish, so a slow/failed copy looked like
@@ -1387,10 +1423,11 @@ const state={mode:'pro',ratio:'9:16',ratioChosen:false,sub_align:'center',crop:n
 autoCaption:true,wm_mode:'fixed',wm_pos:{x:0.5,y:0.5},blurBox:{enabled:true,x:0,y:0.70,w:1,h:0.12}}; // full-width default over original subtitles
 let objUrl=''; let videoDur=0, customFontFamily='';
 function getVideoFile(){return (window.__ysStableOk&&window.__ysStableFile)||null;}
-function friendlyErr(m){m=String(m||'');
-  if(/could not be read|permission problems|NotReadableError|requested file/i.test(m))
-    return window.__ysFileReadMsg||'Video ဖိုင် ဖတ်လို့ မရပါ — ↺ Video ပြောင်းမယ် နှိပ်ပြီး ဖိုင်ကို ပြန်ရွေးပါ။';
-  return m;}
+function friendlyErr(e){
+  if(window.__ysClassifyError){const c=window.__ysClassifyError(e);
+    window.__ysLastErrKind=c.kind;
+    if(c.kind!=='unknown')return c.msg;}
+  return String((e&&e.message)||e||'');}
 async function awaitStableFile(onProgress){
   if(window.__ysEnsureStable)return window.__ysEnsureStable(onProgress);
   return getVideoFile();}
@@ -1727,7 +1764,8 @@ body:JSON.stringify({filename:file.name,size:file.size,mode:(typeof state!=='und
 if(r.status===404||r.status===405){const e=new Error('chunk unsupported');
 e.chunkUnsupported=true;throw e;}
 const d=await r.json().catch(()=>({}));
-if(!r.ok)throw new Error(d.detail||('Upload စလို့ မရပါ (HTTP '+r.status+')'));
+if(!r.ok){const e=new Error(d.detail||('Upload စလို့ မရပါ (HTTP '+r.status+')'));
+e.status=r.status;throw e;}
 upId=d.upload_id;total=d.total_chunks;
 try{localStorage.setItem(_chunkKey(file),
 JSON.stringify({upload_id:upId,total:total}));}catch(e){}}
@@ -1742,8 +1780,9 @@ let chunkBuf=null,readErr=null;
 for(let ra=1;ra<=3&&!chunkBuf;ra++){
 try{chunkBuf=window.__ysReadBlobBuffer?await window.__ysReadBlobBuffer(blob):await blob.arrayBuffer();}
 catch(e){readErr=e;if(ra<3)await sleep(500*ra);}}
-if(!chunkBuf){const er=new Error(window.__ysFileReadMsg||'Video ဖိုင် ဖတ်လို့ မရပါ');er.fileRead=true;throw er;}
-if(!chunkBuf||chunkBuf.byteLength!==blob.size){const er=new Error(window.__ysFileReadMsg||'Video ဖိုင် ဖတ်လို့ မရပါ');er.fileRead=true;throw er;}
+if(!chunkBuf||chunkBuf.byteLength!==blob.size){
+const er=new Error(window.__ysFileReadMsg||'Video ဖိုင် ဖတ်လို့ မရပါ');
+er.fileRead=true;er.kind='fileRead';er.cause=readErr;throw er;}
 let done=false,lastErr=null;
 for(let attempt=1;attempt<=5&&!done;attempt++){
 try{await new Promise((res,rej)=>{
@@ -1763,8 +1802,11 @@ catch(e){lastErr=e;
 if(shouldStop()){const er=new Error('aborted');er.aborted=true;throw er;}
 if(e.status&&e.status>=400&&e.status<500&&e.status!==408&&e.status!==429)throw e;
 if(attempt<5)await sleep(Math.min(8000,1000*Math.pow(2,attempt-1)));}}
-if(!done)throw new Error('Upload မအောင်မြင်ပါ — အပိုင်း '+(i+1)+'/'+total+
-' ကို ၅ ကြိမ် ကြိုးစားပြီးပါပြီ။ အင်တာနက် ပြန်ကောင်းရင် ↻ ပြန်စမည် နှိပ်ပါ၊ တင်ပြီးသားအပိုင်းတွေကနေ ဆက်တင်ပါမယ်။');
+if(!done){const c=window.__ysClassifyError?window.__ysClassifyError(lastErr):null;
+const er=new Error((c&&c.kind!=='unknown'?c.msg:'Upload မအောင်မြင်ပါ')+
+' (အပိုင်း '+(i+1)+'/'+total+' ကို ၅ ကြိမ် ကြိုးစားပြီးပါပြီ၊ တင်ပြီးသားအပိုင်းကနေ ဆက်တင်ပါမယ်)');
+if(lastErr&&lastErr.status)er.status=lastErr.status;
+if(c)er.kind=c.kind;throw er;}
 sentBytes+=blob.size;onP(Math.round(sentBytes/file.size*100));}
 for(let attempt=1;attempt<=5;attempt++){
 try{const r=await fetch('/api/upload-chunk/'+upId+'/complete',
@@ -1773,8 +1815,9 @@ body:JSON.stringify({preview:!!opts.preview,mode:(typeof state!=='undefined'?sta
 const d=await r.json().catch(()=>({}));
 if(r.ok&&d.upload_id){try{localStorage.removeItem(_chunkKey(file));}catch(e){}
 onP(100);return d.upload_id;}
-if(r.status>=400&&r.status<500)throw new Error(d.detail||('HTTP '+r.status));
-throw new Error('HTTP '+r.status);}
+const ce=new Error(d.detail||('HTTP '+r.status));ce.status=r.status;
+if(r.status>=400&&r.status<500&&r.status!==408&&r.status!==429)throw ce;
+throw ce;}
 catch(e){if(attempt===5)throw e;
 await sleep(Math.min(8000,1000*Math.pow(2,attempt-1)));}}
 throw new Error('Upload မအောင်မြင်ပါ');}
@@ -2108,7 +2151,7 @@ if(!file&&!downloadId&&!serverUploadId&&!previewUploadId){
     /* v3500: copy failed -> safety chunk-upload, then run from server */
     try{await ensureServerUpload(pc=>updateProcessing({status:'running',
       step:'upload',percent:pc,step_label:'Server ကို တင်နေဆဲ… '+pc+'%'}));}
-    catch(e2){showFailure(friendlyErr(e2.message));return;}
+    catch(e2){showFailure(e2);return;}
   }
 }
 if(!file&&!downloadId&&!serverUploadId&&!previewUploadId){
@@ -3009,7 +3052,7 @@ $('step').textContent='မအောင်မြင်ပါ';$('stepSpin').style
 $('stopBtn').style.display='none';
 $('err').textContent='⚠️ '+msg;$('err').style.display='block';
 $('failBtns').style.display='flex';$('go').disabled=false;
-window.__ysNeedReselect=/ဖိုင် ဖတ်လို့/.test(msg)&&!serverUploadId&&!previewUploadId&&!getVideoFile();
+window.__ysNeedReselect=(window.__ysLastErrKind==='fileRead')&&!serverUploadId&&!previewUploadId&&!getVideoFile();
 $('retryBtn').textContent=window.__ysNeedReselect?'↻ Video ပြန်ရွေးပြီး စမည်':'↻ ပြန်စမည်';
 if(curFileName)$('fiName').textContent=curFileName;
 $('fiDur').textContent=fmt(curFileDur||videoDur||0);
@@ -4884,7 +4927,7 @@ $('go').onclick=async()=>{
       try{await ensureServerUpload(pc=>updateProcessing({status:'running',
         step:'upload',percent:pc,step_label:'Server ကို တင်နေဆဲ… '+pc+'%'}));
         $('go').disabled=false;return serverGoFlow();}
-      catch(e2){showFailure(friendlyErr(e2.message));return;}}
+      catch(e2){showFailure(e2);return;}}
     $('go').disabled=false;
   }
   const customFont=$('subtitle_font').files[0];
@@ -4903,7 +4946,7 @@ $('go').onclick=async()=>{
         $('go').disabled=false;
         try{await ensureServerUpload(pc=>updateProcessing({status:'running',
           step:'upload',percent:pc,step_label:'Server ကို တင်နေဆဲ… '+pc+'%'}));}
-        catch(e2){if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,'failed',window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||0);window.__ysPhoneUsageId='';}showFailure(friendlyErr(e2.message));return;}
+        catch(e2){if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,'failed',window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||0);window.__ysPhoneUsageId='';}showFailure(e2);return;}
         if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,'superseded',window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||0);window.__ysPhoneUsageId='';}
         return serverGoFlow();
       }
