@@ -915,7 +915,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-0900</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-1000</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1812,21 +1812,28 @@ showPosterRetry(false);
 if($('frameStatus'))$('frameStatus').textContent='';
 if($('frameBtn'))$('frameBtn').disabled=false;}
 
-// ---- Chunked resumable upload (1MB chunks, per-chunk retry) ----
-// A single big POST dies at 0% on VPN/mobile; chunks lose at most 1MB.
-const CHUNK_BYTES=1024*1024;
+// ---- Chunked resumable upload (2MB chunks x4 parallel, per-chunk retry) ----
+// v1000: was 1MB strictly sequential — every chunk paid a full mobile
+// round-trip + OPFS tee write before the next even started, so a 6-min
+// video crawled. Now 4 workers upload at once, the OPFS tee writes by
+// position in the background (bounded queue), and progress sums all
+// in-flight chunks. Resume/chunk_size from the server wins, so an old
+// 1MB in-progress upload still resumes correctly.
+const CHUNK_BYTES=2*1024*1024;
 function _chunkKey(f){return 'ysChunk:'+f.name+'|'+f.size+'|'+(f.lastModified||0);}
 async function chunkedUpload(file,opts){
 opts=opts||{};const onP=opts.onProgress||(()=>{});
 const shouldStop=opts.shouldStop||(()=>false);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-let upId='',received=new Set(),total=Math.ceil(file.size/CHUNK_BYTES);
+let upId='',received=new Set(),chunkBytes=CHUNK_BYTES;
+let total=Math.ceil(file.size/chunkBytes);
 try{const saved=JSON.parse(localStorage.getItem(_chunkKey(file))||'null');
 if(saved&&saved.upload_id){
 const r=await fetch('/api/upload-chunk/'+saved.upload_id,{cache:'no-store'});
 if(r.ok){const d=await r.json();
 if(d.complete){localStorage.removeItem(_chunkKey(file));return saved.upload_id;}
 if(d.size===file.size){upId=saved.upload_id;total=d.total_chunks;
+chunkBytes=d.chunk_size||CHUNK_BYTES;
 received=new Set(d.received||[]);}}}}catch(e){}
 if(!upId){
 const r=await fetch('/api/upload-chunk/init',{method:'POST',
@@ -1837,22 +1844,37 @@ e.chunkUnsupported=true;throw e;}
 const d=await r.json().catch(()=>({}));
 if(!r.ok){const e=new Error(d.detail||('Upload စလို့ မရပါ (HTTP '+r.status+')'));
 e.status=r.status;throw e;}
-upId=d.upload_id;total=d.total_chunks;
+upId=d.upload_id;total=d.total_chunks;chunkBytes=d.chunk_size||CHUNK_BYTES;
 try{localStorage.setItem(_chunkKey(file),
 JSON.stringify({upload_id:upId,total:total}));}catch(e){}}
-let sentBytes=0;received.forEach(i=>
-sentBytes+=Math.min(CHUNK_BYTES,file.size-i*CHUNK_BYTES));
-onP(Math.round(sentBytes/file.size*100));
-for(let i=0;i<total;i++){
-if(received.has(i)&&!opts.onChunk)continue;
-if(shouldStop()){const e=new Error('aborted');e.aborted=true;throw e;}
-const blob=file.slice(i*CHUNK_BYTES,Math.min(file.size,(i+1)*CHUNK_BYTES));
+let doneBytes=0;received.forEach(i=>
+doneBytes+=Math.min(chunkBytes,file.size-i*chunkBytes));
+const inFlight=new Map();let peak=-1;
+const report=()=>{let cur=doneBytes;inFlight.forEach(v=>cur+=v);
+const pc=Math.min(99,Math.round(cur/file.size*100));
+if(pc>peak){peak=pc;onP(pc);}};
+report();
+/* OPFS tee: position writes queued serially in the background so a
+   slow phone storage write never stalls the upload workers. Queue is
+   bounded (~16MB) so buffers cannot pile up in RAM. */
+let teeChain=Promise.resolve(),teePending=0;
+const enqueueTee=(buf,i)=>{
+if(!opts.onChunk)return null;
+teePending+=buf.byteLength;
+const p=teeChain.then(()=>opts.onChunk(buf,i,total,chunkBytes)).catch(()=>{});
+teeChain=p;p.then(()=>{teePending-=buf.byteLength;});
+return p;};
+/* shouldStop (preview superseded) aborts every in-flight XHR at once. */
+const activeXhrs=new Set();
+const stopWatch=setInterval(()=>{if(shouldStop())
+activeXhrs.forEach(x=>{try{x.abort();}catch(e){}});},400);
+async function processChunk(i){
+const blob=file.slice(i*chunkBytes,Math.min(file.size,(i+1)*chunkBytes));
 let chunkBuf=null,readErr=null;
 for(let ra=1;ra<=3&&!chunkBuf;ra++){
 try{chunkBuf=window.__ysReadBlobBuffer?await window.__ysReadBlobBuffer(blob):await blob.arrayBuffer();}
 catch(e){readErr=e;
-  /* v0600: 1MB slice refused -> assemble from 256KB FileReader
-     sub-slices instead of dying as file-read. */
+  /* v0600: slice refused -> assemble from 256KB FileReader sub-slices. */
   try{const parts=[];let ok=true;
     for(let o=0;o<blob.size;o+=262144){
       const sub=blob.slice(o,Math.min(blob.size,o+262144));
@@ -1867,33 +1889,54 @@ catch(e){readErr=e;
 if(!chunkBuf||chunkBuf.byteLength!==blob.size){
 const er=new Error(window.__ysFileReadMsg||'Video ဖိုင် ဖတ်လို့ မရပါ');
 er.fileRead=true;er.kind='fileRead';er.cause=readErr;throw er;}
-if(opts.onChunk){try{await opts.onChunk(chunkBuf,i,total);}catch(e){}}
-if(received.has(i)){onP(Math.round(sentBytes/file.size*100));continue;}
+const teeP=enqueueTee(chunkBuf,i);
+if(teeP&&teePending>16*1024*1024)await teeP;
+if(received.has(i))return;
 let done=false,lastErr=null;
 for(let attempt=1;attempt<=5&&!done;attempt++){
 try{await new Promise((res,rej)=>{
 const xhr=new XMLHttpRequest();
+activeXhrs.add(xhr);
 xhr.open('POST','/api/upload-chunk/'+upId+'/'+i);
 xhr.setRequestHeader('Content-Type','application/octet-stream');
 if(opts.trackXhr)opts.trackXhr(xhr);
-xhr.upload.onprogress=e=>{if(e.lengthComputable)
-onP(Math.min(99,Math.round((sentBytes+e.loaded)/file.size*100)));};
-xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300)res();
-else{const e=new Error('HTTP '+xhr.status);e.status=xhr.status;rej(e);}};
-xhr.onerror=()=>rej(new Error('network'));
-xhr.ontimeout=()=>rej(new Error('timeout'));
+inFlight.set(i,0);
+xhr.upload.onprogress=e=>{if(e.lengthComputable){
+inFlight.set(i,Math.min(e.loaded,blob.size));report();}};
+const fin=fn=>v=>{activeXhrs.delete(xhr);fn(v);};
+xhr.onload=fin(()=>{if(xhr.status>=200&&xhr.status<300)res();
+else{const e=new Error('HTTP '+xhr.status);e.status=xhr.status;rej(e);}});
+xhr.onerror=fin(()=>rej(new Error('network')));
+xhr.onabort=fin(()=>rej(new Error('aborted')));
+xhr.ontimeout=fin(()=>rej(new Error('timeout')));
 xhr.timeout=120000;xhr.send(chunkBuf);});
 done=true;}
-catch(e){lastErr=e;
+catch(e){lastErr=e;inFlight.set(i,0);report();
 if(shouldStop()){const er=new Error('aborted');er.aborted=true;throw er;}
 if(e.status&&e.status>=400&&e.status<500&&e.status!==408&&e.status!==429)throw e;
 if(attempt<5)await sleep(Math.min(8000,1000*Math.pow(2,attempt-1)));}}
+inFlight.delete(i);
 if(!done){const c=window.__ysClassifyError?window.__ysClassifyError(lastErr):null;
 const er=new Error((c&&c.kind!=='unknown'?c.msg:'Upload မအောင်မြင်ပါ')+
 ' (အပိုင်း '+(i+1)+'/'+total+' ကို ၅ ကြိမ် ကြိုးစားပြီးပါပြီ၊ တင်ပြီးသားအပိုင်းကနေ ဆက်တင်ပါမယ်)');
 if(lastErr&&lastErr.status)er.status=lastErr.status;
 if(c)er.kind=c.kind;throw er;}
-sentBytes+=blob.size;onP(Math.round(sentBytes/file.size*100));}
+doneBytes+=blob.size;report();}
+const queue=[];
+for(let i=0;i<total;i++)if(!received.has(i)||opts.onChunk)queue.push(i);
+let qpos=0,firstErr=null;
+async function worker(){
+while(!firstErr){
+if(shouldStop()){const e=new Error('aborted');e.aborted=true;
+if(!firstErr)firstErr=e;return;}
+const idx=qpos++;if(idx>=queue.length)return;
+try{await processChunk(queue[idx]);}
+catch(e){if(!firstErr)firstErr=e;return;}}}
+const workers=Math.max(1,Math.min(opts.concurrency||4,queue.length||1));
+try{await Promise.all(Array.from({length:workers},worker));}
+finally{clearInterval(stopWatch);}
+await teeChain;
+if(firstErr)throw firstErr;
 for(let attempt=1;attempt<=5;attempt++){
 try{const r=await fetch('/api/upload-chunk/'+upId+'/complete',
 {method:'POST',headers:{'Content-Type':'application/json'},
@@ -2100,8 +2143,9 @@ async function ensureServerUpload(onProgress){
           }catch(e){teeWriter=null;teeOk=false;}
         }
         const id=await chunkedUpload(src,{preview:false,
-          onChunk:teeOk?async(buf,i,total)=>{
-            try{await teeWriter.write(buf);
+          onChunk:teeOk?async(buf,i,total,chunkBytes)=>{
+            try{await teeWriter.write({type:'write',
+              position:i*(chunkBytes||1048576),data:buf});
               if(window.__ysStableProgress)
                 window.__ysStableProgress(Math.round((i+1)/total*100));
             }catch(e){teeOk=false;
