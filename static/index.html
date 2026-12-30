@@ -915,7 +915,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1100</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1200</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2567,15 +2567,70 @@ else setTimeout(poll,2000);}
 // local split/merge repair stays only as a secondary button, because
 // splitting/merging locally can drift narration off the picture and
 // can never invent a missing ending.
+function ysRepairJsonText(t){
+  // v1200 robust repair: Gemini Burmese JSON often has smart quotes,
+  // raw newlines inside strings, unescaped inner quotes, trailing /
+  // missing commas. State machine, string-aware.
+  let s=String(t||'').replace(/^\uFEFF/,'').replace(/[\u200B-\u200D]/g,'')
+    .trim().replace(/^```(?:json)?|```$/gm,'').trim();
+  const a=s.indexOf('{'),b=s.lastIndexOf('}');
+  if(a>0||(b>=0&&b<s.length-1))s=s.slice(a<0?0:a,b<0?s.length:b+1);
+  let out='',inStr=false,quote='"';
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(inStr){
+      if(c==='\\'){out+=c+(s[i+1]||'');i++;continue;}
+      if(c===quote||(quote==='"'&&(c==='\u201D'||c==='\u201C'))||
+         (quote==="'"&&(c==='\u2019'||c==='\u2018'))){
+        // closing only if next non-space is , } ] : or end;
+        // otherwise it is an inner quote -> escape it
+        let j=i+1;while(j<s.length&&/\s/.test(s[j]))j++;
+        const nx=s[j]||'';
+        if(!nx||',}]:'.includes(nx)){out+='"';inStr=false;}
+        else if(nx==='"'||nx==='\u201C'){out+='",';inStr=false;} // missing comma
+        else out+='\\"';
+        continue;}
+      if(c==='\n'||c==='\r'){out+='\\n';continue;}
+      if(c==='\t'){out+='\\t';continue;}
+      if(c==='"'&&quote!=='"'){out+='\\"';continue;}
+      out+=c;continue;
+    }
+    if(c==='"'||c==='\u201C'||c==='\u201D'||c==="'"||c==='\u2018'||c==='\u2019'){
+      // single quote only opens a string after [ { , :
+      if((c==="'"||c==='\u2018'||c==='\u2019')&&!/[[{,:]\s*$/.test(out)){out+=c;continue;}
+      quote=(c==="'"||c==='\u2018'||c==='\u2019')?"'":'"';
+      out+='"';inStr=true;continue;}
+    out+=c;
+  }
+  if(inStr)out+='"';
+  out=out.replace(/,\s*([}\]])/g,'$1')          // trailing commas
+         .replace(/}\s*{/g,'},{')               // missing comma objects
+         .replace(/]\s*"/g,'],"');
+  return out;
+}
+function ysExtractTranslations(t){
+  // Last resort: pull every string out of the translations array,
+  // tolerating broken quoting (split on quote-comma-quote lines).
+  const s=String(t||'');
+  const m=s.match(/translations["'\u201D]?\s*:\s*\[/);
+  if(!m)return null;
+  let rest=s.slice(m.index+m[0].length);
+  const end=rest.search(/\]\s*[,}]/);
+  if(end>=0)rest=rest.slice(0,end);
+  const items=[];
+  const re=/["\u201C]([\s\S]*?)["\u201D]\s*(?:,|$)/g;let mm;
+  while((mm=re.exec(rest))){const v=mm[1].replace(/\\n/g,' ').trim();
+    if(v)items.push(v);}
+  return items.length?{translations:items}:null;
+}
 function ysLooseJson(t){
   const clean=String(t||'').trim().replace(/^```(?:json)?|```$/gm,'').trim();
   if(!clean)return null;
   try{return {data:JSON.parse(clean),syntax:false};}catch(e){}
-  const m=clean.match(/\{[\s\S]*\}/);
-  if(m){try{return {data:JSON.parse(m[0]),syntax:true};}catch(e){}}
-  // last resort: trailing commas before ] or }
-  const fixed=(m?m[0]:clean).replace(/,\s*([}\]])/g,'$1');
-  try{return {data:JSON.parse(fixed),syntax:true};}catch(e){return null;}
+  try{return {data:JSON.parse(ysRepairJsonText(clean)),syntax:true};}catch(e){}
+  const ex=ysExtractTranslations(clean);
+  if(ex)return {data:ex,syntax:true};
+  return null;
 }
 function ysSplitNarration(text,k){
   text=String(text||'').trim();
@@ -2714,16 +2769,17 @@ function ysDiagnoseJson(t,opts){
   opts=opts||{};
   const mode=opts.mode||'',want=Number(opts.want)||0,
     videoDur=Number(opts.videoDur)||0;
-  const issues=[];
+  const issues=[],warnings=[];
   const add=(code,en,my)=>issues.push({code:code,en:en,my:my});
+  const warn=(code,en,my)=>warnings.push({code:code,en:en,my:my}); /* v1200 quality = warning only, never blocks */
   const raw=String(t||'').trim();
-  if(!raw)return {issues:issues,data:null,parsed:null};
+  if(!raw)return {issues:issues,warnings:warnings,data:null,parsed:null};
   const parsed=ysLooseJson(raw);
   if(!parsed||!parsed.data||typeof parsed.data!=='object'){
     add('invalid_json',
       'The returned text is not valid JSON and cannot be parsed at all.',
       'JSON ပုံစံ မမှန်လို့ ဖတ်လို့ မရပါ');
-    return {issues:issues,data:null,parsed:null};
+    return {issues:issues,warnings:warnings,data:null,parsed:null};
   }
   const d=parsed.data;
   if(parsed.syntax)add('syntax',
@@ -2731,24 +2787,24 @@ function ysDiagnoseJson(t,opts){
     'trailing commas — it is not one clean JSON object.',
     'JSON အပြင်မှာ စာပို / code fence ပါနေတယ်');
   // Post details (contract: title/caption/hashtags exactly as specified)
-  if(!String(d.title||'').trim())add('missing_title',
+  if(!String(d.title||'').trim())(mode==='long'?warn:add)('missing_title',
     'Missing "title" (punchy thumbnail title, at most 30 characters, '+
     'no emoji, no hashtags).','Title မပါပါ');
-  else if(String(d.title).trim().length>30)add('title_too_long',
+  else if(String(d.title).trim().length>30)(mode==='long'?warn:add)('title_too_long',
     '"title" is '+String(d.title).trim().length+
     ' characters — it must be at most 30 characters.',
     'Title စာလုံး ၃၀ ကျော်နေတယ်');
-  if(!String(d.caption||'').trim())add('missing_caption',
+  if(!String(d.caption||'').trim())(mode==='long'?warn:add)('missing_caption',
     'Missing "caption" (ONE curiosity line, never reveal the ending, '+
     'ending with exactly 1 emoji).','Caption မပါပါ');
   if(!Array.isArray(d.hashtags)||d.hashtags.length!==5)
-    add('hashtags_count',
+    (mode==='long'?warn:add)('hashtags_count',
       '"hashtags" must contain exactly 5 hashtags, but it has '+
       (Array.isArray(d.hashtags)?d.hashtags.length:'none')+'.',
       'Hashtag ၅ ခု အတိအကျ မဟုတ်ပါ');
   else if(d.hashtags.some(h=>!/^#[^\s#]+$/.test(String(h||''))||
       String(h).toLowerCase()==='#fyp'))
-    add('hashtags_format',
+    (mode==='long'?warn:add)('hashtags_format',
       'Every hashtag must start with #, contain no spaces, and #fyp '+
       'must NOT be included.','Hashtag ပုံစံ မမှန်ပါ');
   if(mode==='long'){
@@ -2769,7 +2825,7 @@ function ysDiagnoseJson(t,opts){
         'Only '+valid.length+' usable segment(s) — Long Recap needs '+
         'at least 3, normally 15-40 segments telling the complete story.',
         'အကွက် '+valid.length+' ခုပဲ ရှိတယ် — အနည်းဆုံး ၃ ခု၊ ပုံမှန် ၁၅–၄၀ ခု လိုတယ်');
-      else if(valid.length<10)add('few_segments',
+      else if(valid.length<10)warn('few_segments',
         'Only '+valid.length+' segments — the story is probably '+
         'incomplete. Use 15-40 segments (more only if completeness '+
         'needs it) so hook, setup, turning points, climax and ending '+
@@ -2780,7 +2836,7 @@ function ysDiagnoseJson(t,opts){
       const acts=valid.map(x=>String(x.act||'').trim().toLowerCase());
       const lastEnd=Math.max(0,...valid.map(x=>+x.end||0));
       const hasPayoff=acts.includes('payoff');
-      if(videoDur>0&&lastEnd<videoDur*0.85)add('missing_ending',
+      if(videoDur>0&&lastEnd<videoDur*0.85)warn('missing_ending',
         'The ENDING IS MISSING: the last segment ends at '+
         Math.round(lastEnd)+'s but the video is '+Math.round(videoDur)+
         's long, so the final '+Math.round(videoDur-lastEnd)+
@@ -2808,15 +2864,15 @@ function ysDiagnoseJson(t,opts){
         }
         if(x.start_id==null||x.end_id==null)noIds.push(i+1);
       });
-      if(badTime.length)add('bad_segment_time',
+      if(badTime.length)warn('bad_segment_time',
         'Segment(s) '+badTime.join(', ')+' have invalid start/end '+
         'times (end must be after start, inside the video).',
         'အကွက် '+badTime.join(', ')+' အချိန် မမှန်ပါ');
-      if(tiny.length)add('tiny_segments',
+      if(tiny.length)warn('tiny_segments',
         'Segment(s) '+tiny.join(', ')+' are shorter than 3 seconds — '+
         'each segment should be 6-60 seconds.',
         'အကွက် '+tiny.join(', ')+' တိုလွန်းတယ် (၃ စက္ကန့်အောက်)');
-      if(overlong.length)add('overlong_segments',
+      if(overlong.length)warn('overlong_segments',
         'Segment(s) '+overlong.join(', ')+' are longer than 60 '+
         'seconds — split them so each segment is 6-60 seconds '+
         '(hard maximum 60).',
@@ -2825,15 +2881,15 @@ function ysDiagnoseJson(t,opts){
       let overlaps=0;
       for(let i=1;i<sorted.length;i++)
         if((+sorted[i].start||0)<(+sorted[i-1].end||0))overlaps++;
-      if(overlaps)add('overlapping_segments',
+      if(overlaps)warn('overlapping_segments',
         overlaps+' segment(s) overlap the previous segment — segments '+
         'must be chronological and never overlapping.',
         'အကွက် '+overlaps+' ခု အချိန် ထပ်နေတယ်');
       if(valid.some((x,i)=>i>1&&(+x.start||0)<(+valid[i-1].start||0)))
-        add('segments_not_chronological',
+        warn('segments_not_chronological',
           'Segments are not in chronological order.',
           'အကွက်တွေ အချိန်အစဉ် မမှန်ပါ');
-      if(noIds.length)add('missing_segment_ids',
+      if(noIds.length)warn('missing_segment_ids',
         'Segment(s) '+noIds.join(', ')+' are missing start_id/end_id '+
         '— every segment MUST give start_id and end_id = the '+
         'transcript IDs whose action its narration describes, plus '+
@@ -2842,7 +2898,7 @@ function ysDiagnoseJson(t,opts){
         'အကွက် '+noIds.join(', ')+' မှာ start_id/end_id မပါပါ');
       const estNar=valid.reduce((a,x)=>a+String(x.narration||x.text).trim().length,0)/17;
       const _la=ysLongAim(videoDur);
-      if(videoDur>=600&&estNar<_la.lo)add('too_condensed',
+      if(videoDur>=600&&estNar<_la.lo)warn('too_condensed',
         'TOO CONDENSED: narration is only about '+Math.round(estNar)+
         's for a '+Math.round(videoDur)+'s video. Aim about '+_la.aim+'s ('+
         _la.lo+'-'+_la.hi+'s acceptable; e.g. 24 minutes -> about 8 minutes, never 3). '+
@@ -2851,14 +2907,14 @@ function ysDiagnoseJson(t,opts){
         ' segments, keeping hook, turning points, climax and ending.',
         'အရမ်းချုံ့လွန်းတယ် — အသံ '+Math.round(estNar)+'s ပဲ ရှိပြီး '+
         'အနည်းဆုံး '+_la.lo+'s၊ ရည်မှန်း ~'+_la.aim+'s ဖြစ်သင့်တယ်');
-      else if(videoDur>=600&&estNar>_la.aim*1.45)add('too_long',
+      else if(videoDur>=600&&estNar>_la.aim*1.45)warn('too_long',
         'Narration about '+Math.round(estNar)+'s is too long for a '+
         Math.round(videoDur)+'s video — condense to about '+_la.aim+'s, without cutting beats or ending.',
         'Recap ရှည်လွန်းတယ် — ~'+_la.aim+'s ချုံ့ပါ');
       const mySegs=valid.slice(1).filter(x=>/[\u1000-\u109f]/.test(String(x.narration||x.text)));
       const noConn=mySegs.filter(x=>{const t=String(x.narration||x.text);
         return !/ဒါပေမဲ့|ဒါကြောင့်|အဲ့ဒီအချိန်မှာပဲ|ဒီလိုနဲ့|တကယ်တော့|ဆိုပြီး|လိုက်ရတော့|သိလိုက်ရ�/.test(t);}).length;
-      if(mySegs.length&&noConn>mySegs.length*0.7)add('missing_connectors',
+      if(mySegs.length&&noConn>mySegs.length*0.7)warn('missing_connectors',
         noConn+' segment(s) have no natural connector. Connect most '+
         'segments naturally (ဒါပေမဲ့ / ဒါကြောင့် / အဲ့ဒီအချိန်မှာပဲ / '+
         'ဒီလိုနဲ့ / တကယ်တော့, varied where the story turns — '+
@@ -2866,7 +2922,7 @@ function ysDiagnoseJson(t,opts){
         'အကွက် '+noConn+' ခုမှာ ဒါပေမဲ့/ဒါကြောင့် အဆက်အစပ် မပါပါ');
       const hookSeg=valid[0],hookChars=hookSeg?String(hookSeg.narration||hookSeg.text).trim().length:0;
       const hookText=hookSeg?String(hookSeg.narration||hookSeg.text):'';
-      if(hookChars<100)add('weak_hook',
+      if(hookChars<100)warn('weak_hook',
         'HOOK TOO SHORT ('+hookChars+' characters): rewrite the '+
         'first segment 180-300 characters opening INSIDE the '+
         'turning-point scene — show the moment as it happens, '+
@@ -2878,14 +2934,14 @@ function ysDiagnoseJson(t,opts){
       const payoffChars=payoffSegs.reduce((a,x)=>a+String(x.narration||x.text).trim().length,0);
       const totalChars=valid.reduce((a,x)=>a+String(x.narration||x.text).trim().length,0);
       if(totalChars&&payoffChars<totalChars*0.08)
-        add('rushed_payoff',
+        warn('rushed_payoff',
         'PAYOFF TOO RUSHED: give the ending at least the last 3 '+
         'segments act "payoff", together 15%+ of narration: (a) climax '+
         'confrontation, (b) the decision and WHY (why forgive/punish/' +
         'leave, what changed his heart, regret/apology in full), (c) '+
         'final result and closing emotion. Never one rushed hug-and-done.',
         'Payoff အလောတကြီး ဖြစ်နေတယ် — အဆုံးသတ်ကို အကွက် ၃ ခုလောက် ဖြည်းဖြည်း ပြောပါ');
-      if(risky.length>valid.length/2)add('narration_length_sync',
+      if(risky.length>valid.length/2)warn('narration_length_sync',
         'In segment(s) '+risky.join(', ')+' the narration length '+
         'does not match the segment duration — narration should be '+
         'about (end-start) x 9 to x 17 characters and describe ONLY '+
@@ -2924,7 +2980,7 @@ function ysDiagnoseJson(t,opts){
         'ID '+emptyIdx.join(', ')+' ဘာသာပြန် အလွတ်ဖြစ်နေတယ်');
     }
   }
-  return {issues:issues,data:d,parsed:parsed};
+  return {issues:issues,warnings:warnings,data:d,parsed:parsed};
 }
 function ysBuildFixPrompt(diag,rawText,opts){
   opts=opts||{};
@@ -3147,9 +3203,10 @@ function validateJsonInput(){
   window.__ysLongNoEnding=false;window.__ysLongTooCondensed=false;window.__ysLongBlocked=false;window.__ysLongWarn=null;window.__ysLongConfirm=false;
   const want=expectedTransCount;let got=0,ok=false;
   const t=$('jsonInput').value.trim();
-  if(t){try{const clean=t.replace(/^```(?:json)?|```$/gm,'').trim();
-    let data;try{data=JSON.parse(clean);}
-    catch(e){const m=clean.match(/\{[\s\S]*\}/);if(m)data=JSON.parse(m[0]);}
+  if(t){try{const _lp=ysLooseJson(t);let data=_lp&&_lp.data;
+    if(data&&_lp.syntax){const fixed=JSON.stringify(data,null,2);
+      if(fixed!==t)$('jsonInput').value=fixed;
+      const me=$('manualErr');if(me){me.textContent='✅ JSON ပုံစံ အလိုအလျောက် ပြင်ပြီးပြီ — ဆက်လုပ်နိုင်ပါတယ်။';me.style.display='block';}}
     const tr=data&&data.translations;
     if(state.mode==='long'&&data&&Array.isArray(data.segments)){
       const segs=data.segments.filter(x=>x&&String(x.narration||x.text||'').trim());
@@ -3162,26 +3219,18 @@ function validateJsonInput(){
       const _tooCondensed=videoDur>=600&&est<ysLongAim(videoDur).lo;
       window.__ysLongNoEnding=_noEnding;
       window.__ysLongTooCondensed=_tooCondensed;
-      window.__ysLongBlocked=_noEnding||_tooCondensed;
-      window.__ysLongWarn=_noEnding?
-        '⚠️ ဇာတ်သိမ်း (payoff) မပါသေးဘူး ထင်ပါတယ် — နောက်ဆုံး အကွက်က '+Math.round(_lastEnd)+'s မှာပဲ ရပ်နေပါတယ်။ Gemini ကို climax + ဇာတ်သိမ်း ပါအောင် ပြန်တောင်းတာ ပိုကောင်းပါတယ်။ ဒီအတိုင်း ဆက်လုပ်မလား?':
+      window.__ysLongBlocked=false; /* v1200 length/ending warning only */
+      window.__ysLongWarn=_tooCondensed?
+        '⚠️ အသံခန့်မှန်း '+Math.round(est)+'s ပဲ ရှိပါတယ် (ရည်မှန်း ~'+ysLongAim(videoDur).aim+'s) — တိုနိုင်ပါတယ်။ ဒီအတိုင်း ဆက်လုပ်မလား? (🔧 Fix နဲ့ Gemini ကို ချဲ့ခိုင်းလို့လည်း ရပါတယ်)':
+        _noEnding?
+        '⚠️ ဇာတ်သိမ်း (payoff) မပါသေးဘူး ထင်ပါတယ် — နောက်ဆုံး အကွက်က '+Math.round(_lastEnd)+'s မှာပဲ ရပ်နေပါတယ်။ ဒီအတိုင်း ဆက်လုပ်မလား?':
         (got<10)?
         '⚠️ Long Recap အကွက် '+got+' ခုပဲ ရှိပြီး အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့်ပဲ ရှိပါတယ် (ရည်မှန်း '+target+' စက္ကန့်) — ဇာတ်ကြောင်း ပြည့်မပြည့် စစ်ပါ။ ဒီအတိုင်း ဆက်လုပ်မလား?':
         (est>target*1.6?'ℹ️ အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့် (ရည်မှန်း '+target+') — မိနစ်က ကန့်သတ်ချက် မဟုတ်ပါ၊ ဇာတ်သိမ်း ပါရင် ဆက်လုပ်နိုင်ပါတယ်။ ဆက်လုပ်မလား?':'');
-      const el2=$('jsonCount');if(el2){el2.textContent=_tooCondensed?
-        '⛔ အရမ်းချုံ့လွန်းလို့ ဆက်လုပ်လို့ မရပါ — အသံ '+Math.round(est)+'s ပဲ၊ အနည်းဆုံး '+ysLongAim(videoDur).lo+'s (ရည်မှန်း '+ysLongAim(videoDur).aim+'s) လိုတယ် — 🔧 Fix ပြင်စာ ထုတ်ပေးထားတယ်၊ နောက်တစ်ခါနှိပ်ရင် Gemini ပွင့်မယ်':
-        _noEnding?
-        '⛔ ဇာတ်သိမ်း မပါလို့ ဆက်လုပ်လို့ မရပါ — 🔧 Fix ပြင်စာ အလိုအလျောက် ထုတ်ပေးထားတယ်၊ နောက်တစ်ခါနှိပ်ရင် Gemini ပွင့်မယ်':
-        '🎬 Long Recap အကွက် '+got+' ခု · အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့် (Auto)'+(window.__ysLongWarn?' ⚠️ စစ်ရန်':(ok?' ✅':' — အနည်းဆုံး ၃ ခု လိုတယ်'));el2.style.color=window.__ysLongBlocked?'#dc2626':(window.__ysLongWarn?'#d97706':(ok?'#16a34a':'#6b7280'));}
-      $('submitTrans').disabled=!ok||window.__ysLongBlocked;ysUpdateFixButton();
-      /* v0100 auto Fix: missing ending -> generate+copy correction
-         prompt automatically once per pasted JSON (user then taps
-         Fix once more to open Gemini and paste). */
-      if(window.__ysLongBlocked&&window.__ysAutoFixFor!==t){
-        window.__ysAutoFixFor=t;
-        setTimeout(()=>{if($('jsonInput').value.trim()===t&&
-          window.__ysLongBlocked)$('fixJson').click();},350);}
-      return ok&&!window.__ysLongBlocked;}
+      const el2=$('jsonCount');if(el2){el2.textContent=
+        '🎬 Long Recap အကွက် '+got+' ခု · အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့်'+(_tooCondensed?' ⚠️ တိုနိုင်ပါတယ် (ရည်မှန်း ~'+ysLongAim(videoDur).aim+'s) — ဆက်လုပ်လို့ ရပါတယ်':_noEnding?' ⚠️ ဇာတ်သိမ်း စစ်ပါ — ဆက်လုပ်လို့ ရပါတယ်':(ok?' ✅ ဆက်လုပ်လို့ ရပါပြီ':' — အနည်းဆုံး ၃ ခု လိုတယ်'));el2.style.color=window.__ysLongWarn?'#d97706':(ok?'#16a34a':'#6b7280');}
+      $('submitTrans').disabled=!t;ysUpdateFixButton();
+      return ok;}
     if(Array.isArray(tr)){got=tr.filter(x=>String(x||'').trim()).length;
       ok=want>0&&tr.length===want&&got===want;}
   }catch(e){}}
@@ -3189,7 +3238,7 @@ function validateJsonInput(){
   if(el){el.textContent=got+'/'+want+' ဘာသာပြန်ပြီး'+
     (ok?' ✅':(t?' — အရေအတွက် အတိအကျ ကိုက်မှ ဆက်လုပ်လို့ရမယ်':''));
     el.style.color=ok?'#16a34a':'#6b7280';}
-  $('submitTrans').disabled=!ok;
+  $('submitTrans').disabled=!t;
   ysUpdateFixButton();
   return ok;
 }
@@ -3210,8 +3259,11 @@ getSelection().removeAllRanges();getSelection().addRange(r);
 alert('စာသားကို ရွေးထားပေးပြီ — Copy နှိပ်ပါ');}};
 $('submitTrans').onclick=async()=>{const t=$('jsonInput').value.trim();
 if(!validateJsonInput()){
-  if(window.__ysLongBlocked){$('fixJson').scrollIntoView({behavior:'smooth',block:'center'});return;}
-  alert('ဘာသာပြန် အရေအတွက် အတိအကျ ကိုက်အောင် ထည့်ပါ');return;}
+  const me=$('manualErr');const lp=ysLooseJson(t);
+  const msg=!lp?'⚠️ JSON ဖတ်လို့ မရသေးပါ — 🔧 Fix နှိပ်ပြီး Gemini ကို ပြင်စာ ပို့ပါ။':
+    '⚠️ စာကြောင်း အရေအတွက် မကိုက်သေးပါ — အပေါ်က အရေအတွက် စစ်ပြီး 🔧 Fix သုံးနိုင်ပါတယ်။';
+  if(me){me.textContent=msg;me.style.display='block';me.scrollIntoView({behavior:'smooth',block:'center'});}
+  alert(msg);return;}
 if(window.__ysLongWarn&&!confirm(window.__ysLongWarn))return;
 $('submitTrans').disabled=true;$('manualErr').style.display='none';
 try{const r=await fetch('/api/jobs/'+currentJob+'/translation',{method:'POST',
@@ -4658,9 +4710,8 @@ function ysBuildLongPrompt(lines,total,targetSec,sourceLanguage,outputLanguage){
 }
 function ysParseLongRecap(content,total,lines){
   // Mirror of server parse_long_recap v0600: snap to transcript IDs.
-  let text=String(content||'').trim().replace(/^```(?:json)?|```$/gm,'').trim();
-  let data;try{data=JSON.parse(text);}catch(e){const m=text.match(/\{[\s\S]*\}/);
-    if(!m)throw new Error('JSON ဖတ်လို့ မရပါ');data=JSON.parse(m[0]);}
+  const _lp=ysLooseJson(content);let data=_lp&&_lp.data;
+  if(!data)throw new Error('JSON ဖတ်လို့ မရပါ — 🔧 Fix သုံးပါ');
   const raw=data.segments;
   if(!Array.isArray(raw)||!raw.length)throw new Error('Long Recap segments မရပါ — JSON မှာ segments ပါရမယ်');
   const byId={};(lines||[]).forEach(l=>{if(l.id!=null)byId[l.id]=l;});
@@ -4718,12 +4769,8 @@ function ysParseLongRecap(content,total,lines){
     too_condensed:!!(total>=600&&estNar<ysLongAim(total).lo)};
 }
 function ysParseTranslation(content,lines){
-  let text=String(content||'').trim()
-    .replace(/^```(?:json)?|```$/gm,'').trim();
-  let data;
-  try{data=JSON.parse(text);}
-  catch(e){const m=text.match(/\{[\s\S]*\}/);
-    if(!m)throw new Error('JSON ဖတ်လို့ မရပါ');data=JSON.parse(m[0]);}
+  const _lp=ysLooseJson(content);const data=_lp&&_lp.data;
+  if(!data)throw new Error('JSON ဖတ်လို့ မရပါ — 🔧 Fix သုံးပါ');
   const tr=data.translations;
   if(!Array.isArray(tr)||tr.length!==lines.length){
     const err=new Error('ဘာသာပြန် အရေအတွက် မကိုက်ပါ ('+
@@ -5206,13 +5253,7 @@ async function pfGeminiDirect(prompt,key,lines){
         'SECONDS never minutes, COUNT total narration characters. '+
         'Return STRICTLY complete corrected JSON only.'),tot,lines);
     }
-    if(!res.ending_included)throw new Error(
-      'Gemini က ဇာတ်သိမ်း (payoff) မပါဘဲ ပြန်ပေးနေလို့ ရပ်ထားပါတယ် — '+
-      'Gemini Key ဖြုတ်ပြီး Manual 🔧 Fix နဲ့ ပြန်တောင်းပါ။');
-    if(res.too_condensed)throw new Error(
-      'Gemini က အရမ်းချုံ့လွန်းတဲ့ Recap ပဲ ပြန်ပေးနေလို့ (အသံ '+
-      Math.round(res.est_narration_sec)+'s) ရပ်ထားပါတယ် — '+
-      'Manual 🔧 Fix နဲ့ ဇာတ်ကွက် ချဲ့ခိုင်းပါ။');
+    /* v1200: proceed with warning state, never hard-block */
     return res;
   }catch(e){
     if(state.mode==='long'||!e.countMismatch)throw e;
@@ -5482,8 +5523,11 @@ $('submitTrans').onclick=async()=>{
   if(phoneManualResolve){
     const t=$('jsonInput').value.trim();
     if(!validateJsonInput()){
-      if(window.__ysLongBlocked){$('fixJson').scrollIntoView({behavior:'smooth',block:'center'});return;}
-      alert('ဘာသာပြန် အရေအတွက် အတိအကျ ကိုက်အောင် ထည့်ပါ');return;}
+      const me=$('manualErr');const lp=ysLooseJson(t);
+      const msg=!lp?'⚠️ JSON ဖတ်လို့ မရသေးပါ — 🔧 Fix နှိပ်ပြီး Gemini ကို ပြင်စာ ပို့ပါ။':
+        '⚠️ စာကြောင်း အရေအတွက် မကိုက်သေးပါ — 🔧 Fix သုံးနိုင်ပါတယ်။';
+      if(me){me.textContent=msg;me.style.display='block';}
+      alert(msg);return;}
     if(!window.__ysLongConfirm())return;
     $('manualErr').style.display='none';
     phoneManualResolve(t);return;
@@ -5889,5 +5933,24 @@ syncSettingsUI();applyDefaults();
   });
  });
 })();
+</script>
+<script>
+/* v1200 cache-bust: old open tab detects new version, preserves JSON */
+(function(){var CUR='v2026-12-30-1200';
+ try{var saved=sessionStorage.getItem('ys_saved_json');
+  if(saved){var ji=document.getElementById('jsonInput');
+   if(ji&&!ji.value){ji.value=saved;ji.dispatchEvent(new Event('input'));}}
+ }catch(e){}
+ function check(){fetch('/api/health?t='+Date.now(),{cache:'no-store'})
+  .then(function(r){return r.json();}).then(function(d){
+   if(d.version&&d.version!==CUR&&!document.getElementById('ysVerBanner')){
+    var b=document.createElement('button');b.id='ysVerBanner';
+    b.textContent='🔄 Version အသစ် '+d.version+' ရပြီ — နှိပ်ပြီး Refresh လုပ်ပါ (JSON မပျောက်ပါ)';
+    b.style.cssText='position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;padding:14px;border:0;border-radius:14px;background:#4f46e5;color:#fff;font-weight:800;font-size:16px';
+    b.onclick=function(){try{var ji=document.getElementById('jsonInput');
+      if(ji)sessionStorage.setItem('ys_saved_json',ji.value);}catch(e){}
+      location.reload();};
+    document.body.appendChild(b);}}).catch(function(){});}
+ check();setInterval(check,60000);})();
 </script>
 </body></html>
