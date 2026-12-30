@@ -55,7 +55,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-30-1100"
+VERSION = "v2026-12-30-1200"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1939,7 +1939,7 @@ def parse_long_recap(content: str, total: float = 0.0,
         warnings.append(f"⚠️ Long Recap အကွက် {len(out)} ခုပဲ ရှိပါတယ် — ဇာတ်ကြောင်း ပြည့်မပြည့် စစ်ပါ။")
     too_condensed = bool(total >= 600 and est < aim_lo)
     if too_condensed:
-        warnings.append(f"⛔ အရမ်းချုံ့လွန်းလို့ ဆက်လုပ်လို့ မရပါ — အသံခန့်မှန်း {est:.0f}s ပဲ ရှိပြီး "
+        warnings.append(f"⚠️ အသံခန့်မှန်း {est:.0f}s ပဲ ရှိပြီး တိုနိုင်ပါတယ် — "
                         f"အနည်းဆုံး {aim_lo:.0f}s၊ ရည်မှန်း ~{aim:.0f}s ဖြစ်ရမယ်။ "
                         "🔧 Fix နဲ့ Gemini ကို ဇာတ်ကွက် ချဲ့ခိုင်းပါ။")
     elif total >= 600 and est > aim * 1.45:
@@ -2045,16 +2045,84 @@ def parse_translation(content: str, lines: list[dict],
             "segments": segments, "log": log}
 
 
+def _repair_json_text(content: str) -> str:
+    """v1200 mirror of phone ysRepairJsonText: smart quotes, raw
+    newlines in strings, unescaped inner quotes, trailing/missing
+    commas — Gemini Burmese JSON breaks strict parsers routinely."""
+    s = (content or "").lstrip("\ufeff").strip()
+    s = re.sub(r"^```(?:json)?|```$", "", s, flags=re.M).strip()
+    a, b = s.find("{"), s.rfind("}")
+    if a > 0 or (0 <= b < len(s) - 1):
+        s = s[max(a, 0): b + 1 if b >= 0 else len(s)]
+    out, in_str, quote, i = [], False, '"', 0
+    while i < len(s):
+        c = s[i]
+        if in_str:
+            if c == "\\":
+                out.append(c + (s[i + 1] if i + 1 < len(s) else ""))
+                i += 2
+                continue
+            if c == quote or (quote == '"' and c in "”„“") or \
+                    (quote == "'" and c in "’‘"):
+                j = i + 1
+                while j < len(s) and s[j].isspace():
+                    j += 1
+                nx = s[j] if j < len(s) else ""
+                if not nx or nx in ",}]:": 
+                    out.append('"'); in_str = False
+                elif nx in '"“':
+                    out.append('",'); in_str = False
+                else:
+                    out.append('\\"')
+                i += 1
+                continue
+            if c in "\n\r":
+                out.append("\\n")
+            elif c == "\t":
+                out.append("\\t")
+            elif c == '"' and quote != '"':
+                out.append('\\"')
+            else:
+                out.append(c)
+            i += 1
+            continue
+        if c in '"“”' or c in "'‘’":
+            if c in "'‘’" and not re.search(r"[[{,:]\s*$", "".join(out)):
+                out.append(c); i += 1; continue
+            quote = "'" if c in "'‘’" else '"'
+            out.append('"'); in_str = True; i += 1; continue
+        out.append(c); i += 1
+    if in_str:
+        out.append('"')
+    r = "".join(out)
+    r = re.sub(r",\s*([}\]])", r"\1", r)
+    r = re.sub(r"}\s*{", "},{", r)
+    return r
+
+
 def extract_json(content: str) -> dict:
-    content = content.strip()
+    content = (content or "").strip()
     content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.M).strip()
-    try:
-        return json.loads(content)
-    except json.JSONDecodeError:
-        m = re.search(r"\{.*\}", content, flags=re.S)
-        if m:
-            return json.loads(m.group(0))
-        raise RuntimeError("Narration အဖြေ ဖတ်လို့ မရပါ — ထပ်ကြိုးစားကြည့်ပါ။")
+    for candidate in (content, _repair_json_text(content)):
+        try:
+            data = json.loads(candidate)
+            if isinstance(data, dict):
+                return data
+        except (json.JSONDecodeError, ValueError):
+            continue
+    # Last resort: pull strings from the translations array.
+    m = re.search(r'translations["”]?\s*:\s*\[', content)
+    if m:
+        rest = content[m.end():]
+        end = re.search(r"\]\s*[,}]", rest)
+        if end:
+            rest = rest[:end.start()]
+        items = [x.replace("\\n", " ").strip() for x in
+                 re.findall(r'["“]([\s\S]*?)["”]\s*(?:,|$)', rest)]
+        items = [x for x in items if x]
+        if items:
+            return {"translations": items}
+    raise RuntimeError("Narration အဖြေ ဖတ်လို့ မရပါ — 🔧 Fix နဲ့ Gemini ကို ပြင်စာ ပို့ပါ။")
 
 
 def _narration_openrouter(prompt: str, api_key: str, model: str) -> str:
@@ -2193,17 +2261,7 @@ def make_narration(transcript: list[dict], api_key: str, model: str,
                 result.setdefault("log", []).append(
                     "Long Recap စစ်ဆေးမှုမအောင်လို့ Gemini ကို "
                     "အလိုအလျောက် ပြင်စာ ပို့ထားပါတယ်။")
-            if not result.get("ending_included"):
-                raise RuntimeError(
-                    "Gemini က ဇာတ်သိမ်း (payoff) မပါဘဲ ပြန်ပေးနေလို့ "
-                    "ရပ်ထားပါတယ် — Manual နဲ့ 🔧 Fix ပြင်စာ ပို့ပြီး "
-                    "ပြန်တောင်းပါ။")
-            if result.get("too_condensed"):
-                raise RuntimeError(
-                    "Gemini က အရမ်းချုံ့လွန်းတဲ့ Recap ပဲ ပြန်ပေးနေလို့ "
-                    f"(အသံခန့်မှန်း {result.get('est_narration_sec')}s) "
-                    "ရပ်ထားပါတယ် — Manual နဲ့ 🔧 Fix ပြင်စာ ပို့ပြီး "
-                    "ဇာတ်ကွက် ချဲ့ခိုင်းပါ။")
+            # v1200: proceed with warnings, never hard-block.
         return result
     except _CountMismatch as first:
         correction = (prompt + f"\n\nCORRECTION: your previous reply had "
@@ -5143,14 +5201,7 @@ async def submit_translation(job_id: str, payload: dict):
     except RuntimeError as e:
         set_job(job_id, status="awaiting_translation")
         raise HTTPException(400, str(e) + " JSON ပုံစံ မှန်မမှန် စစ်ပါ။")
-    if ((ctx.get("opts") or {}).get("mode") == "long"
-            and (narration.get("too_condensed")
-                 or not narration.get("ending_included", True))):
-        set_job(job_id, status="awaiting_translation")
-        raise HTTPException(
-            400, (narration.get("warning") or
-                  "Long Recap မပြည့်စုံပါ") +
-            " — 🔧 Fix ပြင်စာ Gemini ကို ပို့ပြီး JSON အသစ် ပြန်ထည့်ပါ။")
+    # v1200: length/ending/act/payoff/sync are warnings only — never block submit.
     set_job(job_id, status="running", step_label="ဘာသာပြန် ရပြီ — ဆက်လုပ်နေဆဲ")
     threading.Thread(target=_finish_job, args=(job_id, narration),
                      daemon=True).start()
