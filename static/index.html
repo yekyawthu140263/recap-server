@@ -423,10 +423,12 @@ input[type=range]{accent-color:#4f46e5}
     <label class="lab">ပုံစံ</label>
     <div class="modes" id="modes">
       <div class="mode on" data-v="pro"><span class="probadge">PRO</span><b>Pro AI Recap</b><small>ပိုကောင်းတဲ့ ဇာတ်ပြောပုံစံ</small></div>
+      <div class="mode" data-v="aiscript"><span class="probadge">NEW</span><b>📝 AI Script Recap</b><small>AI က Video Frame + စာသားကြည့်ပြီး ဇာတ်ကြောင်းပြော Script ရေးမယ်</small></div>
       <div class="mode" data-v="long"><b>🎬 Long Recap</b><small>၁ နာရီ+ Video ကို Hook→ဇာတ်သိမ်း အပြည့် ဇာတ်ကြောင်းပြော Recap</small></div>
       <div class="mode" data-v="dialogue"><b>🎙 AI Dialogue Recap</b><small>စကားမပြောနေရာ မူရင်းအသံ · စကားပြောနေရာ AI အသံပဲ</small></div>
       <div class="mode" data-v="subtitle"><b>Subtitle Mode</b><small>မူရင်းအသံထား · မြန်မာစာတန်းပဲ ထိုး</small></div>
     </div>
+    <div id="scriptWrap" style="display:none"><div class="note">📝 <b>AI Script Recap</b>: ဖုန်းက Timestamp ပါတဲ့ Frame ပုံစုတွေ (၁၀ မိနစ် ≈ ၅ ပုံ) ထုတ်ပြီး Transcript နဲ့အတူ Gemini ကို ပို့မယ်။ Gemini Key ရှိရင် အလိုအလျောက်၊ မရှိရင် ပုံတွေ သိမ်း/Share ပြီး Gemini မှာ ကိုယ်တိုင် တွဲပို့ရမယ်။ Pro Recap က အရင် DeepClip ပုံစံအတိုင်းပဲ မပြောင်းပါ။ ၃၀ မိနစ်အထိ။</div></div>
     <div id="longTargetWrap" style="display:none">
     <label class="lab">Long Recap Output ကြာချိန် — အလိုအလျောက် (Auto)</label><div class="note">🤖 ကြာချိန် မသတ်မှတ်ပါ — ဇာတ်လမ်း ဇာတ်အိမ် အပြည့်ပါဖို့ လိုသလောက် Gemini က သူ့ဘာသာ ဆုံးဖြတ်မယ် (Hook → ဇာတ်သိမ်း အပြည့်)။</div>
     <div class="note">🎬 Long Recap: Hook အရင်၊ ဇာတ်သိမ်း အပြည့်ပါမယ်။ ကြာချိန် အလိုအလျောက်ပါ။ ၂ နာရီ / 2GB အထိ ရတယ်။ 📱 ဖုန်း Hardware ဆို Video အပြည့် မတင်ဘူး — အသံသေးသေးပဲ တင်ပြီး ရွေးထားတဲ့ အကွက်တွေပဲ ဖုန်းထဲက Render လုပ်မယ်။ AssemblyAI + Gemini Key ရှိရင် အမြန်ဆုံး။ <b>၃၀ မိနစ်ကျော် Long ဆို AssemblyAI Key ထည့်ထားတာ အကောင်းဆုံး</b> — မရှိရင် Server Whisper (tiny) က တရုတ်စကား အမှားများပြီး Gemini ဇာတ်ကြောင်း လွဲနိုင်တယ်။</div>
@@ -696,6 +698,7 @@ input[type=range]{accent-color:#4f46e5}
   <div class="note"><b>၂။ Copy ကူးပြီး Gemini မှာ ဘာသာပြန်</b> — အောက်က <b>📋 Copy ကူးမယ်</b> နှိပ်ပါ၊ နောက်တစ်ခါ ထပ်နှိပ်ရင် Gemini တန်းပွင့်မယ် — Paste လုပ်ပို့ပါ။<br>
   <b>၃။ JSON ပြန်ထည့်</b> — Gemini ပြန်ပေးတဲ့ JSON ကို အောက်အကွက်မှာ ထည့်ပြီး <b>ဆက်လုပ်မယ်</b> နှိပ်ပါ။ အရေအတွက်မကိုက် / ဇာတ်သိမ်းမပါ စတဲ့ Error ရှိရင် <b>🔧 Fix</b> နှိပ်ပါ — Error အလိုက် ပြင်စာ အလိုအလျောက် ထုတ်ပြီး Copy လုပ်ပေးမယ်၊ နောက်တစ်ခါ ထပ်နှိပ်ရင် Gemini ပွင့်မယ် — Paste လုပ်ပို့ပြီး JSON အသစ်ကို ပြန်ထည့်ပါ။<br>
   <b>၄။ Video+အသံ ညှိပြီး Render</b> — Thiha အသံကို တစ်ကြောင်းချင်း Video နဲ့ ညှိမယ်၊ စကားပြောတဲ့အပိုင်း အတိအကျ၊ မပြောတဲ့အပိုင်း မြန်ကျော်ပြီး Render လုပ်ပေးမယ်။ ပြီးရင် Video သိမ်းရုံပဲ။</div>
+  <div id="scriptSheets" style="display:none;margin:10px 0"><b>🖼 Frame ပုံစုများ</b><div class="note" id="scriptSheetNote"></div><div id="scriptSheetImgs" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"></div><button class="btn" id="scriptSheetShare" style="margin-top:8px">📤 ပုံတွေ Share / သိမ်းမယ်</button></div>
   <pre id="promptText"></pre>
   <button class="btn primary" id="copyPrompt">📋 Copy ကူးမယ်</button>
   <label class="lab">ဘာသာပြန် JSON ပြန်ထည့်ပါ</label>
@@ -915,7 +918,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1300</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1400</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1483,7 +1486,7 @@ $(id).querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classLis
 segWire('subAlignSeg',v=>{state.sub_align=v;state.sub_pos.x=v==='left'?0.08:v==='right'?0.92:0.5;if(window.saveCaptionPos)saveCaptionPos();syncSubPrev();});
 segWire('ratioSeg',v=>{state.ratio=v;state.ratioChosen=(v!=='original');$('ratioBadge').textContent=v==='original'?'မူရင်း':v;/* keep crop: corners/logos already cut out; new ratio canvas is filled around it with Blur background */if(state.crop&&v!=='original')$('fit').value='blur';applyPreviewMode();renderCrop();summary();updateEta();});
 $('modes').querySelectorAll('.mode').forEach(m=>m.onclick=()=>{
-$('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.classList.add('on');state.mode=m.dataset.v;const _lw=$('longTargetWrap');if(_lw)_lw.style.display=state.mode==='long'?'block':'none';setVideoDuration(videoDur);if(typeof settings!=='undefined'){settings.mode=state.mode;try{localStorage.setItem('ys_settings_v1',JSON.stringify(settings));}catch(e){}}summary();});
+$('modes').querySelectorAll('.mode').forEach(x=>x.classList.remove('on'));m.classList.add('on');state.mode=m.dataset.v;const _lw=$('longTargetWrap');if(_lw)_lw.style.display=state.mode==='long'?'block':'none';const _sw=$('scriptWrap');if(_sw)_sw.style.display=state.mode==='aiscript'?'block':'none';setVideoDuration(videoDur);if(typeof settings!=='undefined'){settings.mode=state.mode;try{localStorage.setItem('ys_settings_v1',JSON.stringify(settings));}catch(e){}}summary();});
 $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
 $('tabs').querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
 document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));$(b.dataset.p).classList.add('on');});
@@ -1665,7 +1668,7 @@ $('customFontRemove').style.display='none';syncSubPrev();};
 // video duration / limits (no time-trim UI: the full video is used)
 function setVideoDuration(d){videoDur=Number(d)||0;const _t=$('time');if(_t)_t.textContent=fmt($('pv').currentTime||0)+' / '+fmt(videoDur);
 const _dw=$('durationWarn');
-if(_dw){if(videoDur>660&&state.mode==='long'){_dw.style.display='block';
+if(_dw){if(videoDur>1800&&state.mode==='aiscript'){_dw.style.display='block';_dw.textContent='⚠️ AI Script Recap က ၃၀ မိနစ် အထိပဲ ရပါတယ်။ Long Recap သုံးပါ။';}else if(videoDur>660&&state.mode==='aiscript'){_dw.style.display='block';_dw.textContent='📝 AI Script Recap: '+fmt(videoDur)+' — Frame ပုံစုတွေနဲ့ Gemini က Video ကြည့်ပြီး Script ရေးမယ်။';}else if(videoDur>660&&state.mode==='long'){_dw.style.display='block';
 _dw.textContent=videoDur>7200?'⚠️ Long Recap က ၂ နာရီ အထိပဲ ရပါတယ်။':'🎬 Long Recap: '+fmt(videoDur)+' Video ကို ဇာတ်ကြောင်းဖတ်ပြီး စိတ်ဝင်စားတဲ့ အကွက်တွေ ဖြတ်ညှပ် Recap လုပ်မယ်။ AssemblyAI/Gemini Key ရှိရင် မြန်မယ်။';}
 else if(videoDur>660){_dw.style.display='block';
 _dw.textContent='⚠️ Video က '+fmt(videoDur)+' ရှိပါတယ် — 11 မိနစ် (10:59) ထက် ရှည်လို့ မရပါ။ ဒါမှမဟုတ် 🎬 Long Recap Mode ရွေးပါ။';}
@@ -1708,7 +1711,7 @@ else{lo=Math.max(2,mins*1.7);hi=Math.max(3,mins*2.5);}
 el.textContent='⏱ ခန့်မှန်းကြာချိန်: '+fmt(dur)+' Video ('+(q==='hd'?'🎬 HD 1080':'⚡ Fast render 540x960')+') ဆို Server လုပ်ချိန် ~'+Math.round(lo)+'–'+Math.round(hi)+' မိနစ်။ Upload + Gemini စောင့်ချိန် မပါဘူး၊ အခမဲ့ Server နှေးရင် ပိုကြာနိုင်တယ်။';}
 if($('output_quality'))$('output_quality').onchange=()=>{updateEta();summary();};
 function summary(){const fit=$('fit').value==='blur'?'Blur':$('fit').value==='crop'?'Crop':'အမည်း';
-$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · '+(($('output_quality')&&$('output_quality').value==='hd')?'🎬 HD 1080':'⚡ Fast render 540x960')+' · '+(state.mode==='subtitle'?'📝 Subtitle (မူရင်းအသံ)':state.mode==='dialogue'?'🎙 AI Dialogue (နောက်ခံသံပါ)':state.mode==='long'?'🎬 Long Recap':'🎬 Pro AI Recap · '+(state.autoCaption?'စာတန်းဖွင့်':'စာတန်းပိတ်'))+' · '+({my:'မြန်မာ',en:'English'}[($('outLang')||{}).value]||'မြန်မာ')+' · Gemini Manual';}
+$('sumBot').textContent=(state.ratio==='original'?'မူရင်း':state.ratio)+' · '+fit+' · '+(($('output_quality')&&$('output_quality').value==='hd')?'🎬 HD 1080':'⚡ Fast render 540x960')+' · '+(state.mode==='subtitle'?'📝 Subtitle (မူရင်းအသံ)':state.mode==='dialogue'?'🎙 AI Dialogue (နောက်ခံသံပါ)':state.mode==='long'?'🎬 Long Recap':state.mode==='aiscript'?'📝 AI Script Recap':'🎬 Pro AI Recap · '+(state.autoCaption?'စာတန်းဖွင့်':'စာတန်းပိတ်'))+' · '+({my:'မြန်မာ',en:'English'}[($('outLang')||{}).value]||'မြန်မာ')+' · Gemini Manual';}
 try{syncSliders();summary();updateEta();}catch(e){console.warn(e);}
 
 
@@ -2545,6 +2548,10 @@ else $('progWarn').style.display='none';
 if(job.status==='cancelled'){showFailure(job.error||'အလုပ်ကို ရပ်လိုက်ပါပြီ။');return;}
 if(job.status==='awaiting_translation'){
 $('promptText').textContent=job.prompt_text||'';
+if(state.mode==='aiscript'&&!ysScriptSheets.length&&getVideoFile()){
+  ysExtractContactSheets(getVideoFile(),videoDur||job.total_duration||0,Date.now())
+    .then(()=>ysShowScriptSheets()).catch(()=>{});
+}else ysShowScriptSheets();
 setExpectedTransCount((job.transcript_lines||[]).length||
   ((job.prompt_text||'').match(/exactly (\d+) strings/)||[])[1]||0);
 window.__ysStage('manual');window.scrollTo(0,0);return;}
@@ -2787,31 +2794,31 @@ function ysDiagnoseJson(t,opts){
     'trailing commas — it is not one clean JSON object.',
     'JSON အပြင်မှာ စာပို / code fence ပါနေတယ်');
   // Post details (contract: title/caption/hashtags exactly as specified)
-  if(!String(d.title||'').trim())(mode==='long'?warn:add)('missing_title',
+  if(!String(d.title||'').trim())((mode==='long'||mode==='aiscript')?warn:add)('missing_title',
     'Missing "title" (punchy thumbnail title, at most 30 characters, '+
     'no emoji, no hashtags).','Title မပါပါ');
-  else if(String(d.title).trim().length>30)(mode==='long'?warn:add)('title_too_long',
+  else if(String(d.title).trim().length>30)((mode==='long'||mode==='aiscript')?warn:add)('title_too_long',
     '"title" is '+String(d.title).trim().length+
     ' characters — it must be at most 30 characters.',
     'Title စာလုံး ၃၀ ကျော်နေတယ်');
-  if(!String(d.caption||'').trim())(mode==='long'?warn:add)('missing_caption',
+  if(!String(d.caption||'').trim())((mode==='long'||mode==='aiscript')?warn:add)('missing_caption',
     'Missing "caption" (ONE curiosity line, never reveal the ending, '+
     'ending with exactly 1 emoji).','Caption မပါပါ');
   if(!Array.isArray(d.hashtags)||d.hashtags.length!==5)
-    (mode==='long'?warn:add)('hashtags_count',
+    ((mode==='long'||mode==='aiscript')?warn:add)('hashtags_count',
       '"hashtags" must contain exactly 5 hashtags, but it has '+
       (Array.isArray(d.hashtags)?d.hashtags.length:'none')+'.',
       'Hashtag ၅ ခု အတိအကျ မဟုတ်ပါ');
   else if(d.hashtags.some(h=>!/^#[^\s#]+$/.test(String(h||''))||
       String(h).toLowerCase()==='#fyp'))
-    (mode==='long'?warn:add)('hashtags_format',
+    ((mode==='long'||mode==='aiscript')?warn:add)('hashtags_format',
       'Every hashtag must start with #, contain no spaces, and #fyp '+
       'must NOT be included.','Hashtag ပုံစံ မမှန်ပါ');
-  if(mode==='long'){
+  if(mode==='long'||mode==='aiscript'){
     if(!Array.isArray(d.segments)||!d.segments.length){
       add('missing_segments',
-        'Missing "segments" array for Long Recap.',
-        'Long Recap segments မပါပါ');
+        'Missing "segments" array for '+(mode==='aiscript'?'AI Script Recap':'Long Recap')+'.',
+        (mode==='aiscript'?'AI Script Recap':'Long Recap')+' segments မပါပါ');
     }else{
       const segs=d.segments;
       const valid=segs.filter(x=>x&&typeof x==='object'&&
@@ -2898,7 +2905,8 @@ function ysDiagnoseJson(t,opts){
         'အကွက် '+noIds.join(', ')+' မှာ start_id/end_id မပါပါ');
       const estNar=valid.reduce((a,x)=>a+String(x.narration||x.text).trim().length,0)/17;
       const _la=ysLongAim(videoDur);
-      if(videoDur>=600&&estNar<_la.lo)warn('too_condensed',
+      if(mode==='aiscript'&&videoDur>=120&&estNar<videoDur*0.55)warn('too_condensed','AI SCRIPT TOO SHORT: narration about '+Math.round(estNar)+'s for '+Math.round(videoDur)+'s video — full chronological storytelling should aim about '+Math.round(videoDur*0.88)+'s / '+Math.round(videoDur*0.88*17)+' characters, covering visual non-speaking action from the frames, ending included.','အသံတိုလွန်းတယ် — Video အပြည့် ဇာတ်ကြောင်း ရေးပါ');
+      else if(mode==='long'&&videoDur>=600&&estNar<_la.lo)warn('too_condensed',
         'TOO CONDENSED: narration is only about '+Math.round(estNar)+
         's for a '+Math.round(videoDur)+'s video. Aim about '+_la.aim+'s ('+
         _la.lo+'-'+_la.hi+'s acceptable; e.g. 24 minutes -> about 8 minutes, never 3). '+
@@ -2907,7 +2915,7 @@ function ysDiagnoseJson(t,opts){
         ' segments, keeping hook, turning points, climax and ending.',
         'အရမ်းချုံ့လွန်းတယ် — အသံ '+Math.round(estNar)+'s ပဲ ရှိပြီး '+
         'အနည်းဆုံး '+_la.lo+'s၊ ရည်မှန်း ~'+_la.aim+'s ဖြစ်သင့်တယ်');
-      else if(videoDur>=600&&estNar>_la.aim*1.45)warn('too_long',
+      else if(mode==='long'&&videoDur>=600&&estNar>_la.aim*1.45)warn('too_long',
         'Narration about '+Math.round(estNar)+'s is too long for a '+
         Math.round(videoDur)+'s video — condense to about '+_la.aim+'s, without cutting beats or ending.',
         'Recap ရှည်လွန်းတယ် — ~'+_la.aim+'s ချုံ့ပါ');
@@ -2922,7 +2930,7 @@ function ysDiagnoseJson(t,opts){
         'အကွက် '+noConn+' ခုမှာ ဒါပေမဲ့/ဒါကြောင့် အဆက်အစပ် မပါပါ');
       const hookSeg=valid[0],hookChars=hookSeg?String(hookSeg.narration||hookSeg.text).trim().length:0;
       const hookText=hookSeg?String(hookSeg.narration||hookSeg.text):'';
-      if(hookChars<100)warn('weak_hook',
+      if(mode==='long'&&hookChars<100)warn('weak_hook',
         'HOOK TOO SHORT ('+hookChars+' characters): rewrite the '+
         'first segment 180-300 characters opening INSIDE the '+
         'turning-point scene — show the moment as it happens, '+
@@ -2933,7 +2941,7 @@ function ysDiagnoseJson(t,opts){
       const payoffSegs=hasPayoff?valid.filter((x,i)=>acts[i]==='payoff'):valid.slice(-3);
       const payoffChars=payoffSegs.reduce((a,x)=>a+String(x.narration||x.text).trim().length,0);
       const totalChars=valid.reduce((a,x)=>a+String(x.narration||x.text).trim().length,0);
-      if(totalChars&&payoffChars<totalChars*0.08)
+      if(mode==='long'&&totalChars&&payoffChars<totalChars*0.08)
         warn('rushed_payoff',
         'PAYOFF TOO RUSHED: give the ending at least the last 3 '+
         'segments act "payoff", together 15%+ of narration: (a) climax '+
@@ -2999,7 +3007,12 @@ function ysBuildFixPrompt(diag,rawText,opts){
   L.push('PROBLEMS TO FIX:');
   issues.forEach((x,i)=>L.push((i+1)+'. '+x.en));
   L.push('');
-  if(mode==='long'){
+  if(mode==='aiscript'){
+    L.push('CORRECTED JSON MUST FOLLOW ALL OF THIS:');
+    L.push('- AI SCRIPT RECAP: use the attached timestamped contact-sheet frames TOGETHER with the transcript from earlier in this conversation. Full chronological storytelling from beginning to ending — NOT condensed Long Recap, no turning-point rewind. Narrate visible action/expression in non-speaking parts, embed dialogue retold, never invent facts neither frames nor transcript support.');
+    L.push('- Segments 8-25 seconds (never over 35), chronological, no overlaps/gaps, each {"act":"story","start_id":...,"end_id":...,"start":...,"end":...,"narration":"..."}; narration only its own segment, about (end-start) x 11-17 characters. Total narration aim about '+(videoDur>0?Math.round(videoDur*0.88)+'s / '+Math.round(videoDur*0.88*17)+' characters':'88% of video duration')+', last segment reaches the ending near '+Math.round(videoDur)+'s.');
+    L.push('- "ending_included": true, title <=30 chars, caption one curiosity line + exactly 1 emoji, hashtags exactly 5 no #fyp. Spoken Burmese storytelling, never bookish, unless original said English.');
+  }else if(mode==='long'){
     L.push('CORRECTED JSON MUST FOLLOW ALL OF THIS:');
     L.push('- Story structure in order: hook (first segment) -> '+
       'setup & emotion -> turning point -> payoff (LAST segment: '+
@@ -3113,7 +3126,7 @@ function ysUpdateFixButton(){
   const parsed=t.trim()?ysLooseJson(t):null;
   if(parsed&&parsed.data){
     const d=parsed.data;
-    if(state.mode==='long'&&Array.isArray(d.segments)){
+    if((state.mode==='long'||state.mode==='aiscript')&&Array.isArray(d.segments)){
       const r=ysRepairLongSegments(d.segments,videoDur||0);
       if(r&&(r.changed||parsed.syntax))ysFixKind='long';
     }else if(Array.isArray(d.translations)){
@@ -3166,7 +3179,7 @@ $('fixJsonLocal').onclick=()=>{
   const parsed=ysLooseJson($('jsonInput').value);
   if(!parsed){show('⚠️ JSON ဖတ်လို့ မရသေးပါ — 🔧 Fix နဲ့ Gemini ကို ပြင်စာ ပို့ပါ။');return;}
   const d=parsed.data;let warn='';
-  if(state.mode==='long'&&Array.isArray(d.segments)){
+  if((state.mode==='long'||state.mode==='aiscript')&&Array.isArray(d.segments)){
     const r=ysRepairLongSegments(d.segments,videoDur||0);
     if(!r){show('⚠️ Segment ပြင်လို့ မရပါ — 🔧 Fix နဲ့ Gemini ကို ပြင်စာ ပို့ပါ။');return;}
     d.segments=r.segments;
@@ -3206,7 +3219,7 @@ function validateJsonInput(){
       if(fixed!==t)$('jsonInput').value=fixed;
       const me=$('manualErr');if(me){me.textContent='✅ JSON ပုံစံ အလိုအလျောက် ပြင်ပြီးပြီ — ဆက်လုပ်နိုင်ပါတယ်။';me.style.display='block';}}
     const tr=data&&data.translations;
-    if(state.mode==='long'&&data&&Array.isArray(data.segments)){
+    if((state.mode==='long'||state.mode==='aiscript')&&data&&Array.isArray(data.segments)){
       const segs=data.segments.filter(x=>x&&String(x.narration||x.text||'').trim());
       got=segs.length;ok=got>=3;
       const est=segs.reduce((a,x)=>a+String(x.narration||x.text||'').trim().length,0)/17;
@@ -3214,7 +3227,7 @@ function validateJsonInput(){
       const _lastEnd=Math.max(...segs.map(x=>+x.end||0));
       const _hasPayoff=segs.some(x=>String(x.act||'').toLowerCase()==='payoff');
       const _noEnding=(videoDur>0&&_lastEnd<videoDur*0.85);
-      const _tooCondensed=videoDur>=600&&est<ysLongAim(videoDur).lo;
+      const _tooCondensed=state.mode==='aiscript'?(videoDur>=120&&est<videoDur*0.55):(videoDur>=600&&est<ysLongAim(videoDur).lo);
       window.__ysLongNoEnding=_noEnding;
       window.__ysLongTooCondensed=_tooCondensed;
       window.__ysLongBlocked=false; /* v1200 length/ending warning only */
@@ -3226,7 +3239,7 @@ function validateJsonInput(){
         '⚠️ Long Recap အကွက် '+got+' ခုပဲ ရှိပြီး အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့်ပဲ ရှိပါတယ် (ရည်မှန်း '+target+' စက္ကန့်) — ဇာတ်ကြောင်း ပြည့်မပြည့် စစ်ပါ။ ဒီအတိုင်း ဆက်လုပ်မလား?':
         (est>target*1.6?'ℹ️ အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့် (ရည်မှန်း '+target+') — မိနစ်က ကန့်သတ်ချက် မဟုတ်ပါ၊ ဇာတ်သိမ်း ပါရင် ဆက်လုပ်နိုင်ပါတယ်။ ဆက်လုပ်မလား?':'');
       const el2=$('jsonCount');if(el2){el2.textContent=
-        '🎬 Long Recap အကွက် '+got+' ခု · အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့်'+(_tooCondensed?' ⚠️ တိုနိုင်ပါတယ် (ရည်မှန်း ~'+ysLongAim(videoDur).aim+'s) — ဆက်လုပ်လို့ ရပါတယ်':_noEnding?' ⚠️ ဇာတ်သိမ်း စစ်ပါ — ဆက်လုပ်လို့ ရပါတယ်':(ok?' ✅ ဆက်လုပ်လို့ ရပါပြီ':' — အနည်းဆုံး ၃ ခု လိုတယ်'));el2.style.color=window.__ysLongWarn?'#d97706':(ok?'#16a34a':'#6b7280');}
+        (state.mode==='aiscript'?'📝 AI Script Recap အကွက် ':'🎬 Long Recap အကွက် ')+got+' ခု · အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့်'+(_tooCondensed?' ⚠️ တိုနိုင်ပါတယ် (ရည်မှန်း ~'+ysLongAim(videoDur).aim+'s) — ဆက်လုပ်လို့ ရပါတယ်':_noEnding?' ⚠️ ဇာတ်သိမ်း စစ်ပါ — ဆက်လုပ်လို့ ရပါတယ်':(ok?' ✅ ဆက်လုပ်လို့ ရပါပြီ':' — အနည်းဆုံး ၃ ခု လိုတယ်'));el2.style.color=window.__ysLongWarn?'#d97706':(ok?'#16a34a':'#6b7280');}
       $('submitTrans').disabled=!t;ysUpdateFixButton();
       return ok;}
     if(Array.isArray(tr)){got=tr.filter(x=>String(x||'').trim()).length;
@@ -3255,6 +3268,18 @@ $('copyPrompt').textContent=secondTap?'✅ Gemini ဖွင့်ပြီးပ
 catch(e){const r=document.createRange();r.selectNodeContents($('promptText'));
 getSelection().removeAllRanges();getSelection().addRange(r);
 alert('စာသားကို ရွေးထားပေးပြီ — Copy နှိပ်ပါ');}};
+$('scriptSheetShare').onclick=async()=>{
+  const files=ysScriptSheets.map(x=>new File([x.blob],x.name,{type:'image/jpeg'}));
+  try{
+    if(navigator.canShare&&navigator.canShare({files:files}))
+      await navigator.share({files:files,title:'AI Script Frame Sheets'});
+    else throw new Error('no share');
+  }catch(e){
+    for(const x of ysScriptSheets){const a=document.createElement('a');
+      a.href=x.url;a.download=x.name;a.click();
+      await new Promise(r=>setTimeout(r,350));}
+  }
+};
 $('submitTrans').onclick=async()=>{const t=$('jsonInput').value.trim();
 if(!validateJsonInput()){
   const me=$('manualErr');const lp=ysLooseJson(t);
@@ -4634,6 +4659,7 @@ function ysAssemblySegments(data){
   return fb.filter(x=>x.end>x.start);
 }
 function ysBuildPrompt(lines,mode,sourceLanguage,outputLanguage){
+  if(mode==='aiscript')return ysBuildScriptPrompt(lines,lines.length?lines[lines.length-1].end:0,sourceLanguage,outputLanguage);
   if(mode==='long')return ysBuildLongPrompt(lines,lines.length?lines[lines.length-1].end:0,($('long_target_sec')||{}).value||360,sourceLanguage,outputLanguage);
   if(mode==='ai'||!mode)mode='pro'; // v3100 legacy AI Recap -> Pro
   // Mirror of server build_translation_prompt (v2500 faithful sync):
@@ -4702,6 +4728,27 @@ function ysBuildLongPrompt(lines,total,targetSec,sourceLanguage,outputLanguage){
   +'Also write post details: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE curiosity line, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp.\n'
   +'Return STRICTLY JSON {"segments": [{"act": "hook", "start_id": 1, "end_id": 8, "start": 0, "end": 20, "narration": "..."}, {"act": "payoff", "start_id": '+finLo+', "end_id": '+finHi+', "start": '+Math.max(0,Math.round(total)-30)+', "end": '+Math.round(total)+', "narration": "...ending..."}], "ending_included": true, "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nTranscript:\n'+inputs
   +'\n\nFINAL SELF-CHECK before you answer (fix silently, then output JSON only):\n1. Last segment act is "payoff", start_id/end_id inside '+finLo+'-'+finHi+', end >= '+endMin+' seconds, at least 3 payoff segments 15%+ explaining WHY, narration tells climax + how the story ENDS.\n2. COUNT total narration characters about '+(aim*17)+', HARD MINIMUM '+(aimLo*17)+' ('+aimLo+'-'+aimHi+'s, ~1/3, under minimum auto-rejected — expand beats), at least '+segMin+' segments, most 180-380 characters, hook 180-300 opening inside the turning-point scene + one natural question (scene-first good, no forced formula), most segments connected with varied natural connectors, hook starts at a turning point. Segments cover all four quarters 0-'+q[0]+' / '+q[0]+'-'+q[1]+' / '+q[1]+'-'+q[2]+' / '+q[2]+'-'+Math.round(total)+'s, at least 3 starting in each; none over 60s; chronological, no overlap.\n3. Style: no bookish သည်/၏/ဖြစ်သည် endings; every segment sounds like a calm storyteller aloud — medium flowing sentences, step-by-step reveals, ပါ where natural, တာပေါ့ occasionally.\n4. Every start/end is in SECONDS (payoff end near '+Math.round(total)+', not '+Math.round(total/60)+'); narration chars about (end-start) x 9-17.\n5. "ending_included": true only if check 1 truly passes. If any check fails, rewrite the segments — do not output the failing JSON.';
+}
+
+function ysBuildScriptPrompt(lines,total,sourceLanguage,outputLanguage){
+  const blocks=ysLongBlocks(lines,total);
+  total=total||(blocks.length?blocks[blocks.length-1].end:0);
+  const inputs=blocks.map(b=>'['+Math.round(b.start)+'-'+Math.round(b.end)+'s | '+(b.ids.length?'IDs '+b.ids[0]+'-'+b.ids[b.ids.length-1]:'no IDs')+'] '+b.text).join('\n');
+  const interval=total<=900?10:total<=3600?20:30;
+  const lang=outputLanguage==='en'?'natural spoken English (English only)':'natural spoken Burmese (Myanmar script ONLY), modern colloquial storytelling, soften endings with ပါ where natural, never bookish သည်/၏/ဖြစ်သည် endings';
+  const aim=Math.max(60,Math.round(total*0.88)),lo=Math.round(total*0.70);
+  return 'You are an AI Script Recap writer. Attached contact-sheet images show this video in chronological order; every tile is labelled with its timestamp in seconds (about every '+interval+'s). Read the images TOGETHER with the transcript blocks below. Images = what is SEEN (actions, expressions, places, objects, scene changes, non-speaking moments); transcript = what is SAID. Write a complete storytelling narration script in '+lang+', spoken at ONE fixed natural speed; each video segment will be retimed to the voice.\n'
+  +'FULL STORY, CHRONOLOGICAL, NOT CONDENSED LIKE LONG RECAP: start at the beginning, follow action in exact time order to the ending, no turning-point rewind, no skipping story beats. Cover the whole '+Math.round(total)+'-second timeline with segments of 8-25 seconds each (never over 35s), no overlaps, no big uncovered gaps. Aim about '+aim+' seconds of narration (about '+(aim*17)+' characters; at least '+lo+' seconds / '+(lo*17)+' characters), each segment about (end-start) x 11 to x 17 characters. Count characters before answering.\n'
+  +'STORYTELLING FROM PICTURE + DIALOGUE: retell in third person what happens and what characters say (dialogue embedded with ဆိုပြီး/လို့, role labels over many names). In non-speaking parts narrate only visible action/emotion from the frames. Connect naturally with ဒါပေမဲ့ / ဒါကြောင့် / အဲ့ဒီအချိန်မှာပဲ where the story really turns. Never invent facts, names, motives or dialogue neither frames nor transcript support; if a frame is unclear, stay general. Each segment narration ONLY what happens inside its own start/end and start_id/end_id — never preview later, never repeat previous. Final segment reaches ending near '+Math.round(total)+'s and tells how it ends.\n'
+  +'Also post details: title <=30 characters no emoji/hashtags; caption ONE curiosity line, never reveal ending, exactly 1 emoji; hashtags exactly 5, no spaces, no #fyp.\n'
+  +'Return STRICTLY JSON {"segments": [{"act": "story", "start_id": 1, "end_id": 5, "start": 0, "end": 15, "narration": "..."}], "ending_included": true, "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nTranscript blocks:\n'+inputs
+  +'\n\nFINAL CHECK: chronological full coverage 0-'+Math.round(total)+'s; last end at least '+Math.round(total*0.92)+'s; segments 8-35s; total narration at least '+(lo*17)+' characters; visual action in non-speaking parts; no invented facts; spoken storytelling, not direct translation, not bookish.';
+}
+function ysParseScriptRecap(content,total,lines){
+  const res=ysParseLongRecap(content,total,lines);
+  res.segments.forEach(sg=>sg.act='story');
+  res.too_condensed=!!(total>=120&&res.est_narration_sec<total*0.55);
+  return res;
 }
 function ysParseLongRecap(content,total,lines){
   // Mirror of server parse_long_recap v0600: snap to transcript IDs.
@@ -4799,7 +4846,7 @@ function ysAutoGapOut(len,edge){
   return Math.min(4.5,Math.max(0.8,len/1.6));
 }
 function ysBuildPieces(ttsLines,total,videoSpeedPct){
-  const cutGaps=(typeof state!=='undefined'&&state.mode==='long');
+  const cutGaps=(typeof state!=='undefined'&&(state.mode==='long'||state.mode==='aiscript'));
   // Same logic as server build_timeline (v2500 fixed-voice sync + auto gaps).
   const pieces=[];let cursor=0;
   const addGap=(start,end,edge)=>{
@@ -5204,12 +5251,68 @@ async function pfAssemblyDirect(blob,key,t0){
   throw new Error(pfDiag('AssemblyAI စာသားထုတ်',0,'timeout'));
   }finally{pfTxEnd();}
 }
-async function pfGeminiDirect(prompt,key,lines){
+
+let ysScriptSheets=[]; // [{blob,url,b64,name}]
+async function ysExtractContactSheets(file,total,t0){
+  ysScriptSheets.forEach(x=>{try{URL.revokeObjectURL(x.url);}catch(e){}});
+  ysScriptSheets=[];
+  const interval=total<=900?10:total<=3600?20:30;
+  const times=[];for(let t=interval/2;t<total;t+=interval)times.push(Math.min(total-0.1,t));
+  if(!times.length)times.push(0);
+  pfStep(36,'narration','🖼 Frame ပုံစု ထုတ်နေဆဲ… 0/'+times.length,t0);
+  const url=URL.createObjectURL(file);
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;
+  try{
+    await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(new Error('frame video'));setTimeout(()=>rej(new Error('frame timeout')),20000);});
+    const tileW=320,tileH=Math.max(180,Math.round(320*(v.videoHeight||720)/(v.videoWidth||405)));
+    const cols=3,rows=4,per=cols*rows;
+    let sheet=document.createElement('canvas');sheet.width=cols*tileW+8;sheet.height=rows*tileH+8;
+    let ctx=sheet.getContext('2d');ctx.fillStyle='#111';ctx.fillRect(0,0,sheet.width,sheet.height);
+    const flush=async()=>{
+      const blob=await new Promise(r=>sheet.toBlob(r,'image/jpeg',0.72));
+      if(!blob)throw new Error('sheet blob');
+      const buf=await blob.arrayBuffer();let bin='';const u=new Uint8Array(buf);
+      for(let i=0;i<u.length;i+=8192)bin+=String.fromCharCode.apply(null,u.subarray(i,i+8192));
+      ysScriptSheets.push({blob:blob,url:URL.createObjectURL(blob),b64:btoa(bin),
+        name:'frame-sheet-'+String(ysScriptSheets.length+1).padStart(2,'0')+'.jpg'});
+    };
+    for(let i=0;i<times.length;i++){
+      const t=times[i];
+      await new Promise((res,rej)=>{const to=setTimeout(res,2500);
+        v.onseeked=()=>{clearTimeout(to);res();};v.onerror=()=>{clearTimeout(to);res();};
+        try{v.currentTime=t;}catch(e){clearTimeout(to);res();}});
+      const idx=i%per,x=4+(idx%cols)*tileW,y=4+Math.floor(idx/cols)*tileH;
+      try{ctx.drawImage(v,x,y,tileW,tileH);}catch(e){}
+      ctx.fillStyle='rgba(0,0,0,.78)';ctx.fillRect(x+6,y+6,86,34);
+      ctx.fillStyle='#facc15';ctx.font='bold 24px sans-serif';
+      ctx.fillText(Math.round(t)+'s',x+14,y+31);
+      if(idx===per-1||i===times.length-1){await flush();
+        if(i<times.length-1){sheet=document.createElement('canvas');
+          sheet.width=cols*tileW+8;sheet.height=rows*tileH+8;
+          ctx=sheet.getContext('2d');ctx.fillStyle='#111';
+          ctx.fillRect(0,0,sheet.width,sheet.height);}}
+      if(i%6===0||i===times.length-1)
+        pfStep(36+Math.round((i+1)/times.length*4),'narration',
+          '🖼 Frame ပုံစု ထုတ်နေဆဲ… '+(i+1)+'/'+times.length,t0);
+    }
+  }finally{try{v.removeAttribute('src');v.load();}catch(e){}URL.revokeObjectURL(url);}
+  if(!ysScriptSheets.length)throw new Error('Frame ပုံစု ထုတ်လို့ မရပါ — Server Render နဲ့ စမ်းပါ။');
+  return ysScriptSheets;
+}
+function ysShowScriptSheets(){
+  const box=$('scriptSheets');if(!box)return;
+  if(state.mode!=='aiscript'||!ysScriptSheets.length){box.style.display='none';return;}
+  box.style.display='block';
+  $('scriptSheetNote').textContent='ပုံ '+ysScriptSheets.length+' ပုံ — Gemini မှာ Prompt နဲ့အတူ ဒီပုံတွေ အကုန် တွဲပို့ပါ။ Share နှိပ်ရင် သိမ်း/ပို့လို့ရတယ်။';
+  $('scriptSheetImgs').innerHTML=ysScriptSheets.map(x=>
+    '<img src="'+x.url+'" alt="'+x.name+'" style="width:100%;border-radius:10px">').join('');
+}
+async function pfGeminiDirect(prompt,key,lines,images){
   const call=async p=>{
     const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',{
       method:'POST',headers:{'x-goog-api-key':key,
         'Content-Type':'application/json'},
-      body:JSON.stringify({contents:[{parts:[{text:p}]}],
+      body:JSON.stringify({contents:[{parts:[{text:p}].concat((images||[]).map(b64=>({inline_data:{mime_type:'image/jpeg',data:b64}})))}],
         generationConfig:{temperature:0.7,
           responseMimeType:'application/json'}})});
     if(!r.ok)throw new Error('Gemini error '+r.status+
@@ -5219,6 +5322,7 @@ async function pfGeminiDirect(prompt,key,lines){
       .map(x=>x.text||'').join('');
   };
   try{
+    if(state.mode==='aiscript')return ysParseScriptRecap(await call(prompt),lines.length?lines[lines.length-1].end:0,lines);
     if(state.mode!=='long')return ysParseTranslation(await call(prompt),lines);
     const tot=lines.length?lines[lines.length-1].end:0;
     let res=ysParseLongRecap(await call(prompt),tot,lines);
@@ -5251,7 +5355,7 @@ async function pfGeminiDirect(prompt,key,lines){
     /* v1200: proceed with warning state, never hard-block */
     return res;
   }catch(e){
-    if(state.mode==='long'||!e.countMismatch)throw e;
+    if(state.mode==='long'||state.mode==='aiscript'||!e.countMismatch)throw e;
     return ysParseTranslation(await call(prompt+
       '\n\nCORRECTION: your previous reply had '+e.got+
       ' translations but there are exactly '+lines.length+
@@ -5397,20 +5501,22 @@ async function phoneFirstFlow(file){
   // 3/6 Gemini direct or manual
   const prompt=ysBuildPrompt(lines,state.mode,settings.source_lang||'auto',settings.output_lang||'my');
   let narration;
+  if(state.mode==='aiscript')await ysExtractContactSheets(file,total,t0);
   if(gKey){
     pfStep(40,'narration','🤖 Gemini တိုက်ရိုက် ဘာသာပြန်နေဆဲ…',t0,
       lines.length+' ကြောင်း');
-    narration=await pfGeminiDirect(prompt,gKey,lines);
+    narration=await pfGeminiDirect(prompt,gKey,lines,state.mode==='aiscript'?ysScriptSheets.map(x=>x.b64):null);
   }else{
     pfStep(40,'narration','📋 Gemini မှာ ကိုယ်တိုင် ဘာသာပြန်ပါ',t0,
       lines.length+' ကြောင်း');
     updateProcessing({status:'awaiting_translation',percent:33,step_percent:0,
       step_label:'📋 Prompt ကို Copy ကူးပြီး Gemini မှာ ဘာသာပြန်ပါ'});
     $('promptText').textContent=prompt;
+    ysShowScriptSheets();
     setExpectedTransCount(lines.length);
     window.__ysStage('manual');window.scrollTo(0,0);
     narration=await new Promise(res=>{phoneManualResolve=
-      text=>{try{res(state.mode==='long'?ysParseLongRecap(text,total,lines):ysParseTranslation(text,lines));}
+      text=>{try{res(state.mode==='aiscript'?ysParseScriptRecap(text,total,lines):state.mode==='long'?ysParseLongRecap(text,total,lines):ysParseTranslation(text,lines));}
         catch(e){$('manualErr').textContent='⚠️ '+e.message;
           $('manualErr').style.display='block';}};});
     phoneManualResolve=null;
@@ -5682,7 +5788,7 @@ $('logoNote').textContent=logo?'✅ Logo သိမ်းထားပြီ ('+fm
 updateStorage();}
 function applyDefaults(){
 settings=loadSettings();
-state.mode='pro'; /* v1100: every new video starts Pro (DeepClip); Long only when user taps it for this video */const _lw2=$('longTargetWrap');if(_lw2)_lw2.style.display=state.mode==='long'?'block':'none';document.querySelectorAll('#modes .mode').forEach(m=>m.classList.toggle('on',m.dataset.v===state.mode));
+state.mode='pro';const _sw2=$('scriptWrap');if(_sw2)_sw2.style.display='none'; /* v1100: every new video starts Pro (DeepClip); Long only when user taps it for this video */const _lw2=$('longTargetWrap');if(_lw2)_lw2.style.display=state.mode==='long'?'block':'none';document.querySelectorAll('#modes .mode').forEach(m=>m.classList.toggle('on',m.dataset.v===state.mode));
 $('voice').value=settings.voice;$('voice').dispatchEvent(new Event('change'));
 state.ratio=settings.ratio;
 document.querySelectorAll('#ratioSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===settings.ratio));
