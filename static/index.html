@@ -915,7 +915,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1200</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1300</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -3057,14 +3057,12 @@ function ysBuildFixPrompt(diag,rawText,opts){
       'strings, one per transcript ID in order (string 1 = ID 1 ... '+
       'string '+want+' = ID '+want+'). Never merge, split, drop, '+
       'repeat or add lines.');
-    if(mode==='pro')L.push('- PRO = full-length storytelling '+
-      'narration, NOT direct dialogue translation and NEVER '+
-      'condensed: retell each ID in your own words in chronological '+
-      'order, embed what characters say (ဆိုပြီး/လို့), connect the '+
-      'story with ဒါပေမဲ့/ဒါကြောင့်, and when GapAfter is 1.5s or '+
-      'more keep narrating through that non-speaking gap with a '+
-      'short bridge into the next ID. Fill 95-105% of each '+
-      'TargetChars; never preview later story or invent facts.');
+    if(mode==='pro')L.push('- PRO = original DeepClip style: '+
+      'translate each ID in chronological order, each line ONLY '+
+      'its own ID content at that exact moment — no storytelling '+
+      'bridges, no narrating non-speaking gaps, never preview '+
+      'later story or invent facts. Aim 90-100% of each '+
+      'TargetChars, never over 105%.');
     else L.push('- Each translation contains ONLY the content of its own '+
       'ID line at that exact moment — never summarize the story, '+
       'never preview the next line, never repeat the previous line, '+
@@ -4642,22 +4640,19 @@ function ysBuildPrompt(lines,mode,sourceLanguage,outputLanguage){
   // fixed-speed voice, video adjusted to voice, ONLY own-line content,
   // TargetChars ~14 chars/sec so the line speaks in about its Duration.
   const n=lines.length;
-  const gapAfter=i=>i+1>=n?0:Math.max(0,(lines[i+1].start||0)-(lines[i].end||0));
-  const targetChars=(l,i)=>{let dur=Math.max(0.3,l.duration-0.3);
-    if(mode==='pro'){const g=gapAfter(i);
-      if(g>=1.5)dur+=Math.min(4,g/1.6,l.duration);}
-    return Math.max(6,Math.round(dur*17));};
-  const inputs=lines.map((l,i)=>'ID: '+l.id+' | Duration: '+l.duration+
-    's | GapAfter: '+gapAfter(i).toFixed(1)+'s | TargetChars: ~'+targetChars(l,i)+
+  // v1300 revert: original DeepClip sizing, no gap narration.
+  const targetChars=l=>Math.max(6,Math.round(Math.max(0.3,l.duration-0.3)*17));
+  const inputs=lines.map(l=>'ID: '+l.id+' | Duration: '+l.duration+
+    's | TargetChars: ~'+targetChars(l)+
     ' | Text: "'+l.text+'"').join('\n');
-  const modeNote={pro:' PRO MODE: full-length chronological storytelling narration (DeepClip-like, slightly different): retell the story ID by ID in your own words and keep narrating through non-speaking gaps (GapAfter) with short bridges — never direct dialogue translation, never condensed; only the title/caption may use stronger hooks.',
+  const modeNote={pro:' PRO MODE: original DeepClip style — translate ID by ID in chronological order, each line only its own ID content at that exact moment, sized to TargetChars; no storytelling bridges, no narrating non-speaking gaps; only the title/caption may use stronger hooks.',
     dialogue:' AI DIALOGUE MODE: translate as the character speaking directly in first person (direct dialogue dub, NOT third-person narration, no he-said), natural everyday spoken line the actor would really say at that moment — colloquial, emotional, short and punchy, never bookish/formal written Burmese (no သည်/၏/ဖြစ်သည် endings), soften with ပါ only where the character naturally would. Original sound plays only in non-speaking parts; while speaking the original is fully muted and only your AI voice plays.',
     subtitle:' SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions, in everyday spoken Burmese (စကားပြော), never bookish/formal written style (no သည်/၏/ဖြစ်သည် endings). The ORIGINAL audio is kept and timing is unchanged — subtitles only, no narration voice.',
     script:' SCRIPT MODE: retell in your own words in exact action order, still one line per ID, never previewing later action.'}[mode]||'';
   const out={en:'natural spoken English (English only)'}[outputLanguage];
-  const styleMy=(mode==='dialogue'?'WRITING STYLE: first-person spoken dialogue only, everyday colloquial Burmese, short line sized to TargetChars, no narration, no hook.':mode==='subtitle'?'WRITING STYLE: faithful short subtitle line sized to TargetChars, everyday spoken Burmese, no storytelling, no hook.':'WRITING STYLE (Pro Recap, DeepClip-like but storytelling): you are NOT a dialogue translator and this is NOT a direct dub — you are a third-person storyteller retelling the whole story in modern everyday spoken Burmese, calm and intimate, never formal/book Burmese, never stiff word-for-word translation. FULL LENGTH, NEVER CONDENSED: a 10-minute video stays a full-length recap — never summarize, shorten, skip or merge story beats; every ID gets its narration and the voice keeps flowing. CHRONOLOGICAL ONLY: start at ID 1, follow transcript order exactly — NO turning-point opening, NO hook, NO viewer question, NO rewind; hook only in title/caption. STORYTELLING, NOT TRANSLATING: for each ID retell in your own words what is happening and what characters say at that moment (embed their words with ဆိုပြီး/လို့, role labels), connected to the story so far with ဒါပေမဲ့/ဒါကြောင့်/အဲ့ဒီအချိန်မှာပဲ so it reads as one continuous story. NON-SPEAKING GAPS: GapAfter = silence/action after that ID; when GapAfter is 1.5s or more do NOT stop at the dialogue — use that gap time (already in TargetChars) to keep narrating what the character does/feels/decides and bridge into the next ID without stealing its reveal. Fill 95-105% of TargetChars every ID. Endings mixed, ပါ where natural, တာပေါ့ rarely. No facts the transcript does not support.');
+  const styleMy=(mode==='dialogue'?'WRITING STYLE: first-person spoken dialogue only, everyday colloquial Burmese, short line sized to TargetChars, no narration, no hook.':mode==='subtitle'?'WRITING STYLE: faithful short subtitle line sized to TargetChars, everyday spoken Burmese, no storytelling, no hook.':'WRITING STYLE (Pro Recap, original DeepClip style): translate each ID line into modern everyday spoken Burmese narration for that exact moment — natural and intimate, never formal/book Burmese, never stiff word-for-word translation. CHRONOLOGICAL ONLY: start at ID 1, follow transcript order exactly — NO turning-point opening, NO hook, NO viewer question, NO rewind; hook only in title/caption. Each line contains ONLY what its own ID says at that moment: say the characters words naturally inside that line (role labels instead of many names), never add storytelling bridges, never narrate non-speaking gaps or action the transcript does not show, never preview later story or repeat the previous ID. Short line sized to TargetChars: aim 90-100%, never over 105%; a complete slightly shorter line is better than padding. Endings mixed, ပါ where natural, တာပေါ့ rarely. No facts the transcript does not support.');
   const styleEn="WRITING STYLE: conversational spoken English like a popular recap narrator talking to a friend — short punchy sentences, present-tense feel, smooth but/therefore transitions, emotion and stakes over dry facts, never formal/bookish or stiff AI wording.";
-  const rules=' for a recap narration spoken at ONE fixed natural speed; the video segment will be adjusted to match the voice. CRITICAL SYNC RULES: each narration belongs to its own ID at that exact moment in chronological order — never preview later story, never repeat the previous ID, never add facts the transcript does not support. '+(mode==='pro'?'FULL LENGTH: never condense, summarize, shorten or skip — a 10-minute video stays full-length. Fill 95-105% of TargetChars on every ID; TargetChars already includes the following non-speaking gap (GapAfter), so when GapAfter is 1.5s or more keep narrating through that gap with a short storytelling bridge into the next ID instead of stopping at the dialogue. This is storytelling narration, NOT direct translation of the dialogue.':'Each line contains ONLY the content of its own ID line at that exact moment. Aim for 90-100% of TargetChars, never over 105%, so it speaks within its Duration; a complete slightly shorter line is better than padding.');
+  const rules=' for a recap narration spoken at ONE fixed natural speed; the video segment will be adjusted to match the voice. CRITICAL SYNC RULES: each narration belongs to its own ID at that exact moment in chronological order — never preview later story, never repeat the previous ID, never add facts the transcript does not support. Each line contains ONLY the content of its own ID line at that exact moment. Aim for 90-100% of TargetChars, never over 105%, so it speaks within its Duration; a complete slightly shorter line is better than padding.';
   if(out)return 'You are a professional video dubbing translator.'+modeNote+
   ' Translate each '+(sourceLanguage==='en'?'English':'Chinese')+' line into '+out+rules+' '+styleEn+
   ' Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {"translations": [exactly '+n+' strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}. No other text.\n\nInputs:\n'+inputs;
@@ -5936,7 +5931,7 @@ syncSettingsUI();applyDefaults();
 </script>
 <script>
 /* v1200 cache-bust: old open tab detects new version, preserves JSON */
-(function(){var CUR='v2026-12-30-1200';
+(function(){var CUR='v2026-12-30-1300';
  try{var saved=sessionStorage.getItem('ys_saved_json');
   if(saved){var ji=document.getElementById('jsonInput');
    if(ji&&!ji.value){ji.value=saved;ji.dispatchEvent(new Event('input'));}}
