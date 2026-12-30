@@ -54,7 +54,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-30-0200"
+VERSION = "v2026-12-30-0300"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1728,13 +1728,13 @@ def build_long_prompt(lines: list[dict], total: float = 0.0,
             "no phonetic guides), modern colloquial storytelling, "
             "soften sentence endings with \u1015\u102b (pa) where it fits, "
             "never end sentences with \u101b\u103e\u1004\u103a (shin)")
-    return f"""You are a professional long-video Story Recap writer. Read the WHOLE transcript below (video length {total:.0f} seconds; each block shows its timestamp range AND transcript ID range) from start to end, understand the full story and its meaning, then condense it into an engaging story recap spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice. TARGET LENGTH ~1/3 OF THE ORIGINAL: aim for about {aim} seconds of narration (acceptable {aim_lo}-{aim_hi} seconds; e.g. a 24-minute video becomes about an 8-minute recap, NEVER only 3 minutes). Total narration characters about {aim * 17} (at ~17 chars/sec), using at least {seg_min} segments. Completeness and the ending still outrank the target, but condensing below {aim_lo} seconds cuts story beats and cause-effect and will be rejected as too condensed. Condense only repetitive/irrelevant material.
+    return f"""You are a professional long-video Story Recap writer. Read the WHOLE transcript below (video length {total:.0f} seconds; each block shows its timestamp range AND transcript ID range) from start to end, understand the full story and its meaning, then condense it into an engaging story recap spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice. TARGET LENGTH ~1/3 OF THE ORIGINAL: aim for about {aim} seconds of narration (acceptable {aim_lo}-{aim_hi} seconds; e.g. a 24-minute video becomes about an 8-minute recap, NEVER only 3 minutes). Total narration characters about {aim * 17} (at ~17 chars/sec), HARD MINIMUM {aim_lo * 17} characters, using at least {seg_min} segments. COUNT your total narration characters before answering: below {aim_lo * 17} characters (under {aim_lo} seconds, 25% of the original) is REJECTED automatically — expand the middle beats (dialogue retold, emotion, cause and consequence) until you pass the minimum; never pad with filler or repeat. Most segments carry 250-450 narration characters over a 15-45 second scene; a segment under 150 characters is too thin unless it is a short iconic beat. Completeness and the ending still outrank the target. Condense only repetitive/irrelevant material.
 
 STORY STRUCTURE (three acts, in this order, chronological):
-1. HOOK (act "hook", FIRST segment): do NOT start by retelling the story from its beginning. Start AT THE TURNING POINT: anchor this first segment to the strongest shocking/turning-point scene in the story (usually 40-80% through, never the final payoff), open in the first 5 seconds with a question about that moment, e.g. "သေခါနီးမှ ကိုယ်ချစ်ရတဲ့သူနဲ့ အချစ်ဆုံးသူငယ်ချင်းရဲ့ သစ္စာဖောက်မှုကို သိလိုက်ရရင် ခင်ဗျား ဘာလုပ်မလဲ။" Tease it without revealing the outcome. The SECOND segment then rewinds to the beginning (setup) with a bridge like "ဒါပေမဲ့ ဒီလိုဖြစ်လာဖို့ အစက ဒီလိုပါ" and the rest runs chronological; the hook scene may appear again later in its proper place, then narrated with its cause. Only the hook may be out of chronological order.
+1. HOOK (act "hook", FIRST segment): do NOT start by retelling the story from its beginning. Start AT THE TURNING POINT: anchor this first segment to the strongest shocking/turning-point scene in the story (usually 40-80% through, never the final payoff), open in the first 5 seconds with a HARD-HITTING hook sentence built from the story's own facts: [how long / what relationship] + [the betrayal, secret or shock] + [a question to the viewer], e.g. "၅ နှစ်လုံးလုံး အလိမ်ခံခဲ့ရတဲ့ ယောက်ျားက ဇနီးရဲ့ လျှို့ဝှက်ချက်ကို သိလိုက်ရတဲ့အခါ ခင်ဗျားဆိုရင်ရော ခွင့်လွှတ်နိုင်မလား။" or "သေခါနီးမှ ကိုယ်ချစ်ရတဲ့သူနဲ့ အချစ်ဆုံးသူငယ်ချင်းရဲ့ သစ္စာဖောက်မှုကို သိလိုက်ရရင် ခင်ဗျား ဘာလုပ်မလဲ။" NEVER open with flat scene description ("အခန်းထဲမှာ လူတွေစုံနေတဲ့အချိန် ... မြင်လိုက်ရရင်" style is BANNED) — no setting, no "seeing", straight to the wound and the stakes. Hook narration 180-300 characters, teasing without revealing the outcome. The SECOND segment then rewinds to the beginning (setup) with a bridge like "ဒါပေမဲ့ ဒီလိုဖြစ်လာဖို့ အစက ဒီလိုပါ" and the rest runs chronological; the hook scene may appear again later in its proper place, then narrated with its cause. Only the hook may be out of chronological order.
 2. SETUP & EMOTION (act "setup"): who the hero is, his normal life, how he is looked down on / betrayed / suffers — make viewers feel his emotion and low point, not just list facts.
 3. TURNING POINT (act "turning"): the inciting incident and key turning points, power/identity revealed, fighting back — raise the pace with strong words. Condense repetitive middle scenes (repeated bullying/fights with the same meaning) into ONE line; skip side characters, comedy and detail that do not change the story direction.
-4. PAYOFF (act "payoff", LAST segment, REQUIRED): the climax/final battle AND the final result — enemies regret, hero succeeds, how the story ENDS. The last segment MUST be anchored to the final IDs {fin_lo}-{fin_hi} near {total:.0f}s, its "end" MUST be at least {end_min} (seconds), and it must tell the ending clearly. Never end on a cliffhanger instead of the ending; a short curiosity question may come only AFTER the ending is told.
+4. PAYOFF (act "payoff", REQUIRED, NOT RUSHED): give the ending room — at least the LAST 3 segments are act "payoff" and together at least 15% of the total narration: (a) the climax/final confrontation, (b) the decision and WHY — why he forgives, punishes, leaves or stays, what changed his heart, the regret/apology in full, (c) the final result and closing emotion, how the story ENDS. Never close in one rushed hug-and-done segment. The last segment MUST be anchored to the final IDs {fin_lo}-{fin_hi} near {total:.0f}s, its "end" MUST be at least {end_min} (seconds), at least 200 narration characters, and it must tell the ending clearly. Never end on a cliffhanger instead of the ending; a short curiosity question may come only AFTER the ending is told.
 
 COVERAGE — DO NOT STOP EARLY (most common failure): this video is {total:.0f} SECONDS long (about {total/60:.0f} minutes). All start/end values are SECONDS, never minutes — e.g. the payoff end is near {total:.0f}, NOT near {total/60:.0f}. Your segments together must cover the WHOLE timeline: at least 3 segments starting in each quarter (0-{q[0]}s, {q[0]}-{q[1]}s, {q[1]}-{q[2]}s, {q[2]}-{total:.0f}s), including at least 3 in the final quarter ending with the payoff. A reply whose last segment ends before {end_min}s is WRONG and will be rejected — if yours does, you stopped reading early: continue to the final transcript blocks and rewrite.
 
@@ -1752,7 +1752,7 @@ Transcript:
 
 FINAL SELF-CHECK before you answer (fix silently, then output JSON only):
 1. Last segment act is "payoff", start_id/end_id inside {fin_lo}-{fin_hi}, end >= {end_min} seconds, narration tells climax + how the story ENDS.
-2. Total narration is about {aim} seconds ({aim_lo}-{aim_hi}s acceptable, ~1/3 of the original — not over-condensed), at least {seg_min} segments, every segment after the hook contains ဒါပေမဲ့ or ဒါကြောင့်, and the hook starts at a turning point, not the story beginning. Segments cover all four quarters 0-{q[0]} / {q[0]}-{q[1]} / {q[1]}-{q[2]} / {q[2]}-{total:.0f}s, at least 3 starting in each; none over 60s; chronological, no overlap.
+2. COUNT total narration characters: about {aim * 17}, HARD MINIMUM {aim_lo * 17} characters ({aim_lo}-{aim_hi}s acceptable, ~1/3 of the original — under {aim_lo}s is auto-rejected as too condensed, expand beats before answering), at least {seg_min} segments, most segments 250-450 characters, hook 180-300 characters opening with betrayal/shock + stakes + question (no flat scene description), at least 3 payoff segments totalling 15%+ of narration explaining WHY the ending decision happens, every segment after the hook contains ဒါပေမဲ့ or ဒါကြောင့်, and the hook starts at a turning point, not the story beginning. Segments cover all four quarters 0-{q[0]} / {q[0]}-{q[1]} / {q[1]}-{q[2]} / {q[2]}-{total:.0f}s, at least 3 starting in each; none over 60s; chronological, no overlap.
 3. Every start/end is in SECONDS (payoff end near {total:.0f}, not {total/60:.0f}); narration chars about (end-start) x 14-19.
 4. Style: no bookish သည်/၏/ဖြစ်သည် endings anywhere; every segment sounds spoken aloud, short and punchy, with ဒါပေမဲ့/ဒါကြောင့် transitions and ပါ softening where natural.
 5. "ending_included": true only if check 1 truly passes. If any check fails, rewrite the segments — do not output the failing JSON."""
@@ -1875,9 +1875,12 @@ def parse_long_recap(content: str, total: float = 0.0,
                         "ဆွဲဆောင်မှု ပါမပါ စစ်ပါ။")
     if len(out) < 10:
         warnings.append(f"⚠️ Long Recap အကွက် {len(out)} ခုပဲ ရှိပါတယ် — ဇာတ်ကြောင်း ပြည့်မပြည့် စစ်ပါ။")
-    if total >= 600 and est < total * 0.25:
-        warnings.append(f"⚠️ အရမ်းချုံ့လွန်းပါတယ် — အသံခန့်မှန်း {est:.0f}s ပဲ ရှိပြီး "
-                        f"မူရင်း {total:.0f}s ရဲ့ ၃ ပုံ ၁ ပုံ (~{total/3:.0f}s) ဝန်းကျင် ဖြစ်သင့်ပါတယ်။")
+    too_condensed = bool(total >= 600 and est < total * 0.25)
+    if too_condensed:
+        warnings.append(f"⛔ အရမ်းချုံ့လွန်းလို့ ဆက်လုပ်လို့ မရပါ — အသံခန့်မှန်း {est:.0f}s ပဲ ရှိပြီး "
+                        f"အနည်းဆုံး {total * 0.25:.0f}s (မူရင်း {total:.0f}s ရဲ့ ၄ ပုံ ၁ ပုံ)၊ "
+                        f"ရည်မှန်း ၃ ပုံ ၁ ပုံ (~{total/3:.0f}s) ဖြစ်ရမယ်။ "
+                        "🔧 Fix နဲ့ Gemini ကို ဇာတ်ကွက် ချဲ့ခိုင်းပါ။")
     elif total >= 600 and est > total * 0.45:
         warnings.append(f"⚠️ Recap ရှည်လွန်းပါတယ် — အသံခန့်မှန်း {est:.0f}s၊ "
                         f"မူရင်းရဲ့ ၃ ပုံ ၁ ပုံ (~{total/3:.0f}s) ဝန်းကျင် ချုံ့ပါ။")
@@ -1886,6 +1889,14 @@ def parse_long_recap(content: str, total: float = 0.0,
     if _my and _noconn > len(_my) * 0.3:
         warnings.append(f"⚠️ အကွက် {_noconn} ခုမှာ ဒါပေမဲ့/ဒါကြောင့် အဆက်အစပ် မပါပါ — "
                         "အဲ့ဒီနောက် စာရင်းလို မဖြစ်အောင် ပြန်ရေးပါ။")
+    payoff_segs = [sg for sg in out if sg["act"] == "payoff"]
+    payoff_chars = sum(len(sg["text"]) for sg in payoff_segs)
+    total_chars = sum(len(sg["text"]) for sg in out)
+    if acts and (len(payoff_segs) < 2
+                 or (total_chars and payoff_chars < total_chars * 0.12)):
+        warnings.append("⚠️ Payoff အလောတကြီး ဖြစ်နေပါတယ် — အဆုံးသတ်ကို "
+                        "အကွက် ၃ ခုလောက် (climax / ဘာကြောင့် ဆုံးဖြတ်လဲ / "
+                        "နောက်ဆုံးရလဒ်) ဖြည်းဖြည်း ပြောပါ။")
     # Sync risk: narration far longer/shorter than its anchored action
     # would clamp video speed and drift off the picture.
     risky = sum(1 for sg in out
@@ -1902,6 +1913,8 @@ def parse_long_recap(content: str, total: float = 0.0,
     return {"title": title, "caption": caption, "hashtags": hashtags,
             "segments": out, "log": log, "warning": warning,
             "ending_included": ending_ok,
+            "too_condensed": too_condensed,
+            "payoff_segments": len(payoff_segs),
             "est_narration_sec": round(est, 1)}
 
 
@@ -2073,39 +2086,68 @@ def make_narration(transcript: list[dict], api_key: str, model: str,
     try:
         result = parse_translation(call(prompt), lines, mode, total,
                                    target_sec)
-        if (normalize_mode(mode) == "long"
-                and not result.get("ending_included")):
-            # v0100 (2026-12-29): Gemini stopped early / no ending ->
-            # auto-correct once with exact numbers, never ship it.
+        if normalize_mode(mode) == "long":
+            # v0300 (2026-12-30): missing ending OR too condensed
+            # (<25% of source; user 24min -> 4:07 output) -> auto-
+            # correct up to twice with exact numbers, never ship it.
             tot = total or max((float(l["end"]) for l in lines),
                                default=0.0)
-            last_end = (result["segments"][-1]["end"]
-                        if result.get("segments") else 0)
-            correction = (prompt + f"\n\nCORRECTION: your previous "
-                          f"reply is REJECTED — its last segment ends "
-                          f"at {last_end:.0f}s but the video is "
-                          f"{tot:.0f} SECONDS long, so the climax and "
-                          f"ending are missing. You stopped reading "
-                          f"early. Read to the FINAL transcript blocks, "
-                          f"cover all four quarters of the timeline, "
-                          f"split every segment over 60s, and make the "
-                          f'LAST segment act "payoff" anchored to the '
-                          f"final IDs with end at least "
-                          f"{int(tot * 0.92)} seconds telling how the "
-                          f"story ENDS. All start/end are SECONDS, "
-                          f"never minutes. Return STRICTLY the complete "
-                          f"corrected JSON only. No other text.")
-            fixed = parse_translation(call(correction), lines, mode,
-                                      total, target_sec)
-            if not fixed.get("ending_included"):
+            for _attempt in range(2):
+                if (result.get("ending_included")
+                        and not result.get("too_condensed")):
+                    break
+                last_end = (result["segments"][-1]["end"]
+                            if result.get("segments") else 0)
+                est = float(result.get("est_narration_sec") or 0)
+                problems = []
+                if not result.get("ending_included"):
+                    problems.append(
+                        f"its last segment ends at {last_end:.0f}s but "
+                        f"the video is {tot:.0f} SECONDS long, so the "
+                        "climax and ending are missing — you stopped "
+                        "reading early; read to the FINAL transcript "
+                        "blocks, cover all four quarters, LAST segment "
+                        'act "payoff" anchored to the final IDs with '
+                        f"end at least {int(tot * 0.92)} seconds")
+                if result.get("too_condensed"):
+                    problems.append(
+                        f"narration is only about {est:.0f}s "
+                        f"({est * 17:.0f} characters) for a {tot:.0f}s "
+                        f"video — under the HARD MINIMUM "
+                        f"{tot * 0.25:.0f}s / {int(tot * 0.25) * 17} "
+                        f"characters. EXPAND to about {tot / 3:.0f}s / "
+                        f"{int(tot / 3) * 17} characters (~1/3): add "
+                        "the missing story beats, retold dialogue, "
+                        "emotion and cause-effect bridges, most "
+                        "segments 250-450 characters, at least 3 "
+                        "payoff segments (climax / why the decision / "
+                        "final result) totalling 15%+ of narration, "
+                        "hook opening with betrayal/shock + stakes + "
+                        "question, never flat scene description, no "
+                        "filler padding")
+                correction = (prompt + "\n\nCORRECTION: your previous "
+                              "reply is REJECTED — " + "; ".join(problems)
+                              + ". Split every segment over 60s. All "
+                              "start/end are SECONDS, never minutes. "
+                              "COUNT total narration characters before "
+                              "answering. Return STRICTLY the complete "
+                              "corrected JSON only. No other text.")
+                result = parse_translation(call(correction), lines,
+                                           mode, total, target_sec)
+                result.setdefault("log", []).append(
+                    "Long Recap စစ်ဆေးမှုမအောင်လို့ Gemini ကို "
+                    "အလိုအလျောက် ပြင်စာ ပို့ထားပါတယ်။")
+            if not result.get("ending_included"):
                 raise RuntimeError(
                     "Gemini က ဇာတ်သိမ်း (payoff) မပါဘဲ ပြန်ပေးနေလို့ "
                     "ရပ်ထားပါတယ် — Manual နဲ့ 🔧 Fix ပြင်စာ ပို့ပြီး "
                     "ပြန်တောင်းပါ။")
-            fixed["log"].append(
-                "ဇာတ်သိမ်း မပါလို့ Gemini ကို အလိုအလျောက် ပြင်စာ "
-                "ပို့ပြီး ဇာတ်သိမ်း ပါလာပါတယ်။")
-            return fixed
+            if result.get("too_condensed"):
+                raise RuntimeError(
+                    "Gemini က အရမ်းချုံ့လွန်းတဲ့ Recap ပဲ ပြန်ပေးနေလို့ "
+                    f"(အသံခန့်မှန်း {result.get('est_narration_sec')}s) "
+                    "ရပ်ထားပါတယ် — Manual နဲ့ 🔧 Fix ပြင်စာ ပို့ပြီး "
+                    "ဇာတ်ကွက် ချဲ့ခိုင်းပါ။")
         return result
     except _CountMismatch as first:
         correction = (prompt + f"\n\nCORRECTION: your previous reply had "
@@ -5014,6 +5056,14 @@ async def submit_translation(job_id: str, payload: dict):
     except RuntimeError as e:
         set_job(job_id, status="awaiting_translation")
         raise HTTPException(400, str(e) + " JSON ပုံစံ မှန်မမှန် စစ်ပါ။")
+    if ((ctx.get("opts") or {}).get("mode") == "long"
+            and (narration.get("too_condensed")
+                 or not narration.get("ending_included", True))):
+        set_job(job_id, status="awaiting_translation")
+        raise HTTPException(
+            400, (narration.get("warning") or
+                  "Long Recap မပြည့်စုံပါ") +
+            " — 🔧 Fix ပြင်စာ Gemini ကို ပို့ပြီး JSON အသစ် ပြန်ထည့်ပါ။")
     set_job(job_id, status="running", step_label="ဘာသာပြန် ရပြီ — ဆက်လုပ်နေဆဲ")
     threading.Thread(target=_finish_job, args=(job_id, narration),
                      daemon=True).start()
