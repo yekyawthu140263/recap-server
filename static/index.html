@@ -359,7 +359,7 @@ input[type=range]{accent-color:#4f46e5}
 .drop{padding:26px 12px;border-radius:16px}.drop b{font-size:18px}.up{width:48px;height:48px;border-radius:14px;font-size:24px}
 .cropbar .pill{padding:8px 4px;font-size:13px}
 @media(max-width:420px){.tabs button{font-size:12.5px}.mode b{font-size:12.5px}.voicewrap{max-height:200px}}
-.titleprev{position:absolute;z-index:12;left:50%;top:14%;transform:translate(-50%,0);max-width:92%;color:#ffff00;font-weight:800;text-align:center;line-height:1.25;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;padding:8px 14px;min-height:44px;display:flex;align-items:center;justify-content:center;border:1.5px dashed rgba(255,255,0,.85);border-radius:10px;background:rgba(0,0,0,.28);text-shadow:2px 2px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
+.titleprev{position:absolute;z-index:12;left:50%;top:14%;transform:translate(-50%,0);max-width:92%;color:#ffff00;font-weight:800;text-align:center;line-height:1.25;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;padding:0 14px;min-height:44px;display:flex;align-items:flex-start;justify-content:center;border:1.5px dashed rgba(255,255,0,.85);border-radius:10px;background:rgba(0,0,0,.28);text-shadow:2px 2px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}
 .subbox{white-space:normal;overflow:visible;text-overflow:clip;max-width:92%;line-height:1.35}
 .textprev{background:#111827;border-radius:14px;padding:18px 10px;margin:10px 0;text-align:center;overflow:hidden}
 .textprev .tp-title{color:#ffff00;font-weight:800;line-height:1.25;text-shadow:2px 2px 0 #000}
@@ -915,7 +915,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-0100</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-0200</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1601,7 +1601,8 @@ function syncTitlePrev(){const el=$('titlePrev');if(!el)return;
 const pw=($('phone').clientWidth||260);
 el.style.left=(state.title_pos.x*100)+'%';el.style.top=(state.title_pos.y*100)+'%';
 el.style.transform='translate(-50%,0)';
-el.style.fontSize=Math.max(10,Math.round($('title_size').value*pw/1080*10)/10)+'px';
+const _ar2=($('phone').clientHeight?pw/$('phone').clientHeight:9/16);
+el.style.fontSize=Math.max(10,Math.round($('title_size').value*pw/1080*Math.min(1,1/_ar2)*10)/10)+'px';
 const fontMap={a13:'"A13_WenYoe","Noto Sans Myanmar",sans-serif','myanmar-black':'"Myanmar Black","Noto Sans Myanmar",sans-serif','serif-regular':'"Noto Serif Myanmar",serif','serif-bold':'"Noto Serif Myanmar",serif'};
 el.style.fontFamily=customFontFamily?('"'+customFontFamily+'","Noto Sans Myanmar",sans-serif'):(fontMap[$('sub_font').value]||'"Noto Sans Myanmar",sans-serif');
 const tt=$('tpTitle');if(tt){tt.style.fontSize=Math.max(14,Math.round($('title_size').value*0.5))+'px';
@@ -1735,7 +1736,7 @@ ph.classList.toggle('blurbg',blurBg);syncBlurBgSrc();
 [v,im,$('pvBg'),$('pvFrameBg')].forEach(el=>{if(el){el.style.left='';el.style.top='';el.style.width='';el.style.height='';el.style.right='';el.style.bottom='';el.style.clipPath='';el.style.transform='';}});
 const _ar=state.cropMode?(srcW&&srcH?srcW/srcH:16/9):({'9:16':9/16,'3:4':3/4,'1:1':1,'4:5':4/5,'16:9':16/9}[state.ratio]||(srcW&&srcH?srcW/srcH:9/16));
 ph.style.width=state.cropMode?('min(86vw,'+Math.round(52*_ar*10)/10+'vh,420px)'):
-'min(100%,'+Math.round(62*_ar*10)/10+'vh,'+(state.ratio==='16:9'?'620px':'360px')+')';
+'min(100%,'+Math.round(54*_ar*10)/10+'vh,'+(state.ratio==='16:9'?'620px':'360px')+')';
 ph.style.maxHeight=state.cropMode?'52vh':'';
 if(state.cropMode){ // ENTIRE original frame, contain, no clipping
 ph.style.aspectRatio=''; // CSS var --src-aspect takes over
