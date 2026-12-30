@@ -915,7 +915,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-0900</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1000</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -3811,6 +3811,8 @@ async function startPhoneRender(job){
     if(plan.original_audio){
       phoneProgress(86,'🎙 မူရင်းအသံ သုံးမယ် (Subtitle Mode)…');
       audioBlob=srcBlob;
+    }else if(window.__ysNarrationBlob){
+      audioBlob=window.__ysNarrationBlob;window.__ysNarrationBlob=null;
     }else{
       phoneProgress(86,'🎙 Narration အသံ ယူနေဆဲ…');
       const ar=await fetch(plan.audio_url);
@@ -3844,8 +3846,9 @@ async function startPhoneRender(job){
     const tmp=document.createElement('canvas');tmp.width=W;tmp.height=H;
     const tctx=tmp.getContext('2d');
     const o=plan.options;
-    const drawFrame=(piece,local)=>{
-      const sw=srcVideo.videoWidth,sh=srcVideo.videoHeight;
+    const drawFrame=(piece,local,drawable,dw0,dh0)=>{
+      const _src=drawable||srcVideo;
+      const sw=dw0||_src.videoWidth||_src.width,sh=dh0||_src.videoHeight||_src.height;
       let sx=0,sy=0,scw=sw,sch=sh;
       if(o.crop_w>0&&o.crop_h>0){ // crop region first, then blur-bg contain / crop cover
         sx=o.crop_x*sw;sy=o.crop_y*sh;scw=o.crop_w*sw;sch=o.crop_h*sh;
@@ -3860,7 +3863,7 @@ async function startPhoneRender(job){
         const dw=scw*scale*zoom,dh=sch*scale*zoom;
         ctx.save();ctx.filter=filter;
         if(o.hflip){ctx.translate(W,0);ctx.scale(-1,1);}
-        ctx.drawImage(srcVideo,sx,sy,scw,sch,(W-dw)/2,(H-dh)/2,dw,dh);
+        ctx.drawImage(_src,sx,sy,scw,sch,(W-dw)/2,(H-dh)/2,dw,dh);
         ctx.restore();
       };
       if(o.fit==='blur'){
@@ -4009,67 +4012,95 @@ async function startPhoneRender(job){
     }catch(e){delete vCfg.hardwareAcceleration;}
     vEncoder.configure(vCfg);
     const totalFrames=ysFrameCount(plan.total_out,FPS);
-    // v2300 SPEED: play the source through ONCE at up to 4x and grab
-    // frames as they arrive (srcT is monotonic). The old code seeked
-    // for EVERY frame — each seek re-decodes from a keyframe, which
-    // made a 1-min video take ~10 min. Seek only for jumps/backwards
-    // or when playback is unavailable (fallback = old behaviour).
-    let playMode=false;
-    try{
-      const m0=ysMapFrame(plan.pieces,0);
-      await seekVideo(srcVideo,Math.min(m0.srcT,
-        Math.max(0,(srcVideo.duration||m0.srcT)-0.05)));
-      srcVideo.playbackRate=4;
-      await srcVideo.play();playMode=true;
-    }catch(e){playMode=false;}
-    const waitSrc=async(target)=>{
-      // wait until playback reaches target (pause if far ahead)
-      while(srcVideo.currentTime<target-0.005){
-        if(phoneRenderCancel)throw new Error('__cancelled__');
-        if(srcVideo.paused){try{await srcVideo.play();}catch(e){break;}}
-        await new Promise(r=>setTimeout(r,4));
-      }
-    };
-    for(let i=0;i<totalFrames;i++){
+    /* v1000 SPEED (user: 10min video, 30min not done): the old loop
+       paused + seeked for EVERY output frame when >0.02s off — each
+       seek re-decodes from a keyframe, ~14k seeks for 10min = the
+       30min crawl. Now: Mediabunny CanvasSink decodes the source
+       SEQUENTIALLY (hardware WebCodecs, no seeks) piece by piece;
+       each output frame draws the latest decoded sample. Fallback
+       play-through never seeks per frame either (jump/back only). */
+    const _t0=Date.now();let _etaShown=0;
+    const encodeFrame=async(i,piece,local,drawable,dw0,dh0)=>{
       if(phoneRenderCancel)throw new Error('__cancelled__');
       if(encErr)throw encErr;
-      const outT=i/FPS;
-      const m=ysMapFrame(plan.pieces,outT);
-      const _st=Math.min(m.srcT,Math.max(0,(srcVideo.duration||m.srcT)-0.05));
-      if(playMode&&_st>=srcVideo.currentTime-0.05){
-        // rate follows piece speed so gaps don't stall capture
-        const rate=Math.max(1,Math.min(4,(m.piece&&m.piece.speed||1)*2));
-        if(Math.abs(srcVideo.playbackRate-rate)>0.1)
-          srcVideo.playbackRate=rate;
-        if(_st>srcVideo.currentTime+0.6){
-          // big jump (trimmed gap): seek instead of playing through
-          srcVideo.pause();await seekVideo(srcVideo,_st);
-          try{await srcVideo.play();}catch(e){playMode=false;}
-        }else await waitSrc(_st);
-        // v2400 exact frame: playback kept running during draw/encode,
-        // so the captured frame was AHEAD of the mapped source time
-        // (picture ahead of narration, worse when encode queued).
-        // Pause at the target; if it overshot, seek back exactly.
-        srcVideo.pause();
-        if(srcVideo.currentTime>_st+0.02||srcVideo.currentTime<_st-0.02)
-          await seekVideo(srcVideo,_st);
-      }else if(Math.abs(srcVideo.currentTime-_st)>0.02){
-        if(playMode)srcVideo.pause();
-        await seekVideo(srcVideo,_st);
-        if(playMode){try{await srcVideo.play();}catch(e){playMode=false;}}
-      }
-      drawFrame(m.piece,m.local);
-      if(playMode&&i<totalFrames-1){try{srcVideo.play();}catch(e){}}
+      drawFrame(piece,local,drawable,dw0,dh0);
       const frame=new VideoFrame(canvas,{
-        timestamp:Math.round(outT*1e6),duration:Math.round(1e6/FPS)});
-      vEncoder.encode(frame,{keyFrame:i%(FPS*2)===0});
+        timestamp:Math.round(i/FPS*1e6),duration:Math.round(1e6/FPS)});
+      vEncoder.encode(frame,{keyFrame:i%(FPS*2)===0});_etaShown=i+1;
       frame.close();
       while(vEncoder.encodeQueueSize>8)
-        await new Promise(r=>setTimeout(r,10));
-      if(i%15===0||i===totalFrames-1){
-        const pct=86+Math.round(i/totalFrames*12);
-        phoneProgress(pct,'Fast render (hardware) — သင့် Hardware မှာ ထုတ်နေပါတယ် '+
-          Math.round(i/totalFrames*100)+'%');
+        await new Promise(r=>setTimeout(r,5));
+      if(i%30===0||i===totalFrames-1){
+        const el=(Date.now()-_t0)/1000,fpsNow=i>0?i/Math.max(0.1,el):0;
+        const eta=fpsNow>0?Math.round((totalFrames-i)/fpsNow):0;
+        phoneProgress(86+Math.round(i/totalFrames*12),
+          'Fast render — '+Math.round(i/totalFrames*100)+'% · '+
+          Math.floor(el/60)+':'+String(Math.floor(el%60)).padStart(2,'0')+
+          ' ကြာပြီး'+(eta?' · ကျန် ~'+Math.ceil(eta/60)+' မိနစ်':''));
+      }
+    };
+    let sinkOk=false;
+    try{
+      if(MB.CanvasSink&&MB.Input&&srcBlob){
+        const input=new MB.Input({formats:MB.ALL_FORMATS,
+          source:new MB.BlobSource(srcBlob)});
+        const vtrack=await input.getPrimaryVideoTrack();
+        if(vtrack&&(!vtrack.canDecode||await vtrack.canDecode())){
+          const sink=new MB.CanvasSink(vtrack,{poolSize:3});
+          sinkOk=true;
+          let fi=0;
+          for(const pc of plan.pieces){
+            const nF=Math.max(0,Math.round((pc.out_start+pc.out_dur)*FPS)-fi);
+            if(!nF)continue;
+            const srcDur=Math.max(0.05,pc.end-pc.start);
+            const it=sink.canvases(Math.max(0,pc.start),
+              pc.start+srcDur+1)[Symbol.asyncIterator]();
+            let cur=null,nxt=await it.next();
+            for(let k=0;k<nF&&fi<totalFrames;k++,fi++){
+              const local=k/FPS;
+              const srcT=pc.start+Math.min(srcDur,local*(pc.speed||1));
+              while(!nxt.done&&nxt.value.timestamp<=srcT){
+                cur=nxt.value;nxt=await it.next();}
+              if(!cur&&!nxt.done){cur=nxt.value;nxt=await it.next();}
+              if(!cur)throw new Error('decode-empty');
+              await encodeFrame(fi,pc,local,cur.canvas,
+                cur.canvas.width,cur.canvas.height);
+            }
+            try{if(it.return)await it.return();}catch(e){}
+          }
+          while(fi<totalFrames){const last=plan.pieces[plan.pieces.length-1];
+            await encodeFrame(fi,last,last.out_dur);fi++;}
+        }
+      }
+    }catch(e){
+      if(e&&e.message==='__cancelled__')throw e;
+      sinkOk=false; /* fall through to play-through below only if
+                       nothing encoded yet; else server fallback */
+      if(vEncoder.encodeQueueSize>0||_etaShown)throw e;
+    }
+    if(!sinkOk){
+      /* Play-through fallback: NO per-frame seek. Play at piece
+         speed, draw nearest frame; seek only on big jump/back. */
+      try{await seekVideo(srcVideo,Math.min(plan.pieces[0].start,
+        Math.max(0,(srcVideo.duration||1)-0.05)));}catch(e){}
+      srcVideo.muted=true;
+      try{await srcVideo.play();}catch(e){}
+      for(let i=0;i<totalFrames;i++){
+        const m=ysMapFrame(plan.pieces,i/FPS);
+        const _st=Math.min(m.srcT,Math.max(0,(srcVideo.duration||m.srcT)-0.05));
+        if(_st<srcVideo.currentTime-0.75||_st>srcVideo.currentTime+1.5){
+          srcVideo.pause();await seekVideo(srcVideo,_st);
+          try{await srcVideo.play();}catch(e){}
+        }else{
+          const rate=Math.max(0.5,Math.min(4,(m.piece.speed||1)));
+          if(Math.abs(srcVideo.playbackRate-rate)>0.1)
+            srcVideo.playbackRate=rate;
+          let guard=0;
+          while(srcVideo.currentTime<_st-0.04&&guard++<200){
+            if(srcVideo.paused){try{await srcVideo.play();}catch(e){break;}}
+            await new Promise(r=>setTimeout(r,4));}
+        }
+        await encodeFrame(i,m.piece,m.local);
       }
     }
     try{srcVideo.pause();}catch(e){}
@@ -5201,6 +5232,39 @@ async function pfTranscribeChunk(chunk,ci,total,t0,aKey){
   }
   throw lastErr||new Error(pfDiag('Transcript',0,''));
 }
+
+async function ysPhoneMixNarration(plan,lines,t0){
+  /* v1000: narration mix ON PHONE (was ~150 sequential ffmpeg spawns
+     on 0.1-CPU server). Fetch line wavs parallel, OfflineAudioContext
+     place each at its piece out_start, render WAV blob. */
+  pfStep(78,'sync','🎙 အသံတွေ ဖုန်းမှာ ပေါင်းနေဆဲ…',t0);
+  const speak=plan.pieces.filter(p=>p.kind==='speak');
+  const urls=lines.map(l=>l.audio_url).filter(Boolean);
+  if(urls.length<speak.length)throw new Error('audio_url missing');
+  const AC=window.AudioContext||window.webkitAudioContext;
+  const ac=new AC({sampleRate:48000});
+  const bufs=new Array(urls.length);let idx=0;
+  await Promise.all(Array.from({length:Math.min(6,urls.length)},async()=>{
+    while(idx<urls.length){const i=idx++;
+      const r=await fetch(urls[i]);if(!r.ok)throw new Error('voice fetch');
+      bufs[i]=await ac.decodeAudioData(await r.arrayBuffer());}}));
+  const sr=48000,total=Math.ceil(plan.total_out*sr);
+  const out=new Float32Array(total);
+  speak.forEach((pc,i)=>{const b=bufs[i];if(!b)return;
+    const ch=b.getChannelData(0),o0=Math.round(pc.out_start*sr);
+    const n=Math.min(ch.length,Math.round((pc.audio_dur||pc.out_dur)*sr));
+    for(let j=0;j<n&&o0+j<total;j++)out[o0+j]+=ch[j];});
+  try{await ac.close();}catch(e){}
+  const wav=new DataView(new ArrayBuffer(44+total*2));
+  const ws=(o,t)=>{for(let i=0;i<t.length;i++)wav.setUint8(o+i,t.charCodeAt(i));};
+  ws(0,'RIFF');wav.setUint32(4,36+total*2,true);ws(8,'WAVEfmt ');
+  wav.setUint32(16,16,true);wav.setUint16(20,1,true);wav.setUint16(22,1,true);
+  wav.setUint32(24,sr,true);wav.setUint32(28,sr*2,true);wav.setUint16(32,2,true);
+  wav.setUint16(34,16,true);ws(36,'data');wav.setUint32(40,total*2,true);
+  for(let i=0;i<total;i++)wav.setInt16(44+i*2,
+    Math.max(-32768,Math.min(32767,Math.round(out[i]*32767))),true);
+  return new Blob([wav.buffer],{type:'audio/wav'});
+}
 async function phoneFirstFlow(file){
   currentJob='';
   window.__ysPhoneUsageId='phone-'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
@@ -5334,9 +5398,11 @@ async function phoneFirstFlow(file){
   pfStep(55,'voice',(_cloneVoice?'🎙 Clone အသံထုတ်နေဆဲ… ':'🎙 အသံထုတ်နေဆဲ… ')+'0/'+voiceTotal+' ကြောင်း',t0);
   const ttsByIdx={};let pending=narration.segments.map((sg,idx)=>({...sg,index:idx}));
   for(let round=0;pending.length&&round<6;round++){
-   const nextPending=[];
+   const nextPending=[];const _batches=[];
    for(let i=0;i<pending.length;){
-    let batch;if(_cloneVoice){batch=[];let _n=0;while(i<pending.length&&_n<3200){batch.push(pending[i]);_n+=(pending[i].text||'').length;i++;}}else{batch=pending.slice(i,i+8);i+=8;}
+    let batch;if(_cloneVoice){batch=[];let _n=0;while(i<pending.length&&_n<3200){batch.push(pending[i]);_n+=(pending[i].text||'').length;i++;}}else{batch=pending.slice(i,i+16);i+=16;}
+    _batches.push(batch);}
+   let _bi=0;const _runBatch=async()=>{while(_bi<_batches.length){const batch=_batches[_bi++];
     let got=null;
     for(let attempt=0;attempt<3&&!got;attempt++){
       const ctrl=new AbortController();
@@ -5369,7 +5435,7 @@ async function phoneFirstFlow(file){
     pfStep(55+Math.round(voiceDone/voiceTotal*15),'voice',
       '🎙 အသံထုတ်နေဆဲ… '+voiceDone+'/'+voiceTotal+' ကြောင်း'+
       (voiceDone<voiceTotal?' · ကျန်ခန့်မှန်း ~'+eta+' စက္ကန့်':' ✅'),t0);
-   }
+   }};await Promise.all(Array.from({length:Math.min(3,_batches.length)},_runBatch));
    pending=nextPending;
    if(pending.length)pfStep(55+Math.round(voiceDone/voiceTotal*15),'voice',
      '🎙 အသံထုတ်နေဆဲ… '+voiceDone+'/'+voiceTotal+' ကြောင်း · ကျန်တဲ့ '+pending.length+' ကြောင်း ပြန်ကြိုးစားနေဆဲ…',t0);
@@ -5387,10 +5453,11 @@ async function phoneFirstFlow(file){
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({job_id:currentJob,pieces:pieces,
       title:narration.title,caption:narration.caption,
-      hashtags:narration.hashtags,options:opts,
+      hashtags:narration.hashtags,options:opts,phone_mix:true,
       src_w:dims.w,src_h:dims.h})});
   const pd=await pr.json().catch(()=>({}));
   if(!pr.ok)throw new Error(pd.detail||'Sync plan မရပါ');
+  try{window.__ysNarrationBlob=await ysPhoneMixNarration(pd.job.plan,ttsLines,t0);}catch(e){window.__ysNarrationBlob=null;}
   pfStep(83,'render','Fast render (hardware) — သင့် Hardware မှာ ထုတ်နေပါတယ်',t0,
     'အခုထိ '+fmtDur((Date.now()-t0)/1000));
   await startPhoneRender(pd.job);
@@ -5434,7 +5501,7 @@ $('go').onclick=async()=>{
   let file=getVideoFile();
   const _large=window.__ysOriginalFile&&
     ((videoDur||0)>900||window.__ysOriginalFile.size>100*1024*1024);
-  if(window.__ysOriginalFile&&window.__ysOriginalFile.size>200*1024*1024&&!downloadId){
+  if(window.__ysOriginalFile&&window.__ysOriginalFile.size>200*1024*1024&&!downloadId&&renderModeChoice!=='phone'){
     /* v0700: pick-time chunk upload (restored path) — wait for it
        with Step 1 progress, then proven server flow. */
     $('go').disabled=true;$('err').style.display='none';
