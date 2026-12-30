@@ -55,7 +55,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-30-0800"
+VERSION = "v2026-12-30-0900"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1307,7 +1307,7 @@ def _offset_segments(segments, offset: float) -> list[dict]:
     return out
 
 
-def transcribe(wav: Path, progress_cb=None) -> list[dict]:
+def transcribe(wav: Path, progress_cb=None, source_language: str = "auto") -> list[dict]:
     """Return [{start, end, text}] with timestamps (VAD-filtered).
 
     OOM-safe on Render free (512 MB): audio is split into 60s chunks and
@@ -1330,12 +1330,19 @@ def transcribe(wav: Path, progress_cb=None) -> list[dict]:
                 progress_cb(i, m["end"])
         return mock
     model = _get_whisper_model()
+    # v0900 transcript quality: tiny Whisper auto-detecting language
+    # separately on every 60s chunk garbled Chinese drama badly.
+    # Honour the chosen source language; on auto, detect ONCE on the
+    # first chunk and reuse it for the whole video.
+    lang = source_language if source_language in ("zh", "en") else None
     out: list[dict] = []
     try:
         for offset, chunk in _split_wav_chunks(wav):
             try:
                 segments, _info = model.transcribe(
-                    str(chunk), beam_size=1, best_of=1, vad_filter=True,
+                    str(chunk), beam_size=2, best_of=2, vad_filter=True,
+                    language=lang,
+                    initial_prompt=("以下是普通话电视剧对白。" if lang == "zh" else None),
                     # speech_pad_ms default is 400: segment boundaries sat
                     # 0.4s into the silence either side, so narration
                     # started before the actor spoke. 100ms pad + word
@@ -1371,6 +1378,8 @@ def transcribe(wav: Path, progress_cb=None) -> list[dict]:
                                 (" ", "。", "，")) else " ") + wt
                     if cur:
                         local.append(cur)
+                if lang is None and getattr(_info, "language", None):
+                    lang = _info.language
                 del segments, _info
             finally:
                 if chunk != wav:
@@ -1698,6 +1707,17 @@ def _long_blocks(lines: list[dict], total: float = 0.0,
     return blocks
 
 
+def _long_aim(total: float) -> tuple[int,int,int]:
+    """Realistic narration target (v0900): ~1/3 up to 30min, then
+    tapering — 1h->~750s, 2h->~1050s. Demanding 1/3 of 2h (40min,
+    ~41k Burmese chars) in ONE Gemini JSON always failed/truncated.
+    Hard minimum = 70% of aim (24:49 -> aim 496, min 347: the user's
+    real 360s reply passes; the old 372 hard line rejected it by 3%)."""
+    total=float(total or 0)
+    aim=int(total/3) if total<=1800 else int(min(1050,600+(total-1800)/12))
+    return aim,int(aim*0.70),int(aim*1.25)
+
+
 def build_long_prompt(lines: list[dict], total: float = 0.0,
                       target_sec: int = 360, source_language: str = "auto",
                       output_language: str = "my") -> str:
@@ -1730,8 +1750,7 @@ def build_long_prompt(lines: list[dict], total: float = 0.0,
     fin_lo = final_ids[0] if final_ids else max(1, last_id - 20)
     fin_hi = final_ids[-1] if final_ids else last_id
     end_min = int(total * 0.92)
-    aim = int(total / 3)  # ~1/3 ratio: 24min -> ~8min recap
-    aim_lo, aim_hi = int(total * 0.25), int(total * 0.40)
+    aim, aim_lo, aim_hi = _long_aim(total)
     seg_min = max(15, min(50, round(aim / 20))) if aim else 15
     q = [int(total * f) for f in (0.25, 0.5, 0.75)]
     lang = ("natural spoken English (English only)"
@@ -1740,7 +1759,7 @@ def build_long_prompt(lines: list[dict], total: float = 0.0,
             "no phonetic guides), modern colloquial storytelling, "
             "soften sentence endings with \u1015\u102b (pa) where it fits, "
             "never end sentences with \u101b\u103e\u1004\u103a (shin)")
-    return f"""You are a professional long-video Story Recap writer. Read the WHOLE transcript below (video length {total:.0f} seconds; each block shows its timestamp range AND transcript ID range) from start to end, understand the full story and its meaning, then condense it into an engaging story recap spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice. TARGET LENGTH ~1/3 OF THE ORIGINAL: aim for about {aim} seconds of narration (acceptable {aim_lo}-{aim_hi} seconds; e.g. a 24-minute video becomes about an 8-minute recap, NEVER only 3 minutes). Total narration characters about {aim * 17} (at ~17 chars/sec), HARD MINIMUM {aim_lo * 17} characters, using at least {seg_min} segments. COUNT your total narration characters before answering: below {aim_lo * 17} characters (under {aim_lo} seconds, 25% of the original) is REJECTED automatically — expand the middle beats (dialogue retold, emotion, cause and consequence) until you pass the minimum; never pad with filler or repeat. Most segments carry 250-450 narration characters over a 15-45 second scene; a segment under 150 characters is too thin unless it is a short iconic beat. Completeness and the ending still outrank the target. Condense only repetitive/irrelevant material.
+    return f"""You are a professional long-video Story Recap writer. Read the WHOLE transcript below (video length {total:.0f} seconds; each block shows its timestamp range AND transcript ID range) from start to end, understand the full story and its meaning, then condense it into an engaging story recap spoken at ONE fixed natural speed; each chosen video segment will be adjusted to match the voice. TARGET LENGTH: aim for about {aim} seconds of narration (acceptable {aim_lo}-{aim_hi} seconds; about 1/3 for videos up to 30 minutes — a 24-minute video becomes about an 8-minute recap, NEVER only 3 minutes; longer videos taper so one reply can hold it). Total narration characters about {aim * 17} (at ~17 chars/sec), HARD MINIMUM {aim_lo * 17} characters, using at least {seg_min} segments. COUNT your total narration characters before answering: below {aim_lo * 17} characters is REJECTED automatically — expand the middle beats (dialogue retold, emotion, cause and consequence) until you pass the minimum; never pad with filler or repeat. Most segments carry 180-380 narration characters over a 10-35 second scene; a segment under 120 characters is too thin unless it is a short iconic beat. Completeness and the ending still outrank the target. Condense only repetitive/irrelevant material.
 
 STORY STRUCTURE (three acts, in this order, chronological):
 1. HOOK (act "hook", FIRST segment): do NOT start by retelling the story from its beginning. Start AT THE TURNING POINT: anchor this first segment to the strongest turning-point scene in the story (usually 40-80% through, never the final payoff) and open INSIDE that scene in the first 5 seconds — show the moment as it happens (who is there, what they are doing), then ask ONE natural question to the viewer, e.g. "အခန်းထဲမှာ လူတွေအကုန် စုံနေတဲ့အချိန် ဇနီးက မျက်ရည်ကျပြီး တောင်းပန်နေတာကို မြင်လိုက်ရရင် ခင်ဗျား ဘာလုပ်မလဲ။" Scene-first openings like this are the liked style — never replace them with a forced formula of [how long/relationship] + [betrayal/secret] + [question], and never open with advertising-style shouting. Hook narration 180-300 characters, teasing without revealing the outcome. The SECOND segment then rewinds to the beginning (setup) with a bridge like "ဒါပေမဲ့ ဒီလိုဖြစ်လာဖို့ အစက ဒီလိုပါ" and the rest runs chronological; the hook scene may appear again later in its proper place, then narrated with its cause. Only the hook may be out of chronological order.
@@ -1754,7 +1773,7 @@ CONNECTED STORY, NOT SCENES: between chosen scenes the video is CUT, so the narr
 
 WRITING STYLE: narration in {lang}. Medium flowing sentences at a steady storytelling pace (clauses joined with -ပြီး / -လို့ / -တော့ / -ဆိုပြီး), not chopped fragments and not one endless fast chain. တာပေါ့ only as an occasional landing on a reveal. Connectors varied and natural (see above), never forced into every segment. Few names: hero's name only, everyone else by role label (သူ့ရည်းစားဟောင်း၊ ဂိုဏ်းချုပ်ကြီး). Turn dialogue into story narration — retell what characters said as part of the story, do NOT directly translate line by line; quote directly only one short iconic line if truly needed. Never invent facts not in the transcript. {_STYLE_MY}
 
-EXACT SYNC (no early, no late): choose at least {seg_min} segments (more if completeness needs it), chronological after the hook, never overlapping (the hook scene may repeat later), each 6-60 seconds — HARD MAXIMUM 60 seconds per segment: split any longer scene into two segments, never return a segment over 60s. Each segment MUST give start_id and end_id = the transcript IDs whose action the narration describes, plus start/end = those IDs' timestamps. Narration of a segment contains ONLY what happens inside its own IDs — never preview the next scene, never repeat the previous one. Narration length per segment: about (end-start) x 14 to x 19 characters (spoken at ~17 chars/sec), so the fixed-speed voice starts and ends with that exact action. Total narration about {aim * 17} characters (~{aim} seconds, acceptable {aim_lo}-{aim_hi}s).
+EXACT SYNC (no early, no late): choose at least {seg_min} segments (more if completeness needs it), chronological after the hook, never overlapping (the hook scene may repeat later), each 6-60 seconds — HARD MAXIMUM 60 seconds per segment: split any longer scene into two segments, never return a segment over 60s. Each segment MUST give start_id and end_id = the transcript IDs whose action the narration describes, plus start/end = those IDs' timestamps. Narration of a segment contains ONLY what happens inside its own IDs — never preview the next scene, never repeat the previous one. Narration length per segment: about (end-start) x 9 to x 17 characters — pick a scene length close to the narration (10-35s scenes work best); the video retimes to the fixed-speed voice, so a scene somewhat longer than the narration is fine and normal in a recap. Total narration about {aim * 17} characters (~{aim} seconds, acceptable {aim_lo}-{aim_hi}s).
 
 Also write post details: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE curiosity line, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp.
 Return STRICTLY JSON {{"segments": [{{"act": "hook", "start_id": 1, "end_id": 8, "start": 0, "end": 20, "narration": "..."}}, {{"act": "payoff", "start_id": {fin_lo}, "end_id": {fin_hi}, "start": {max(0, int(total) - 30)}, "end": {int(total)}, "narration": "...ending..."}}], "ending_included": true, "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
@@ -1764,8 +1783,8 @@ Transcript:
 
 FINAL SELF-CHECK before you answer (fix silently, then output JSON only):
 1. Last segment act is "payoff", start_id/end_id inside {fin_lo}-{fin_hi}, end >= {end_min} seconds, narration tells climax + how the story ENDS.
-2. COUNT total narration characters: about {aim * 17}, HARD MINIMUM {aim_lo * 17} characters ({aim_lo}-{aim_hi}s acceptable, ~1/3 of the original — under {aim_lo}s is auto-rejected as too condensed, expand beats before answering), at least {seg_min} segments, most segments 250-450 characters, hook 180-300 characters opening inside the turning-point scene + one natural viewer question (scene-first is good, no forced formula), at least 3 payoff segments totalling 15%+ of narration explaining WHY the ending decision happens, most segments connected with varied natural connectors (not forced into every segment), and the hook starts at a turning point, not the story beginning. Segments cover all four quarters 0-{q[0]} / {q[0]}-{q[1]} / {q[1]}-{q[2]} / {q[2]}-{total:.0f}s, at least 3 starting in each; none over 60s; chronological, no overlap.
-3. Every start/end is in SECONDS (payoff end near {total:.0f}, not {total/60:.0f}); narration chars about (end-start) x 14-19.
+2. COUNT total narration characters: about {aim * 17}, HARD MINIMUM {aim_lo * 17} characters ({aim_lo}-{aim_hi}s acceptable — under {aim_lo}s is auto-rejected as too condensed, expand beats before answering), at least {seg_min} segments, most segments 180-380 characters, hook 180-300 characters opening inside the turning-point scene + one natural viewer question (scene-first is good, no forced formula), at least 3 payoff segments totalling 15%+ of narration explaining WHY the ending decision happens, most segments connected with varied natural connectors (not forced into every segment), and the hook starts at a turning point, not the story beginning. Segments cover all four quarters 0-{q[0]} / {q[0]}-{q[1]} / {q[1]}-{q[2]} / {q[2]}-{total:.0f}s, at least 3 starting in each; none over 60s; chronological, no overlap.
+3. Every start/end is in SECONDS (payoff end near {total:.0f}, not {total/60:.0f}); narration chars about (end-start) x 9-17.
 4. Style: no bookish သည်/၏/ဖြစ်သည် endings anywhere; every segment sounds like a calm storyteller speaking aloud — medium flowing sentences, reveals step by step, ပါ softening where natural, တာပေါ့ only occasionally, no forced hook formula.
 5. "ending_included": true only if check 1 truly passes. If any check fails, rewrite the segments — do not output the failing JSON."""
 
@@ -1865,56 +1884,52 @@ def parse_long_recap(content: str, total: float = 0.0,
         raise RuntimeError("Long Recap segment အနည်းဆုံး ၃ ခု လိုပါတယ် — JSON ပြန်စစ်ပါ။")
     for i, sg in enumerate(out, 1):
         sg["id"] = i
-    est = sum(len(sg["text"]) for sg in out) / 17.0
-    target = min(900, max(180, int(target_sec or 360)))
-    warnings: list[str] = []
-    acts = [sg["act"] for sg in out if sg["act"]]
-    has_payoff = "payoff" in acts
+    # v0900 act/payoff AUTO-FILL: Gemini routinely omits "act" on half
+    # the segments (user screenshot: 14/28 missing, no payoff label)
+    # while the story itself is complete. Labels are inferable from
+    # position/time — never reject a good JSON over a missing label.
+    # Ending is judged by WHERE the last segment ends, not by labels.
     last_end = out[-1]["end"]
-    ending_ok = bool(data.get("ending_included")) or has_payoff
-    if total > 0 and last_end < total * 0.88:
-        ending_ok = False
+    ending_ok = bool(total <= 0 or last_end >= total * 0.85)
+    out[0]["act"] = "hook"
+    for i, sg in enumerate(out):
+        if i == 0:
+            continue
+        if ending_ok and i >= len(out) - 3:
+            sg["act"] = "payoff"
+        elif sg["act"] not in ("setup", "turning"):
+            sg["act"] = "setup" if (total and sg["start"] < total * 0.45) else "turning"
+    est = sum(len(sg["text"]) for sg in out) / 17.0
+    aim, aim_lo, aim_hi = _long_aim(total)
+    warnings: list[str] = []
+    if not ending_ok:
         warnings.append(
-            f"⚠️ ဇာတ်သိမ်း မပါသေးဘူး ထင်ပါတယ် — နောက်ဆုံး အကွက်က "
+            f"⚠️ ဇာတ်သိမ်း မပါသေးဘူး — နောက်ဆုံး အကွက်က "
             f"{last_end:.0f}s မှာပဲ ရပ်နေပြီး Video က {total:.0f}s ရှိပါတယ်။ "
             "Gemini ကို climax + ဇာတ်သိမ်း (payoff) ပါအောင် ပြန်တောင်းပါ။")
-    elif acts and not has_payoff:
-        ending_ok = False
-        warnings.append("⚠️ Payoff (climax + ဇာတ်သိမ်း) အကွက် မပါပါ — "
-                        "ဇာတ်သိမ်း ပါမပါ စစ်ပါ။")
-    if acts and out[0]["act"] != "hook":
-        warnings.append("⚠️ ပထမ အကွက်က Hook မဟုတ်ပါ — အစ ၅ စက္ကန့် "
-                        "ဆွဲဆောင်မှု ပါမပါ စစ်ပါ။")
     if len(out) < 10:
         warnings.append(f"⚠️ Long Recap အကွက် {len(out)} ခုပဲ ရှိပါတယ် — ဇာတ်ကြောင်း ပြည့်မပြည့် စစ်ပါ။")
-    too_condensed = bool(total >= 600 and est < total * 0.25)
+    too_condensed = bool(total >= 600 and est < aim_lo)
     if too_condensed:
         warnings.append(f"⛔ အရမ်းချုံ့လွန်းလို့ ဆက်လုပ်လို့ မရပါ — အသံခန့်မှန်း {est:.0f}s ပဲ ရှိပြီး "
-                        f"အနည်းဆုံး {total * 0.25:.0f}s (မူရင်း {total:.0f}s ရဲ့ ၄ ပုံ ၁ ပုံ)၊ "
-                        f"ရည်မှန်း ၃ ပုံ ၁ ပုံ (~{total/3:.0f}s) ဖြစ်ရမယ်။ "
+                        f"အနည်းဆုံး {aim_lo:.0f}s၊ ရည်မှန်း ~{aim:.0f}s ဖြစ်ရမယ်။ "
                         "🔧 Fix နဲ့ Gemini ကို ဇာတ်ကွက် ချဲ့ခိုင်းပါ။")
-    elif total >= 600 and est > total * 0.45:
+    elif total >= 600 and est > aim * 1.45:
         warnings.append(f"⚠️ Recap ရှည်လွန်းပါတယ် — အသံခန့်မှန်း {est:.0f}s၊ "
-                        f"မူရင်းရဲ့ ၃ ပုံ ၁ ပုံ (~{total/3:.0f}s) ဝန်းကျင် ချုံ့ပါ။")
-    _my = [sg for sg in out[1:] if any('\u1000' <= c <= '\u109f' for c in sg["text"])]
-    _noconn = sum(1 for sg in _my if "ဒါပေမဲ့" not in sg["text"] and "ဒါကြောင့်" not in sg["text"])
-    if _my and _noconn > len(_my) * 0.3:
-        warnings.append(f"⚠️ အကွက် {_noconn} ခုမှာ ဒါပေမဲ့/ဒါကြောင့် အဆက်အစပ် မပါပါ — "
-                        "အဲ့ဒီနောက် စာရင်းလို မဖြစ်အောင် ပြန်ရေးပါ။")
+                        f"~{aim:.0f}s ဝန်းကျင် ချုံ့ပါ။")
     payoff_segs = [sg for sg in out if sg["act"] == "payoff"]
     payoff_chars = sum(len(sg["text"]) for sg in payoff_segs)
     total_chars = sum(len(sg["text"]) for sg in out)
-    if acts and (len(payoff_segs) < 2
-                 or (total_chars and payoff_chars < total_chars * 0.12)):
+    if ending_ok and total_chars and payoff_chars < total_chars * 0.08:
         warnings.append("⚠️ Payoff အလောတကြီး ဖြစ်နေပါတယ် — အဆုံးသတ်ကို "
-                        "အကွက် ၃ ခုလောက် (climax / ဘာကြောင့် ဆုံးဖြတ်လဲ / "
-                        "နောက်ဆုံးရလဒ်) ဖြည်းဖြည်း ပြောပါ။")
-    # Sync risk: narration far longer/shorter than its anchored action
-    # would clamp video speed and drift off the picture.
+                        "ဖြည်းဖြည်း ပြောပါ။")
+    # Sync risk only when extreme (v0900): a recap scene is normally
+    # longer than its narration and the video retimes to the voice;
+    # the old 0.55 floor flagged ALL 28 of the user's segments.
     risky = sum(1 for sg in out
-                if not 0.55 <= (len(sg["text"]) / 17.0)
-                / max(1.0, sg["end"] - sg["start"]) <= 1.8)
-    if risky:
+                if not 0.18 <= (len(sg["text"]) / 17.0)
+                / max(1.0, sg["end"] - sg["start"]) <= 2.8)
+    if risky > len(out) // 2:
         warnings.append(f"⚠️ အကွက် {risky} ခုမှာ အသံနဲ့ Video အကွက် "
                         "ကြာချိန် အရမ်းကွာနေလို့ Sync လွဲနိုင်ပါတယ်။")
     warning = "\n".join(warnings)
@@ -2126,12 +2141,12 @@ def make_narration(transcript: list[dict], api_key: str, model: str,
                         f"narration is only about {est:.0f}s "
                         f"({est * 17:.0f} characters) for a {tot:.0f}s "
                         f"video — under the HARD MINIMUM "
-                        f"{tot * 0.25:.0f}s / {int(tot * 0.25) * 17} "
-                        f"characters. EXPAND to about {tot / 3:.0f}s / "
-                        f"{int(tot / 3) * 17} characters (~1/3): add "
+                        f"{_long_aim(tot)[1]:.0f}s / {_long_aim(tot)[1] * 17} "
+                        f"characters. EXPAND to about {_long_aim(tot)[0]:.0f}s / "
+                        f"{_long_aim(tot)[0] * 17} characters: add "
                         "the missing story beats, retold dialogue, "
                         "emotion and cause-effect bridges, most "
-                        "segments 250-450 characters, at least 3 "
+                        "segments 180-380 characters, at least 3 "
                         "payoff segments (climax / why the decision / "
                         "final result) totalling 15%+ of narration, "
                         "hook opening inside the turning-point scene + "
@@ -3915,9 +3930,9 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
                     log.append("Transcript: AssemblyAI သုံးပြီး (မြန်/တိကျ)။")
                 except Exception as e:
                     log.append(f"⚠️ AssemblyAI မရလို့ Whisper နဲ့ ဆက်လုပ်မယ်: {e}")
-                    transcript = transcribe(wav, progress_cb=_tx_progress)
+                    transcript = transcribe(wav, progress_cb=_tx_progress, source_language=opts.get("source_language", "auto"))
             else:
-                transcript = transcribe(wav, progress_cb=_tx_progress)
+                transcript = transcribe(wav, progress_cb=_tx_progress, source_language=opts.get("source_language", "auto"))
         finally:
             stop_hb.set()
             # Transcript done (whisper already freed): release the heavy
@@ -5387,9 +5402,9 @@ async def phone_transcribe(audio: UploadFile = File(...),
                     log.append("Transcript: AssemblyAI (server proxy)")
                 except RuntimeError as e:
                     log.append(f"⚠️ AssemblyAI မရလို့ Whisper သုံးပါတယ်: {e}")
-                    transcript = transcribe(wav)
+                    transcript = transcribe(wav, source_language=source_language)
             else:
-                transcript = transcribe(wav)
+                transcript = transcribe(wav, source_language=source_language)
                 log.append("Transcript: Whisper (server, audio only)")
             lines = merge_transcript_lines(transcript)
             off = max(0.0, float(offset_sec or 0))
