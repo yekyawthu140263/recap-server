@@ -55,7 +55,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-30-1000"
+VERSION = "v2026-12-30-1100"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1638,14 +1638,20 @@ def merge_transcript_lines(transcript: list[dict]) -> list[dict]:
     return lines
 
 
-_STYLE_MY = (
+_STYLE_MY_PRO = (
+    'WRITING STYLE (Pro Recap, DeepClip-like but storytelling): you are NOT a dialogue translator and this is NOT a direct dub — you are a third-person storyteller retelling the whole story in modern everyday spoken Burmese (စကားပြော), calm and intimate, never formal/book Burmese (no သည်/၏/ဖြစ်သည် endings), never stiff word-for-word translation. FULL LENGTH, NEVER CONDENSED: a 10-minute video stays a full-length recap — never summarize, shorten, skip or merge story beats to make it shorter; every ID gets its narration and the voice keeps flowing. CHRONOLOGICAL ONLY: start at ID 1 and follow transcript order exactly — NO turning-point opening, NO hook, NO viewer question, NO rewind; hook belongs only in title/caption. STORYTELLING, NOT TRANSLATING: for each ID, retell in your own words what is happening and what the characters say at that moment (embed their words with ဆိုပြီး/လို့, people by role label), and connect it to the story so far with natural cause-and-effect (ဒါပေမဲ့/ဒါကြောင့်/အဲ့ဒီအချိန်မှာပဲ) so the narration reads as one continuous story, not separate translated lines. NON-SPEAKING GAPS: each input shows GapAfter = seconds of silence/action after that ID before the next dialogue. When GapAfter is 1.5s or more, do NOT stop at the dialogue — use that gap time (already counted in TargetChars) to keep narrating: what the character does, feels or decides, the scene changing, why the next moment is coming — a short storytelling bridge leading into the next ID without stealing its reveal. When GapAfter is small, just retell that ID. Fill 95-105% of TargetChars on every ID; too-short lines condense the video and leave dead silence. Endings တယ်/လိုက်တယ်/နေတယ် mixed, ပါ where natural, တာပေါ့ rarely. Emotion through the situation, no exaggeration, no facts the transcript does not support.')
+_STYLE_MY_DIALOGUE = 'WRITING STYLE: first-person spoken dialogue only, everyday colloquial Burmese, short line sized to TargetChars, no narration, no hook.'
+_STYLE_MY_SUBTITLE = 'WRITING STYLE: faithful short subtitle line sized to TargetChars, everyday spoken Burmese, no storytelling, no hook.'
+_STYLE_MY_LONG = (
     'WRITING STYLE — MOST IMPORTANT: write like the Burmese recap narrator the user likes: a calm, intimate storyteller sitting beside the viewer, retelling the drama in modern everyday spoken Burmese (စကားပြော) — never formal written/book Burmese (စာလို: no သည် / ၏ / ဖြစ်သည် / ဖြစ်ပါသည် / ထိုအချိန်တွင် endings), never stiff AI translation, and never loud advertising or a forced marketing hook. RHYTHM: medium-length flowing sentences with room to breathe — one scene beat or one reveal per sentence, clauses joined naturally with -ပြီး / -လို့ / -တော့ / -ဆိုပြီး. Not chopped into tiny punchy fragments, and not one endless fast chain either; it should sound like a person telling the story aloud at a steady pace. OPENING: begin inside the turning-point scene itself — show the moment first (who is there, what is happening), then one natural question to the viewer, then rewind and explain how it came to this. Example shape: "အခန်းထဲမှာ လူတွေအကုန် စုံနေတဲ့အချိန် ဇနီးက မျက်ရည်ကျပြီး တောင်းပန်နေတာကို မြင်လိုက်ရရင် ခင်ဗျား ဘာလုပ်မလဲ။ ဒါပေမဲ့ ဒီလိုဖြစ်လာဖို့ အစက ဒီလိုပါ။" Scene-first openings like this are GOOD — do not replace them with a formula of [years] + [betrayal] + [question]. REVEALS STEP BY STEP: let the truth come out layer by layer the way the story uncovers it — "သိလိုက်ရတယ်", "ဖြစ်နေတာပေါ့", "ပေါ်လာတယ်", "တစ်ယောက်တည်း မဟုတ်မှန်း သိလိုက်ရတော့ အခြေအနေက ပိုဆိုးသွားတာပေါ့" — each reveal raises the stakes and makes the viewer want the next one. Do not dump the whole secret at once and do not exaggerate beyond what happened. ENDINGS, MIXED NATURALLY: တယ် / လိုက်တယ် / နေတယ် / ပါပြီ / ရတယ်, softened with ပါ where it truly fits (never every sentence, never ရှင်). တာပေါ့ / လိုက်တာပေါ့ is an occasional landing for a reveal or a decision — a few times in a video, never sentence after sentence. PEOPLE BY ROLE: ဇနီး၊ ယောက်ျား၊ ကောင်မလေး၊ သူဌေးသား၊ စီးပွားရေးသမား၊ မန်နေဂျာ — hero name only if truly needed. DIALOGUE RETOLD INSIDE THE STORY: embed what they said with ဆိုပြီး / လို့ plus a spoken verb — "အလုပ်ကိစ္စနဲ့ ဧည့်ခံရမယ်ဆိုပြီး ထွက်သွားပေမယ့် တကယ်တမ်း သွားတွေ့နေတာက တခြားတစ်ယောက် ဖြစ်နေတာပါ", "ခြိမ်းခြောက်လို့ လုပ်ရတာပါလို့ မျက်ရည်တွေနဲ့ တောင်းပန်နေတယ်" — never direct-translated quotes, never formal "he said". CONNECTORS, VARIED AND NATURAL: ဒါပေမဲ့ for a turn, ဒါကြောင့် for a consequence, အဲ့ဒီအချိန်မှာပဲ / ဒီလိုနဲ့ / တကယ်တော့ / အခုမှ where they fit. Use them where the story really turns — do not force ဒါပေမဲ့ or ဒါကြောင့် into every single segment, and do not chain အဲ့ဒီနောက်... အဲ့ဒီနောက် like a list. EMOTION THROUGH THE SITUATION: anger, shame, heartbreak shown by what happens and what people do (မျက်ရည်ကျပြီး တောင်းပန်နေတယ်၊ အကြီးအကျယ် ဒေါသထွက်နေတယ်၊ ရင်ထဲမှာ နာနေတာပါ), not by shouting adjectives or comedy exaggeration unless the scene itself is comic. A question to the viewer belongs at the opening hook, not repeated through the video. Everyday words people actually say, TikTok-guidelines-safe, no vulgar slang. EXAMPLES — BAD (bookish): "သူမသည် အလွန်ဝမ်းနည်းစွာဖြင့် အိမ်မှထွက်ခွာသွားခဲ့ပြီး နာကျင်မှုများ ခံစားခဲ့ရသည်။" BAD (forced hook formula): "၅ နှစ်လုံးလုံး အလိမ်ခံခဲ့ရတဲ့ ယောက်ျားက ဇနီးရဲ့ လျှို့ဝှက်ချက်ကို သိလိုက်ရတဲ့အခါ ခင်ဗျားဆိုရင်ရော ခွင့်လွှတ်နိုင်မလား။" GOOD (liked style): "မိန်းမက အလုပ်ကိစ္စနဲ့ ဧည့်ခံရမယ်ဆိုပြီး ထွက်သွားပေမယ့် နောက်ကွယ်မှာ လိုက်ကြည့်လိုက်တော့ တခြားတစ်ယောက်နဲ့ ချိန်းတွေ့နေတာကို တွေ့လိုက်ရတယ်။ ဒါပေမဲ့ သစ္စာဖောက်နေတဲ့သူက တစ်ယောက်တည်း မဟုတ်မှန်း သိလိုက်ရတော့ အခြေအနေက ပိုဆိုးသွားတာပေါ့။" Before answering, silently re-read every line aloud in your head at a steady storytelling pace: if it sounds written, chopped, rushed, or like an advertisement instead of a person retelling the story, rewrite it.')
 _STYLE_EN = (
     'WRITING STYLE: conversational spoken English like a popular recap narrator talking to a friend — short punchy sentences, present-tense feel, smooth but/therefore transitions, emotion and stakes over dry facts, never formal/bookish or stiff AI wording.')
 
 
 def build_translation_prompt(lines: list[dict], mode: str = "pro", source_language: str = "auto", output_language: str = "my") -> str:
-    """Faithful per-line dubbing prompt (v2500 exact sync).
+    """Per-line prompt: Pro = full-length storytelling narration
+    through dialogue AND non-speaking gaps (v1100); dialogue/
+    subtitle stay faithful per-line (v2500 exact sync).
 
     The voice speaks at ONE fixed speed and the video segment is
     adjusted to the voice, so each Burmese line must contain ONLY
@@ -1660,24 +1666,39 @@ def build_translation_prompt(lines: list[dict], mode: str = "pro", source_langua
         return build_long_prompt(lines, total, 360, source_language,
                                  output_language)
     n = len(lines)
+    def _gap_after(i: int) -> float:
+        if i + 1 >= n:
+            return 0.0
+        return max(0.0, float(lines[i + 1]["start"]) - float(lines[i]["end"]))
+    def _target(i: int, l: dict) -> int:
+        dur = max(0.3, float(l["duration"]) - 0.3)
+        if mode == "pro":
+            # Full-length Pro: TargetChars also covers the following
+            # non-speaking gap (on-screen gap time ~gap/1.6, capped)
+            # so Gemini writes bridge narration into the gap instead
+            # of condensing a 10-min video into dialogue-only lines.
+            gap = _gap_after(i)
+            dur += min(4.0, gap / 1.6, float(l["duration"])) if gap >= 1.5 else 0.0
+        return max(6, round(dur * 17))
     inputs = "\n".join(
         f'ID: {l["id"]} | Duration: {l["duration"]}s | '
-        f'TargetChars: ~{max(10, round(float(l["duration"]) * 17))} | '
+        f'GapAfter: {_gap_after(i):.1f}s | '
+        f'TargetChars: ~{_target(i, l)} | '
         f'Text: "{l["text"]}"'
-        for l in lines)
+        for i, l in enumerate(lines))
     mode_note = {
-        "pro": " PRO MODE: same faithful line-by-line sync; only the title/caption may use stronger hooks.",
+        "pro": " PRO MODE: full-length chronological storytelling narration (DeepClip-like, slightly different): retell the story ID by ID in your own words and keep narrating through non-speaking gaps (GapAfter) with short bridges — never direct dialogue translation, never condensed; only the title/caption may use stronger hooks.",
         "dialogue": " AI DIALOGUE MODE: translate as the character speaking directly in first person (direct dialogue dub, NOT third-person narration, no 'he said'), natural everyday spoken line the actor would really say at that moment — colloquial, emotional, short and punchy, never bookish/formal written Burmese (no သည်/၏/ဖြစ်သည် endings), soften with ပါ only where the character naturally would. Original sound plays only in non-speaking parts; while speaking the original is fully muted and only your AI voice plays.",
         "subtitle": " SUBTITLE MODE: translate faithfully line by line, as close to the original meaning and timing as possible (subtitle style, not storytelling retelling); keep lines extra short and clear for on-screen captions, in everyday spoken Burmese (စကားပြော), never bookish/formal written style (no သည်/၏/ဖြစ်သည် endings). The ORIGINAL audio is kept and timing is unchanged — subtitles only, no narration voice.",
         "script": " SCRIPT MODE: retell in your own words in exact action order, still one line per ID, never previewing later action.",
     }.get(mode, "")
     _out = {"en": "natural spoken English (English only)",}.get(output_language)
     if _out:
-        return f"""You are a professional video dubbing translator.{mode_note} Translate each {"English" if source_language == "en" else "Chinese"} line into {_out} for a recap narration spoken at ONE fixed natural speed; the video segment will be adjusted to match the voice. CRITICAL SYNC RULES: each translation contains ONLY the content of its own ID line at that exact moment — never summarize the story, never preview the next line, never repeat the previous line, never add facts not in that line. Aim for 90-105% of TargetChars so it speaks in about its Duration; do NOT write much shorter than TargetChars — write fuller natural storytelling of ONLY this line (connectors, who is doing what in this line) to fill the time, without adding new facts. {_STYLE_EN} Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+        return f"""You are a professional video dubbing translator.{mode_note} Translate each {"English" if source_language == "en" else "Chinese"} line into {_out} for a recap narration spoken at ONE fixed natural speed; the video segment will be adjusted to match the voice. CRITICAL SYNC RULES: each narration belongs to its own ID at that exact moment in chronological order — never preview later story, never repeat the previous ID, never add facts the transcript does not support. {'FULL LENGTH: never condense, summarize or skip — fill 95-105% of TargetChars on every ID; TargetChars includes the following non-speaking gap (GapAfter), so when GapAfter is 1.5s or more keep narrating through it with a short storytelling bridge (action, feeling, scene change) into the next ID instead of stopping at the dialogue. Retell what characters say inside the narration, do not direct-translate their lines.' if mode == 'pro' else 'Each line contains ONLY the content of its own ID line. Aim for 90-100% of TargetChars, never over 105%; a complete slightly shorter line is better than padding.'} {_STYLE_EN} Also write post details in the same output language only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Inputs:
 {inputs}"""
-    return f"""You are a professional video dubbing translator.{mode_note} Translate each {"English" if source_language == "en" else "Chinese"} line into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides) for a recap narration spoken at ONE fixed natural speed; the video segment will be adjusted to match the voice. CRITICAL SYNC RULES: each translation contains ONLY the content of its own ID line at that exact moment — never summarize the story, never preview the next line, never repeat the previous line, never add facts not in that line. A third-person recap voice is fine, but the content must be that line only. Aim for 90-105% of TargetChars so it speaks in about its Duration; do NOT write much shorter than TargetChars — write fuller natural storytelling of ONLY this line (connectors like ဒါပေမဲ့/အဲ့ဒီနောက်, who is doing what in this line, ပါ endings) to fill the time, without adding new facts. {_STYLE_MY} Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+    return f"""You are a professional video dubbing translator.{mode_note} Translate each {"English" if source_language == "en" else "Chinese"} line into natural spoken Burmese (Myanmar script ONLY, no English, no phonetic guides) for a recap narration spoken at ONE fixed natural speed; the video segment will be adjusted to match the voice. CRITICAL SYNC RULES: each narration belongs to its own ID at that exact moment in chronological order — never preview later story, never repeat the previous ID, never add facts the transcript does not support. {'FULL LENGTH: never condense, summarize, shorten or skip — a 10-minute video stays full-length. Fill 95-105% of TargetChars on every ID; TargetChars already includes the following non-speaking gap (GapAfter), so when GapAfter is 1.5s or more keep narrating through that gap with a short storytelling bridge into the next ID instead of stopping at the dialogue. This is storytelling narration, NOT direct translation of the dialogue.' if mode == 'pro' else 'Each line contains ONLY the content of its own ID line at that exact moment. Aim for 90-100% of TargetChars, never over 105%, so it speaks within its Duration; a complete slightly shorter line is better than padding.'} {_STYLE_MY_PRO if mode == 'pro' else _STYLE_MY_DIALOGUE if mode == 'dialogue' else _STYLE_MY_SUBTITLE} Also write post details, all Burmese only: title = punchy thumbnail title, at most 30 characters, no emoji, no hashtags; caption = ONE line making people curious, never reveal ending, ending with exactly 1 emoji; hashtags = exactly 5 story hashtags in Burmese, each starting with #, no spaces inside a tag, do NOT include #fyp. Return STRICTLY JSON {{"translations": [exactly {n} strings, one per ID in order], "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
 
 Inputs:
 {inputs}"""
@@ -1778,7 +1799,7 @@ COVERAGE — DO NOT STOP EARLY (most common failure): this video is {total:.0f} 
 
 CONNECTED STORY, NOT SCENES: between chosen scenes the video is CUT, so the narration must carry the viewer across: most segments should connect naturally to the previous one — ဒါပေမဲ့ (but — obstacle/turn), ဒါကြောင့် (therefore — consequence), အဲ့ဒီအချိန်မှာပဲ, ဒီလိုနဲ့, တကယ်တော့ — varied where the story really turns, never forced into every segment and never a plain အဲ့ဒီနောက်... အဲ့ဒီနောက် list. Let each reveal follow from the last discovery so the viewer always knows why we are in this scene; a new layer of the secret or a new problem every minute or so keeps curiosity alive without repeated viewer questions.
 
-WRITING STYLE: narration in {lang}. Medium flowing sentences at a steady storytelling pace (clauses joined with -ပြီး / -လို့ / -တော့ / -ဆိုပြီး), not chopped fragments and not one endless fast chain. တာပေါ့ only as an occasional landing on a reveal. Connectors varied and natural (see above), never forced into every segment. Few names: hero's name only, everyone else by role label (သူ့ရည်းစားဟောင်း၊ ဂိုဏ်းချုပ်ကြီး). Turn dialogue into story narration — retell what characters said as part of the story, do NOT directly translate line by line; quote directly only one short iconic line if truly needed. Never invent facts not in the transcript. {_STYLE_MY}
+WRITING STYLE: narration in {lang}. Medium flowing sentences at a steady storytelling pace (clauses joined with -ပြီး / -လို့ / -တော့ / -ဆိုပြီး), not chopped fragments and not one endless fast chain. တာပေါ့ only as an occasional landing on a reveal. Connectors varied and natural (see above), never forced into every segment. Few names: hero's name only, everyone else by role label (သူ့ရည်းစားဟောင်း၊ ဂိုဏ်းချုပ်ကြီး). Turn dialogue into story narration — retell what characters said as part of the story, do NOT directly translate line by line; quote directly only one short iconic line if truly needed. Never invent facts not in the transcript. {_STYLE_MY_LONG}
 
 EXACT SYNC (no early, no late): choose at least {seg_min} segments (more if completeness needs it), chronological after the hook, never overlapping (the hook scene may repeat later), each 6-60 seconds — HARD MAXIMUM 60 seconds per segment: split any longer scene into two segments, never return a segment over 60s. Each segment MUST give start_id and end_id = the transcript IDs whose action the narration describes, plus start/end = those IDs' timestamps. Narration of a segment contains ONLY what happens inside its own IDs — never preview the next scene, never repeat the previous one. Narration length per segment: about (end-start) x 9 to x 17 characters — pick a scene length close to the narration (10-35s scenes work best); the video retimes to the fixed-speed voice, so a scene somewhat longer than the narration is fine and normal in a recap. Total narration about {aim * 17} characters (~{aim} seconds, acceptable {aim_lo}-{aim_hi}s).
 
@@ -2094,7 +2115,7 @@ def _narration_gemini(prompt: str, api_key: str, model: str) -> str:
 
 def make_narration(transcript: list[dict], api_key: str, model: str,
                    provider: str = "gemini", total: float = 0.0,
-                   mode: str = "pro", target_sec: int = 360) -> dict:
+                   mode: str = "pro", target_sec: int = 360, source_language: str = "auto", output_language: str = "my") -> dict:
     provider = (provider or "gemini").strip().lower()
     if provider not in PROVIDERS:
         raise RuntimeError("Provider မှားနေပါတယ် — Gemini ဒါမှမဟုတ် OpenRouter ရွေးပါ။")
@@ -2107,9 +2128,9 @@ def make_narration(transcript: list[dict], api_key: str, model: str,
     lines = merge_transcript_lines(transcript)
     if not lines:
         raise RuntimeError("Transcript စာကြောင်း မရှိပါ။")
-    prompt = (build_long_prompt(lines, total, target_sec)
+    prompt = (build_long_prompt(lines, total, target_sec, source_language, output_language)
               if normalize_mode(mode) == "long"
-              else build_translation_prompt(lines, mode))
+              else build_translation_prompt(lines, mode, source_language, output_language))
     model = (model or "").strip() or PROVIDERS[provider]
 
     def call(p: str) -> str:
@@ -3982,7 +4003,9 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
         step(2)
         narration = make_narration(transcript, api_key, model, provider,
                                    total=total, mode=opts.get("mode", "pro"),
-                                   target_sec=opts.get("long_target_sec", 360))
+                                   target_sec=opts.get("long_target_sec", 360),
+                                   source_language=opts.get("source_language", "auto"),
+                                   output_language=opts.get("output_language", "my"))
         api_key = ""
         _finish_job(job_id, narration)
     except JobCancelled:
