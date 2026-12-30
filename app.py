@@ -18,6 +18,7 @@ import hashlib
 import hmac
 import secrets
 import json
+import math
 import os
 import re
 import shutil
@@ -54,7 +55,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-30-0400"
+VERSION = "v2026-12-30-0500"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -766,6 +767,12 @@ def set_job(job_id: str, **kw) -> None:
                                                    "cancelled"):
                 pct = max(pct, int(prev.get("percent") or 0))
             kw["percent"] = pct
+        # v0500: step_percent belongs to ONE step; clear it when the
+        # step changes so step 3 never inherits step 2's 97%.
+        if kw.get("step") and prev.get("step") \
+                and kw["step"] != prev["step"] \
+                and "step_percent" not in kw:
+            kw["step_percent"] = None
         jobs.setdefault(job_id, {}).update(kw)
         snap = dict(jobs[job_id])
     _persist_job(job_id)
@@ -1370,8 +1377,12 @@ def transcribe(wav: Path, progress_cb=None) -> list[dict]:
                     chunk.unlink(missing_ok=True)
             out.extend(_offset_segments(local, offset))
             del local
-            if progress_cb and out:
-                progress_cb(len(out), out[-1]["end"])
+            if progress_cb:
+                # v0500: report EVERY chunk, even a silent one with no
+                # lines — otherwise step-2 percent froze for whole
+                # minutes and then jumped straight to done.
+                progress_cb(len(out),
+                            out[-1]["end"] if out else offset + WHISPER_CHUNK_SEC)
             # Free per-chunk arenas before the next minute loads.
             gc.collect()
             _malloc_trim()
@@ -1519,8 +1530,9 @@ def transcribe_assemblyai(wav: Path, api_key: str, source_language: str = "auto"
                 return segs
             if status == "error":
                 raise RuntimeError("AssemblyAI error: " + str(data.get("error") or "unknown")[:200])
-            if progress_cb:
-                progress_cb(0, 0)
+            # v0500: no progress_cb(0,0) here — it reset step-2 percent
+            # to 0 on every poll; the run_job heartbeat estimator
+            # advances it live instead.
             time.sleep(3)
         raise RuntimeError("AssemblyAI စောင့်ချိန် ကျော်သွားပါတယ်။")
     except RuntimeError:
@@ -3842,25 +3854,53 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
         set_job(job_id, step_label="စာသားပြောင်းနေဆဲ (Transcript)…",
                 transcript_lines_done=0, log=log)
 
+        # v0500: step-2 percent must RISE live. Real chunk completions
+        # anchor it; between chunks the heartbeat estimates the
+        # in-flight chunk (asymptotic, capped at 92% of that chunk,
+        # never claiming a chunk done before it is). Before this,
+        # percent only moved when a whole 60s chunk finished, so it
+        # looked frozen and then jumped straight to transcript-done.
+        _tx = {"frac": 0.0, "chunk_t0": time.time(), "est": 30.0,
+               "lines": 0, "last_end": 0.0}
+        _tx_chunks = max(1, math.ceil(total / WHISPER_CHUNK_SEC)) if total > 0 else 1
+
         def _tx_progress(count: int, last_end: float) -> None:
             _check_cancel(job_id)
-            # Map audio position onto 16% -> 32% of the whole job.
             frac = min(1.0, last_end / total) if total > 0 else 0.0
+            now = time.time()
+            if frac > _tx["frac"]:
+                took = now - _tx["chunk_t0"]
+                if 2 < took < 600:
+                    _tx["est"] = 0.5 * _tx["est"] + 0.5 * took
+                _tx["frac"] = frac
+                _tx["chunk_t0"] = now
+            _tx["lines"] = count
+            _tx["last_end"] = last_end
             set_job(job_id, percent=int(16 + frac * 16),
+                    step_percent=min(99, round(frac * 1000) / 10) if frac < 1 else 100,
                     transcript_lines_done=count,
                     step_label=(f"စာသားပြောင်းနေဆဲ… {count} ကြောင်း ရပြီ "
-                                f"({int(last_end)}/{int(total)} စက္ကန့်)"),
+                                f"({int(min(last_end,total))}/{int(total)} စက္ကန့်)"),
                     log=log)
 
-        # Heartbeat: even while Whisper is chewing a long silent stretch
-        # (no new segment), updated_at keeps moving so the UI can tell
-        # "slow" apart from "stuck".
         stop_hb = threading.Event()
 
         def _heartbeat() -> None:
-            while not stop_hb.wait(10):
-                set_job(job_id, heartbeat_at=time.time(),
-                        elapsed_sec=int(time.time() - t0))
+            while not stop_hb.wait(5):
+                now = time.time()
+                elapsed_chunk = now - _tx["chunk_t0"]
+                inflight = (1 - math.exp(-elapsed_chunk / max(5.0, _tx["est"]))) \
+                    * 0.92 / _tx_chunks
+                frac = min(0.99, _tx["frac"] + inflight)
+                set_job(job_id, heartbeat_at=now,
+                        elapsed_sec=int(now - t0),
+                        percent=int(16 + frac * 16),
+                        step_percent=round(frac * 1000) / 10,
+                        step_label=(
+                            f"စာသားပြောင်းနေဆဲ… {_tx['lines']} ကြောင်း ရပြီ "
+                            f"({int(min(_tx['last_end'],total))}/{int(total)} စက္ကန့်) "
+                            f"· လက်ရှိအပိုင်း {int(elapsed_chunk)} စက္ကန့် ကြာနေဆဲ"),
+                        log=log)
 
         hb = threading.Thread(target=_heartbeat, daemon=True)
         hb.start()
