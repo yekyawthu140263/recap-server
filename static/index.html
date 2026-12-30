@@ -693,7 +693,7 @@ input[type=range]{accent-color:#4f46e5}
   </div>
 </div>
 
-<div class="card" id="manualCard" style="display:none">
+<div class="card" id="manualCard" style="display:none;padding-bottom:190px">
   <b>📋 ၁။ Transcript ထုတ်ပြီးပြီ</b>
   <div class="note"><b>၂။ Copy ကူးပြီး Gemini မှာ ဘာသာပြန်</b> — အောက်က <b>📋 Copy ကူးမယ်</b> နှိပ်ပါ၊ နောက်တစ်ခါ ထပ်နှိပ်ရင် Gemini တန်းပွင့်မယ် — Paste လုပ်ပို့ပါ။<br>
   <b>၃။ JSON ပြန်ထည့်</b> — Gemini ပြန်ပေးတဲ့ JSON ကို အောက်အကွက်မှာ ထည့်ပြီး <b>ဆက်လုပ်မယ်</b> နှိပ်ပါ။ အရေအတွက်မကိုက် / ဇာတ်သိမ်းမပါ စတဲ့ Error ရှိရင် <b>🔧 Fix</b> နှိပ်ပါ — Error အလိုက် ပြင်စာ အလိုအလျောက် ထုတ်ပြီး Copy လုပ်ပေးမယ်၊ နောက်တစ်ခါ ထပ်နှိပ်ရင် Gemini ပွင့်မယ် — Paste လုပ်ပို့ပြီး JSON အသစ်ကို ပြန်ထည့်ပါ။<br>
@@ -708,7 +708,7 @@ input[type=range]{accent-color:#4f46e5}
   <div class="note" id="jsonFixMsg" style="display:none;color:#d97706;font-weight:700;white-space:pre-line"></div>
   <pre id="fixPromptText" style="display:none"></pre>
   <button class="btn" id="fixJsonLocal" style="display:none;margin-top:8px">⚙️ Gemini မပို့ဘဲ ဒီမှာပဲ အမြန်ပြင် (အချိန်လွဲနိုင်)</button>
-  <button class="btn primary" id="submitTrans" disabled style="margin-top:10px;background:#16a34a">၃။ JSON ထည့်ပြီး ဆက်လုပ်မယ် ▶</button>
+  <button class="btn primary" id="submitTrans" style="margin-top:10px;background:#16a34a;scroll-margin-bottom:190px">၃။ JSON ထည့်ပြီး ဆက်လုပ်မယ် ▶</button>
   <div class="err" id="manualErr"></div>
 </div>
 
@@ -918,7 +918,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1600</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1700</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -962,6 +962,11 @@ while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(i?1:0)+' '+u[i];}
 window.__ysStageName='upload';window.__ysHasVideo=false;
 window.__ysStage=function(name){
   window.__ysStageName=name;
+  /* v1700: version banner is fixed bottom z-9999 and covered the
+     JSON continue button in manual stage (tap hit banner / nothing
+     seemed to happen). Remove it the moment manual/prog starts,
+     not on the banner script's next 60s check. */
+  if(name==='manual'||name==='prog'){var _vb=document.getElementById('ysVerBanner');if(_vb)_vb.remove();}
   var show={upload:['uploadCard'],editor:['previewCard','settingsCard'],
     prog:['prog'],manual:['manualCard'],done:['done']}[name]||['uploadCard'];
   ['stepsCard','uploadCard','previewCard','settingsCard','prog','manualCard','done']
@@ -3212,7 +3217,7 @@ $('fixJsonLocal').onclick=()=>{
 let expectedTransCount=0;
 function setExpectedTransCount(n){expectedTransCount=Number(n)||0;validateJsonInput();}
 function validateJsonInput(){
-  window.__ysLongNoEnding=false;window.__ysLongTooCondensed=false;window.__ysLongBlocked=false;window.__ysLongWarn=null;window.__ysLongConfirm=false;
+  window.__ysLongNoEnding=false;window.__ysLongTooCondensed=false;window.__ysLongBlocked=false;window.__ysLongWarn=null; /* v1700: was __ysLongConfirm=false here — overwrote the confirm function defined later, so every continue tap threw TypeError silently (all modes, pre-refresh). Do not reset __ysLongConfirmed here either: original handler re-validates and would re-confirm. */
   const want=expectedTransCount;let got=0,ok=false;
   const t=$('jsonInput').value.trim();
   if(t){try{const _lp=ysLooseJson(t);let data=_lp&&_lp.data;
@@ -3242,7 +3247,7 @@ function validateJsonInput(){
         (est>target*1.6?'ℹ️ အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့် (ရည်မှန်း '+target+') — မိနစ်က ကန့်သတ်ချက် မဟုတ်ပါ၊ ဇာတ်သိမ်း ပါရင် ဆက်လုပ်နိုင်ပါတယ်။ ဆက်လုပ်မလား?':'');
       const el2=$('jsonCount');if(el2){el2.textContent=
         (state.mode==='aiscript'?'📝 AI Script Recap အကွက် ':'🎬 Long Recap အကွက် ')+got+' ခု · အသံခန့်မှန်း '+Math.round(est)+' စက္ကန့်'+(_tooCondensed?' ⚠️ တိုနိုင်ပါတယ် (ရည်မှန်း ~'+ysLongAim(videoDur).aim+'s) — ဆက်လုပ်လို့ ရပါတယ်':_noEnding?' ⚠️ ဇာတ်သိမ်း စစ်ပါ — ဆက်လုပ်လို့ ရပါတယ်':(ok?' ✅ ဆက်လုပ်လို့ ရပါပြီ':' — အနည်းဆုံး ၃ ခု လိုတယ်'));el2.style.color=window.__ysLongWarn?'#d97706':(ok?'#16a34a':'#6b7280');}
-      $('submitTrans').disabled=!t;ysUpdateFixButton();
+      $('submitTrans').disabled=false;try{ysUpdateFixButton();}catch(e){}
       return ok;}
     if(Array.isArray(tr)){got=tr.filter(x=>String(x||'').trim()).length;
       ok=want>0&&tr.length===want&&got===want;}
@@ -3251,8 +3256,8 @@ function validateJsonInput(){
   if(el){el.textContent=got+'/'+want+' ဘာသာပြန်ပြီး'+
     (ok?' ✅':(t?' — အရေအတွက် အတိအကျ ကိုက်မှ ဆက်လုပ်လို့ရမယ်':''));
     el.style.color=ok?'#16a34a':'#6b7280';}
-  $('submitTrans').disabled=!t;
-  ysUpdateFixButton();
+  $('submitTrans').disabled=false;
+  try{ysUpdateFixButton();}catch(e){}
   return ok;
 }
 $('jsonInput').addEventListener('input',()=>{try{sessionStorage.setItem('ys_saved_json',$('jsonInput').value);}catch(e){}validateJsonInput();});
@@ -3289,16 +3294,19 @@ if(!validateJsonInput()){
     '⚠️ စာကြောင်း အရေအတွက် မကိုက်သေးပါ — အပေါ်က အရေအတွက် စစ်ပြီး 🔧 Fix သုံးနိုင်ပါတယ်။';
   if(me){me.textContent=msg;me.style.display='block';me.scrollIntoView({behavior:'smooth',block:'center'});}
   alert(msg);return;}
-if(window.__ysLongWarn&&!confirm(window.__ysLongWarn))return;
+if(window.__ysLongWarn&&!window.__ysLongConfirmed&&!confirm(window.__ysLongWarn))return;window.__ysLongConfirmed=false;
 $('submitTrans').disabled=true;$('manualErr').style.display='none';
 try{if(!currentJob)throw new Error('ဒီ Video ရဲ့ Job ပျောက်သွားပါပြီ (Refresh ကြောင့်) — JSON သိမ်းထားပြီ၊ Video ပြန်ရွေးပြီး အစက ပြန်စပါ။');
-const r=await fetch('/api/jobs/'+currentJob+'/translation',{method:'POST',
-headers:{'Content-Type':'application/json'},body:JSON.stringify({json_text:t})});
+const _ctrl=new AbortController();const _kill=setTimeout(()=>_ctrl.abort(),60000);
+let r;try{r=await fetch('/api/jobs/'+currentJob+'/translation',{method:'POST',signal:_ctrl.signal,
+headers:{'Content-Type':'application/json'},body:JSON.stringify({json_text:t})});}
+catch(e){throw new Error(e&&e.name==='AbortError'?'Server က ၆၀ စက္ကန့် အတွင်း မဖြေပါ (အိပ်နေနိုင်တယ်) — ခဏစောင့်ပြီး ဆက်လုပ်မည် ထပ်နှိပ်ပါ။ JSON မပျောက်ပါ။':'Server ဆက်သွယ်လို့ မရပါ — အင်တာနက်/VPN စစ်ပြီး ထပ်နှိပ်ပါ။');}
+finally{clearTimeout(_kill);}
 const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||('ထည့်လို့ မရပါ (HTTP '+r.status+')'));
 try{sessionStorage.removeItem('ys_manual_ctx');}catch(e){}
 window.__ysStage('prog');poll();
 }catch(e){const me=$('manualErr');me.textContent='⚠️ '+e.message;me.style.display='block';me.scrollIntoView({behavior:'smooth',block:'center'});alert('⚠️ '+e.message);}
-finally{validateJsonInput();}};
+finally{try{validateJsonInput();}catch(e){}}};
 function showErr(m){showFailure(m);}
 // voice preview v3400: generated preview = exact render voice
 let previewAudio=null,previewUrl=null;
@@ -5658,7 +5666,13 @@ function ysRestoreManualCtx(){
 }
 let __ysSubmitBusy=false;
 $('submitTrans').onclick=async()=>{
-  if(__ysSubmitBusy)return;
+  if(__ysSubmitBusy){alert('⏳ ဆက်လုပ်နေဆဲပါ — ခဏစောင့်ပါ။');return;}
+  try{await ysSubmitTransInner();}
+  catch(e){const me=$('manualErr');const msg='⚠️ '+((e&&e.message)||e)+' — JSON မပျောက်ပါ၊ ထပ်နှိပ်ကြည့်ပါ။';
+    if(me){me.textContent=msg;me.style.display='block';}
+    alert(msg);__ysSubmitBusy=false;
+    const b=$('submitTrans');if(b){b.disabled=false;b.textContent='၃။ JSON ထည့်ပြီး ဆက်လုပ်မယ် ▶';}}};
+async function ysSubmitTransInner(){
   const btn=$('submitTrans'),oldTxt=btn.textContent;
   const t=$('jsonInput').value.trim();
   const fail=msg=>{const me=$('manualErr');
@@ -5666,13 +5680,16 @@ $('submitTrans').onclick=async()=>{
       me.scrollIntoView({behavior:'smooth',block:'center'});}
     alert(msg);};
   if(!t){fail('⚠️ JSON အရင် ထည့်ပါ။');return;}
-  if(!validateJsonInput()){
-    const lp=ysLooseJson(t);const diag=ysDiagnoseJson(t,ysFixOpts());
+  let _valid=false;try{_valid=validateJsonInput();}catch(e){_valid=false;}
+  if(!_valid){
+    const lp=ysLooseJson(t);let diag={issues:[]};
+    try{diag=ysDiagnoseJson(t,ysFixOpts());}catch(e){}
     const first=diag.issues.length?diag.issues[0].my:'';
     fail(!lp?'⚠️ JSON ဖတ်လို့ မရသေးပါ — 🔧 Fix နှိပ်ပြီး Gemini ကို ပြင်စာ ပို့ပါ။':
       '⚠️ ဆက်လုပ်လို့ မရသေးပါ'+(first?': '+first:'')+' — 🔧 Fix သုံးနိုင်ပါတယ်။');
     return;}
-  if(!window.__ysLongConfirm())return;
+  if(!window.__ysLongConfirm()){fail('ℹ️ မဆက်လုပ်သေးပါ — အပေါ်က သတိပေးချက် စစ်ပြီး ဆက်လုပ်မည် ထပ်နှိပ်ရင် ဆက်သွားမယ်။');return;}
+  window.__ysLongConfirmed=true;
   __ysSubmitBusy=true;btn.disabled=true;btn.textContent='⏳ ဆက်လုပ်နေဆဲ…';
   try{
     $('manualErr').style.display='none';
@@ -5692,7 +5709,7 @@ $('submitTrans').onclick=async()=>{
     }
     await _origSubmitTrans();
   }catch(e){fail('⚠️ '+((e&&e.message)||e)+' — JSON ပြင်ပြီး ထပ်နှိပ်ပါ။');}
-  finally{__ysSubmitBusy=false;btn.textContent=oldTxt;validateJsonInput();}
+  finally{__ysSubmitBusy=false;btn.textContent=oldTxt;try{validateJsonInput();}catch(e){}btn.disabled=false;}
 };
 async function clonePreflightOrThrow(){
   if(state.mode==='subtitle'||!/^voice\d\d$/.test($('voice').value||''))return;
@@ -6115,7 +6132,7 @@ try{ysRestoreManualCtx();}catch(e){}
    forever and tapping Refresh could never clear it. */
 (function(){
  var verEl=document.querySelector('.ver');
- var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-1600';
+ var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-1700';
  try{var saved=sessionStorage.getItem('ys_saved_json');
   if(saved){var ji=document.getElementById('jsonInput');
    if(ji&&!ji.value){ji.value=saved;ji.dispatchEvent(new Event('input'));}}
