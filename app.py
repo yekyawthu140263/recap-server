@@ -55,7 +55,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-30-1300"
+VERSION = "v2026-12-30-1400"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -309,7 +309,7 @@ LONG_MAX_DURATION_SEC = float(os.environ.get("LONG_MAX_DURATION_SEC", "7200"))  
 
 
 def _upload_limit_mb(mode: str | None = None) -> int:
-    return LONG_MAX_UPLOAD_MB if (mode or "") == "long" else MAX_UPLOAD_MB
+    return LONG_MAX_UPLOAD_MB if (mode or "") in ("long", "aiscript") else MAX_UPLOAD_MB
 
 
 def _check_upload_size(size: int, mode: str | None = None) -> None:
@@ -437,7 +437,7 @@ OUTPUT_QUALITIES = {
     "hd": {"label": "🎬 HD (1080)", "preset": "veryfast", "crf": 23, "fps": 30,
            "ratios": RATIOS, "max_long_side": 1920},
 }
-MODES = ("pro", "long", "dialogue", "subtitle")
+MODES = ("pro", "aiscript", "long", "dialogue", "subtitle")
 LEGACY_MODES = {"ai": "pro", "script": "pro"}
 
 
@@ -1663,6 +1663,8 @@ def build_translation_prompt(lines: list[dict], mode: str = "pro", source_langua
     TargetChars (~17 Burmese chars/sec at natural fixed speed; v2600 fuller lines so output is not too short)
     gives Gemini a concrete length to hit per line."""
     mode = normalize_mode(mode)
+    if mode == "aiscript":
+        return build_script_prompt(lines, max((float(l["end"]) for l in lines), default=0.0), source_language, output_language)
     if mode == "long":
         total = max((float(l["end"]) for l in lines), default=0.0)
         return build_long_prompt(lines, total, 360, source_language,
@@ -1810,9 +1812,44 @@ FINAL SELF-CHECK before you answer (fix silently, then output JSON only):
 5. "ending_included": true only if check 1 truly passes. If any check fails, rewrite the segments — do not output the failing JSON."""
 
 
+
+def build_script_prompt(lines: list[dict], total: float = 0.0,
+                        source_language: str = "auto",
+                        output_language: str = "my") -> str:
+    """AI Script Recap: Gemini sees timestamped contact sheets + transcript.
+    Separate from Pro (DeepClip line-by-line) and Long (condensed hook)."""
+    total = total or max((float(l["end"]) for l in lines), default=0.0)
+    blocks = _long_blocks(lines, total)
+    inputs = "\n".join(
+        f'[{b["start"]:.0f}-{b["end"]:.0f}s | IDs '
+        f'{b["ids"][0] if b.get("ids") else "-"}-'
+        f'{b["ids"][-1] if b.get("ids") else "-"}] {b["text"]}'
+        for b in blocks)
+    interval = 10 if total <= 900 else 20 if total <= 3600 else 30
+    lang = ("natural spoken English (English only)" if output_language == "en"
+            else "natural spoken Burmese (Myanmar script ONLY), modern "
+                 "colloquial storytelling, soften endings with ပါ where "
+                 "natural, never bookish သည်/၏/ဖြစ်သည် endings")
+    aim = max(60, round(total * 0.88)); lo = round(total * 0.70)
+    return f"""You are an AI Script Recap writer. Attached contact-sheet images show this video in chronological order; every tile is labelled with its timestamp in seconds (about every {interval}s). Read the images TOGETHER with the transcript blocks below. The images tell you what is SEEN (actions, expressions, places, objects, scene changes, non-speaking moments); the transcript tells you what is SAID. Write a complete storytelling narration script in {lang}, spoken at ONE fixed natural speed; each video segment will be retimed to the voice.
+
+FULL STORY, CHRONOLOGICAL, NOT CONDENSED LIKE LONG RECAP: start at the beginning, follow the action in exact time order to the ending, no turning-point rewind, no skipping story beats. Cover the whole {total:.0f}-second timeline with segments of 8-25 seconds each (never over 35s), no overlaps, no big uncovered gaps. Aim about {aim} seconds of narration (about {aim*17} characters; at least {lo} seconds / {lo*17} characters), each segment about (end-start) x 11 to x 17 characters. Count characters before answering.
+
+STORYTELLING FROM PICTURE + DIALOGUE: retell in third person what happens and what characters say (dialogue embedded with ဆိုပြီး/လို့, role labels over many names). In non-speaking parts narrate only visible action/emotion from the frames. Connect scenes naturally with ဒါပေမဲ့ / ဒါကြောင့် / အဲ့ဒီအချိန်မှာပဲ where the story really turns. Never invent facts, names, motives or dialogue that neither the frames nor transcript support; if a frame is unclear, stay general. Each segment narration contains ONLY what happens inside its own start/end and start_id/end_id — never preview later scenes, never repeat the previous segment. The final segment must reach the ending near {total:.0f}s and tell how it ends.
+
+Also write post details: title at most 30 characters, no emoji/hashtags; caption ONE curiosity line, never reveal ending, exactly 1 emoji at end; hashtags exactly 5, no spaces, no #fyp.
+Return STRICTLY JSON {{"segments": [{{"act": "story", "start_id": 1, "end_id": 5, "start": 0, "end": 15, "narration": "..."}}], "ending_included": true, "title": "...", "caption": "...", "hashtags": ["#...", "#...", "#...", "#...", "#..."]}}. No other text.
+
+Transcript blocks:
+{inputs}
+
+FINAL CHECK: chronological full coverage 0-{total:.0f}s; last end at least {round(total*0.92)}s; segments 8-35s; total narration at least {lo*17} characters; visual action included in non-speaking parts; no invented facts; spoken storytelling, not direct translation and not bookish."""
+
+
 def parse_long_recap(content: str, total: float = 0.0,
                      target_sec: int = 360,
-                     lines: list[dict] | None = None) -> dict:
+                     lines: list[dict] | None = None,
+                     script: bool = False) -> dict:
     """Validate Gemini's story segments (v0600): snap each segment to
     its transcript IDs (start_id/end_id -> that ID's exact start/end)
     so narration cannot run early/late against the action; without IDs
@@ -1824,7 +1861,7 @@ def parse_long_recap(content: str, total: float = 0.0,
     data = extract_json(content)
     raw = data.get("segments")
     if not isinstance(raw, list) or not raw:
-        raise RuntimeError("Long Recap segments မရပါ — JSON မှာ segments ပါရမယ်။")
+        raise RuntimeError(("AI Script Recap" if script else "Long Recap") + " segments မရပါ — JSON မှာ segments ပါရမယ်။")
     log: list[str] = []
     title, caption, hashtags = _clean_post_details(data, log)
     by_id = {}
@@ -1902,7 +1939,7 @@ def parse_long_recap(content: str, total: float = 0.0,
         out.append(sg)
         cursor = sg["end"]
     if len(out) < 3:
-        raise RuntimeError("Long Recap segment အနည်းဆုံး ၃ ခု လိုပါတယ် — JSON ပြန်စစ်ပါ။")
+        raise RuntimeError(("AI Script Recap" if script else "Long Recap") + " segment အနည်းဆုံး ၃ ခု လိုပါတယ် — JSON ပြန်စစ်ပါ။")
     for i, sg in enumerate(out, 1):
         sg["id"] = i
     # v0900 act/payoff AUTO-FILL: Gemini routinely omits "act" on half
@@ -1912,11 +1949,16 @@ def parse_long_recap(content: str, total: float = 0.0,
     # Ending is judged by WHERE the last segment ends, not by labels.
     last_end = out[-1]["end"]
     ending_ok = bool(total <= 0 or last_end >= total * 0.85)
-    out[0]["act"] = "hook"
+    if script:
+        for sg in out:
+            sg["act"] = "story"
+    out[0]["act"] = "story" if script else "hook"
     for i, sg in enumerate(out):
         if i == 0:
             continue
-        if ending_ok and i >= len(out) - 3:
+        if script:
+            sg["act"] = "story"
+        elif ending_ok and i >= len(out) - 3:
             sg["act"] = "payoff"
         elif sg["act"] not in ("setup", "turning"):
             sg["act"] = "setup" if (total and sg["start"] < total * 0.45) else "turning"
@@ -1930,10 +1972,10 @@ def parse_long_recap(content: str, total: float = 0.0,
             "Gemini ကို climax + ဇာတ်သိမ်း (payoff) ပါအောင် ပြန်တောင်းပါ။")
     if len(out) < 10:
         warnings.append(f"⚠️ Long Recap အကွက် {len(out)} ခုပဲ ရှိပါတယ် — ဇာတ်ကြောင်း ပြည့်မပြည့် စစ်ပါ။")
-    too_condensed = bool(total >= 600 and est < aim_lo)
+    too_condensed = bool(total >= 600 and est < (total * 0.55 if script else aim_lo))
     if too_condensed:
         warnings.append(f"⚠️ အသံခန့်မှန်း {est:.0f}s ပဲ ရှိပြီး တိုနိုင်ပါတယ် — "
-                        f"အနည်းဆုံး {aim_lo:.0f}s၊ ရည်မှန်း ~{aim:.0f}s ဖြစ်ရမယ်။ "
+                        f"အနည်းဆုံး {(total*0.70 if script else aim_lo):.0f}s၊ ရည်မှန်း ~{(total*0.88 if script else aim):.0f}s ဖြစ်ရမယ်။ "
                         "🔧 Fix နဲ့ Gemini ကို ဇာတ်ကွက် ချဲ့ခိုင်းပါ။")
     elif total >= 600 and est > aim * 1.45:
         warnings.append(f"⚠️ Recap ရှည်လွန်းပါတယ် — အသံခန့်မှန်း {est:.0f}s၊ "
@@ -1955,7 +1997,7 @@ def parse_long_recap(content: str, total: float = 0.0,
                         "ကြာချိန် အရမ်းကွာနေလို့ Sync လွဲနိုင်ပါတယ်။")
     warning = "\n".join(warnings)
     log.extend(warnings)
-    log.append(f"🎬 Long Recap: Hook→Setup→Turning→Payoff အကွက် {len(out)} ခု "
+    log.append(f"{'📝 AI Script Recap: Video ကြည့်ရေးဇာတ်ကြောင်း' if script else '🎬 Long Recap: Hook→Setup→Turning→Payoff'} အကွက် {len(out)} ခု "
                f"(အသံခန့်မှန်း {est:.0f} စက္ကန့်၊ ကြာချိန် အလိုအလျောက်၊ "
                f"ဇာတ်သိမ်း {'ပါ' if ending_ok else 'စစ်ရန်'})။")
     return {"title": title, "caption": caption, "hashtags": hashtags,
@@ -2011,10 +2053,10 @@ class _CountMismatch(Exception):
 def parse_translation(content: str, lines: list[dict],
                       mode: str = "pro", total: float = 0.0,
                       target_sec: int = 360) -> dict:
-    if normalize_mode(mode) == "long":
+    if normalize_mode(mode) in ("long", "aiscript"):
         return parse_long_recap(content, total or max(
             (float(l["end"]) for l in lines), default=0.0), target_sec,
-            lines=lines)
+            lines=lines, script=normalize_mode(mode) == "aiscript")
     data = extract_json(content)
     translations = data.get("translations")
     if not isinstance(translations, list):
@@ -2143,14 +2185,16 @@ def _narration_openrouter(prompt: str, api_key: str, model: str) -> str:
         raise RuntimeError("OpenRouter အဖြေ ဖတ်လို့ မရပါ — ထပ်ကြိုးစားကြည့်ပါ။")
 
 
-def _narration_gemini(prompt: str, api_key: str, model: str) -> str:
+def _narration_gemini(prompt: str, api_key: str, model: str, images: list[str] | None = None) -> str:
     # Key in x-goog-api-key header only, never in the URL query string.
     try:
         resp = httpx.post(
             GEMINI_URL.format(model=model),
             headers={"x-goog-api-key": api_key,
                      "Content-Type": "application/json"},
-            json={"contents": [{"parts": [{"text": prompt}]}],
+            json={"contents": [{"parts": [{"text": prompt}] + [
+                      {"inline_data": {"mime_type": "image/jpeg",
+                                       "data": im}} for im in (images or [])]}],
                   "generationConfig": {"temperature": 0.7,
                                        "responseMimeType":
                                            "application/json"}},
@@ -2174,9 +2218,31 @@ def _narration_gemini(prompt: str, api_key: str, model: str) -> str:
         raise RuntimeError("Gemini အဖြေ ဖတ်လို့ မရပါ — ထပ်ကြိုးစားကြည့်ပါ။")
 
 
+
+def _contact_sheets(video: Path, work: Path, total: float) -> list[str]:
+    """AI Script server fallback: timestamped contact sheets via ffmpeg.
+    10-min video -> 60 tiles @10s -> 5 sheets (3x4). Free/local only."""
+    import base64
+    interval = 10 if total <= 900 else 20 if total <= 3600 else 30
+    outdir = work / "sheets"; outdir.mkdir(exist_ok=True)
+    vf = (f"fps=1/{interval},scale=320:-2,"
+          "drawtext=text='%{eif\\:t\\:d}s':x=8:y=8:fontsize=28:"
+          "fontcolor=yellow:box=1:boxcolor=black@0.75:boxborderw=6,"
+          "tile=3x4:margin=4:padding=4")
+    r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+             "-threads", "1", "-i", str(video), "-vf", vf,
+             "-frames:v", "12", "-q:v", "5",
+             str(outdir / "sheet-%02d.jpg")], timeout=600)
+    sheets = sorted(outdir.glob("sheet-*.jpg"))
+    if r.returncode != 0 or not sheets:
+        raise RuntimeError("AI Script Frame sheet ထုတ်လို့ မရပါ — "
+                           "Video codec စစ်ပြီး ပြန်စပါ။")
+    return [base64.b64encode(p.read_bytes()).decode() for p in sheets[:12]]
+
+
 def make_narration(transcript: list[dict], api_key: str, model: str,
                    provider: str = "gemini", total: float = 0.0,
-                   mode: str = "pro", target_sec: int = 360, source_language: str = "auto", output_language: str = "my") -> dict:
+                   mode: str = "pro", target_sec: int = 360, source_language: str = "auto", output_language: str = "my", images: list[str] | None = None) -> dict:
     provider = (provider or "gemini").strip().lower()
     if provider not in PROVIDERS:
         raise RuntimeError("Provider မှားနေပါတယ် — Gemini ဒါမှမဟုတ် OpenRouter ရွေးပါ။")
@@ -2195,7 +2261,7 @@ def make_narration(transcript: list[dict], api_key: str, model: str,
     model = (model or "").strip() or PROVIDERS[provider]
 
     def call(p: str) -> str:
-        return (_narration_gemini(p, api_key.strip(), model)
+        return (_narration_gemini(p, api_key.strip(), model, images)
                 if provider == "gemini"
                 else _narration_openrouter(p, api_key.strip(), model))
 
@@ -3827,7 +3893,7 @@ def _finish_job(job_id: str, narration: dict) -> None:
                    f"ပီသမှု {opts['clarity']})")
         step(4)
         pieces = build_timeline(segments, total, opts["gap_speed"],
-                                cut_gaps=opts.get("mode") == "long")
+                                cut_gaps=opts.get("mode") in ("long", "aiscript"))
         timeline = [{"kind": p["kind"], "start": p["start"], "end": p["end"],
                      "out_dur": p["out_dur"], "text": p["text"],
                      "speed": p.get("speed")} for p in pieces]
@@ -4052,8 +4118,14 @@ def run_job(job_id: str, video: Path, api_key: str, model: str,
                     transcript_lines=lines, log=log)
             return
         step(2)
+        _imgs = (_contact_sheets(video, work, total)
+                 if opts.get("mode") == "aiscript" and provider == "gemini"
+                 else None)
+        if _imgs:
+            log.append(f"📝 AI Script: Frame sheet {len(_imgs)} ပုံ Gemini ကို ပို့မယ်။")
         narration = make_narration(transcript, api_key, model, provider,
                                    total=total, mode=opts.get("mode", "pro"),
+                                   images=_imgs,
                                    target_sec=opts.get("long_target_sec", 360),
                                    source_language=opts.get("source_language", "auto"),
                                    output_language=opts.get("output_language", "my"))
@@ -4314,6 +4386,10 @@ def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
 
 def _check_duration(path: Path, opts: dict | None = None) -> None:
     dur = probe_duration(path)
+    if opts and opts.get("mode") == "aiscript":
+        if dur <= 1800 + 1:
+            return
+        raise HTTPException(400, f"AI Script Recap က ၃၀ မိနစ် အထိပဲ ရပါတယ် (ဒီ Video {int(dur // 60)} မိနစ်)။ Long Recap သုံးပါ။")
     if opts and opts.get("mode") == "long":
         if dur <= LONG_MAX_DURATION_SEC + 1:
             return
@@ -5625,7 +5701,7 @@ async def phone_plan(payload: dict):
         total_src = max([float(pc.get("end") or 0) for pc in pieces_in]
                         + [float(sg["end"]) for sg in segs])
         pieces = build_timeline(segs, total_src, opts["gap_speed"],
-                                cut_gaps=opts.get("mode") == "long")
+                                cut_gaps=opts.get("mode") in ("long", "aiscript"))
         pct = float(opts.get("video_speed_pct") or 100)
         for pc in pieces:
             if pc["kind"] == "speak":
