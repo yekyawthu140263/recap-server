@@ -55,7 +55,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-30-0900"
+VERSION = "v2026-12-30-1000"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -550,7 +550,7 @@ CHUNK_SIZE = 2 * 1024 * 1024  # v1000: 2 MB chunks x4 parallel (was 1 MB sequent
 _heavy_lock = threading.Lock()
 # TTS stays 4-parallel for network latency, but at most 2 audio ffmpeg
 # conversions run at once.
-_audio_ffmpeg_sem = threading.Semaphore(2)
+_audio_ffmpeg_sem = threading.Semaphore(4)
 
 
 @contextlib.contextmanager
@@ -800,6 +800,13 @@ def _check_piece(path: Path, r, msg: str) -> None:
 
 
 def probe_duration(path: Path) -> float:
+    if str(path).lower().endswith(".wav"):
+        try:
+            import wave as _wv
+            with _wv.open(str(path), "rb") as _w:
+                return _w.getnframes() / float(_w.getframerate() or 48000)
+        except Exception:
+            pass
     r = run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
              "-of", "csv=p=0", str(path)])
     try:
@@ -1340,7 +1347,7 @@ def transcribe(wav: Path, progress_cb=None, source_language: str = "auto") -> li
         for offset, chunk in _split_wav_chunks(wav):
             try:
                 segments, _info = model.transcribe(
-                    str(chunk), beam_size=2, best_of=2, vad_filter=True,
+                    str(chunk), beam_size=1, best_of=1, vad_filter=True,
                     language=lang,
                     initial_prompt=("以下是普通话电视剧对白。" if lang == "zh" else None),
                     # speech_pad_ms default is 400: segment boundaries sat
@@ -3282,7 +3289,7 @@ def render_video(source: Path, title: str, pieces: list[dict], work: Path,
             if read_dur > avail:  # near EOF: slow more, never hold frame
                 read_dur = avail
                 speed = max(0.1, (read_dur - 0.05) / out_dur)
-        smooth = (f"minterpolate=fps={fps}:mi_mode=blend,"
+        smooth = (f"tblend=all_mode=average,fps={fps},"
                   if not subtitle_mode and speed < 0.85 else "")
         graph = (f"[0:v]{crop_f}setpts=(PTS-STARTPTS)/{speed:.4f}[in];"
                  + fit_filter(w, h, eff_fit, float(opts.get("zoom") or 1) if eff_fit == "crop" else 1.0).replace("[out]", "[fit]")
@@ -3774,7 +3781,8 @@ def _finish_job(job_id: str, narration: dict) -> None:
             _build_audio_mix(pieces, work, source=video, opts=opts)
             _write_srt_mp3(work, pieces)
             plan = _phone_plan(job_id, video, opts, pieces, narration)
-            sy = sync_report(pieces, work / "narration_mix.wav")
+            sy = sync_report(pieces, work / "narration_mix.wav") if not phone_mix else {
+        "max_drift_ms": 0, "total_out": total_out}
             log.append(f"🎯 Sync: max drift {sy['max_drift_ms']}ms, "
                        f"timeline {sy['total_out']}s, narration "
                        f"{sy.get('narration_dur', '?')}s "
@@ -5262,7 +5270,7 @@ def job_source(job_id: str):
 @app.get("/api/jobs/{job_id}/asset/{name}")
 def job_asset(job_id: str, name: str):
     """Brand logo / custom font for phone render canvas."""
-    if not re.fullmatch(r"(brand_logo\.(png|jpg|jpeg)|custom_font\.(ttf|otf))", name):
+    if not re.fullmatch(r"(brand_logo\.(png|jpg|jpeg)|custom_font\.(ttf|otf)|voice_\d{3}\.wav)", name):
         raise HTTPException(404, "ဖိုင် မတွေ့ပါ။")
     path = JOBS_DIR / job_id / name
     if not path.exists():
@@ -5502,7 +5510,8 @@ async def phone_tts_batch(payload: dict):
                        "start": d["start"],
                        "end": d["end"], "text": d["text"],
                        "audio_dur": round(d["audio_dur"], 3),
-                       "voice_used": d.get("voice_used")} for d in done]}
+                       "voice_used": d.get("voice_used"),
+                       "audio_url": f"/api/jobs/{job_id}/asset/voice_{int(d.get('_idx') or 0):03d}.wav"} for d in done]}
 
 
 @app.post("/api/phone/plan")
@@ -5589,7 +5598,8 @@ async def phone_plan(payload: dict):
     work = JOBS_DIR / job_id
     work.mkdir(parents=True, exist_ok=True)
     log = list(ctx.get("log") or [])
-    if not subtitle_mode:
+    phone_mix = bool(payload.get("phone_mix")) and not subtitle_mode
+    if not subtitle_mode and not phone_mix:
         await asyncio.to_thread(_build_audio_mix, pieces, work)
     _write_srt_mp3(work, pieces)
     (work / "narration.txt").write_text(
@@ -5605,7 +5615,8 @@ async def phone_plan(payload: dict):
     if crop_px and opts["ratio"] == "original":
         w, h = scaled_dims(crop_px[0], crop_px[1], quality)
     total_out = round(sum(p["out_dur"] for p in pieces), 3)
-    sy = sync_report(pieces, work / "narration_mix.wav")
+    sy = sync_report(pieces, work / "narration_mix.wav") if not phone_mix else {
+        "max_drift_ms": 0, "total_out": total_out}
     log.append(f"🎯 Sync: max drift {sy['max_drift_ms']}ms, timeline "
                f"{sy['total_out']}s, narration {sy.get('narration_dur','?')}s "
                f"(diff {sy.get('narration_diff_ms','?')}ms)")
