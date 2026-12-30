@@ -104,7 +104,7 @@ pre{white-space:pre-wrap;background:#f6f7fb;padding:12px;border-radius:12px;font
 .swatches button.on{border-color:#4f46e5;box-shadow:0 0 0 2px #c7cbf5}
 .swatches input[type=color]{width:48px;height:40px;border:1.5px solid #d8dae6;border-radius:10px;padding:2px;background:#fff}
 input[type=range]{accent-color:#4f46e5}
-.blurprev{position:absolute;background:rgba(10,20,35,.48);backdrop-filter:blur(14px) saturate(.65);-webkit-backdrop-filter:blur(14px) saturate(.65);border:2px dashed #818cf8;border-radius:8px;box-shadow:inset 0 0 0 2px #ffffff55,0 2px 10px #0008;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;z-index:3;display:none}
+.blurprev{position:absolute;background:rgba(10,20,35,.48);backdrop-filter:blur(14px) saturate(.65);-webkit-backdrop-filter:blur(14px) saturate(.65);border:none;border-radius:0;box-shadow:none;outline:none;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;z-index:3;display:none}
 .blurprev .blab{position:absolute;left:6px;top:4px;background:#4f46e5;color:#fff;font-size:12px;font-weight:800;border-radius:999px;padding:2px 9px;pointer-events:none}
 .blurprev .bhd{position:absolute;right:-16px;bottom:-16px;width:34px;height:34px;background:#4f46e5;border:3px solid #fff;border-radius:50%;cursor:nwse-resize;touch-action:none;z-index:4}
 .pvloading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;background:rgba(11,15,25,.85);font-size:18px;font-weight:800;z-index:7;text-align:center;padding:16px}
@@ -289,7 +289,7 @@ body{padding-bottom:96px}
 .round small{font-size:8px;font-weight:700;letter-spacing:.2px}
 .wm{font-size:14px;letter-spacing:1px;color:rgba(255,255,255,.5)}
 .subbox{width:auto;max-width:82%;border:1.5px solid rgba(255,255,255,.85);border-radius:999px;background:rgba(0,0,0,.45);color:#fff;padding:4px 12px;font-size:13px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.blurprev{border:1.5px dashed #818cf8;border-radius:6px}
+.blurprev{border:none;border-radius:0;box-shadow:none;outline:none}
 .blurprev .blab{left:4px;top:3px;font-size:10px;padding:1px 7px}
 .blurprev .bhd{right:-13px;bottom:-13px;width:26px;height:26px;border-width:2px}
 .playbar{margin-top:10px;padding:8px 12px;gap:10px;font-size:13px}
@@ -556,7 +556,7 @@ input[type=range]{accent-color:#4f46e5}
     <div class="note">အပေါ် Preview မှာ စာတန်းပုံစံ အတိုင်း မြင်ရမယ်။ <b>စာတန်းကို လက်နဲ့ ဖိဆွဲပြီး</b> ကိုယ်လိုချင်တဲ့နေရာ ရွှေ့လို့ရပါတယ်။</div>
     <hr style="border:0;border-top:1px solid #e5e7eb;margin:16px 0">
     <div class="rowline"><div><b>Blur အကွက် (မူရင်းစာတန်း ဖုံး)</b>
-    <div class="note">Preview မှာ အပြာဘောင် Blur အကွက် ပေါ်မယ် — လက်နဲ့ ဖိဆွဲပြီး နေရာရွှေ့ပါ၊ အောက်ညာထောင့် အဝိုင်းကို ဆွဲပြီး အရွယ်ချိန်ပါ</div></div>
+    <div class="note">Preview မှာ ဘောင်မပါဘဲ Blur အကွက်ပဲ ပေါ်မယ် — လက်နဲ့ ဖိဆွဲပြီး စာသားပေါ် သေချာချိန်ပါ၊ အောက်ညာထောင့် အဝိုင်းကို ဆွဲပြီး အရွယ်ချိန်ပါ</div></div>
     <button class="switch" id="blurOn" aria-label="Blur အကွက် ဖွင့်/ပိတ်"></button></div>
     <div class="rowline"><b>အကွက်အပြည့် (အကျယ် 100%)</b><button class="switch" id="blurFull"></button></div>
     <label class="lab">အကျယ် <span id="bwVal" style="float:right;color:#4f46e5">100%</span></label>
@@ -915,7 +915,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-0600</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-0800</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -1209,6 +1209,9 @@ async function copyStableBlobParts(f,token){
   return probeStable(stable,f);
 }
 async function runStableCopy(f,token){
+  /* v0700: >200MB Long file must NEVER whole-copy (OPFS/memory
+     attempts hang/OOM and Step 1 dies). Chunk upload is its path. */
+  if(f&&f.size>200*1024*1024)return null;
   /* v3000: NEVER fall back to the original Android file reference.
      It expires (permission problems after a reference was acquired)
      and then Start/audio-extract dies with a raw English error.
@@ -1276,6 +1279,7 @@ window.__ysEnsureStable=function(onProgress){
   if(window.__ysStableOk&&window.__ysStableFile)return window.__ysStableFile;
   var f=window.__ysOriginalFile;
   if(!f)return null;
+  if(f.size>200*1024*1024)return null; /* v0700: chunk-upload path */
   var token=copyToken;
   var tick=null;
   if(onProgress){onProgress(window.__ysStablePct||0);
@@ -1422,7 +1426,7 @@ function handleFile(f){
      Server mode chunk-uploads resumably with MB progress. */
   if(window.__ysLargeFile){
     try{window.dispatchEvent(new CustomEvent('ys-stable-ready'));}catch(e){}
-    setTimeout(function(){try{toast('ဖိုင်ကြီး '+fmtSize(f.size)+' — Long Recap ရပါတယ်။ 📱 ဖုန်း Hardware ဆို Video အပြည့် မတင်ဘူး၊ အသံပဲ တင်မယ်။');}catch(e){}},600);
+    setTimeout(function(){try{toast('ဖိုင်ကြီး '+fmtSize(f.size)+' — Long Recap ရပါတယ်။ ☁️ Server ကို အပိုင်းလိုက် တင်နေဆဲ…');}catch(e){}},600);
   }
 }
 window.__ysHandleFile=handleFile;
@@ -2219,11 +2223,20 @@ window.addEventListener('ys-file',()=>{
     return;
   }
   if(f0.size>200*1024*1024){
-    /* Gigabyte Long: no copy, no upload. Streaming audio extract
-       + phone render read the local file in slices. */
-    window.__ysStablePromise=null;
+    /* v0700 RESTORE working path: 1h+ Long upload Step 1 worked
+       before v0400 because chunk upload started at pick. v0400
+       stopped it and relied on phone audio extract (Mediabunny/
+       WebCodecs), which fails/hangs on some phone browsers, and
+       the fallback then tried a whole-file stable copy. Now the
+       resumable chunk upload starts at once again for >200MB;
+       Start waits for it and runs the proven server flow. */
+    const p2=ensureServerUpload();
+    window.__ysStablePromise=p2.then(()=>null,()=>null);
+    p2.catch(e=>{if($('frameStatus')&&!previewReady)
+      $('frameStatus').textContent='⚠️ '+friendlyErr(e.message)+
+        ' — ▶ စတင်ထုတ်မယ် နှိပ်ရင် တင်ပြီးသားအပိုင်းကနေ ဆက်တင်ပါမယ်။';});
     if($('frameStatus')&&!previewReady)
-      $('frameStatus').textContent='📱 ဖိုင်ကြီး — Video အပြည့် မတင်ပါ၊ အသံပဲ ထုတ်ပြီး ဖုန်းမှာပဲ Render လုပ်မယ်။ ▶ စတင်ထုတ်မယ် နှိပ်ပါ။';
+      $('frameStatus').textContent='☁️ ဖိုင်ကြီး — Server ကို အပိုင်းလိုက် တင်နေဆဲ… ပြီးရင် ▶ စတင်ထုတ်မယ် နှိပ်ပါ။';
     return;
   }
   const p=window.__ysEnsureStable();
@@ -2376,7 +2389,10 @@ let file=getVideoFile();
 if(!file&&!downloadId&&!serverUploadId&&!previewUploadId){
   if(!window.__ysOriginalFile){alert('Video အရင် ရွေးပါ၊ ဒါမှမဟုတ် Link ကနေ ဒေါင်းပါ');return;}
   window.__ysStage('prog');if(window.__resetProg)window.__resetProg();
-  try{file=await awaitStableFile(pc=>updateProcessing({status:'running',
+  const _big=window.__ysOriginalFile.size>200*1024*1024||(videoDur||0)>900;
+  try{
+    if(_big)throw new Error('large: chunk upload');
+    file=await awaitStableFile(pc=>updateProcessing({status:'running',
     step:'upload',percent:pc,step_label:'Video ပြင်နေဆဲ… '+pc+'%'}));}
   catch(e){
     /* v3500: copy failed -> safety chunk-upload, then run from server */
@@ -4988,11 +5004,12 @@ async function pfExtractAudio(file,t0,onChunk){
   if(file.size>60*1024*1024||(videoDur||0)>600){
     try{return await pfExtractAudioStream(file,t0,onChunk);}
     catch(e){
-      if(file.size>100*1024*1024){
-        const er=new Error('decode: ဖုန်းမှာ အသံ ထုတ်လို့ မရပါ ('+
-          String((e&&e.message)||e).slice(0,80)+')');
-        er.phoneDecode=true;throw er;}
-      /* <=100MB: fall through to whole-file decode below */
+      /* v0700: long/large NEVER falls through to whole-file
+         decodeAudioData (OOM/hang = Step 1 dead). Server chunk
+         upload fallback instead. */
+      const er=new Error('decode: ဖုန်းမှာ အသံ ထုတ်လို့ မရပါ ('+
+        String((e&&e.message)||e).slice(0,80)+')');
+      er.phoneDecode=true;throw er;
     }
   }
   pfStep(5,'upload','🎧 ဖုန်းထဲမှာ အသံ ထုတ်နေဆဲ…',t0);
@@ -5430,6 +5447,17 @@ $('go').onclick=async()=>{
   let file=getVideoFile();
   const _large=window.__ysOriginalFile&&
     ((videoDur||0)>900||window.__ysOriginalFile.size>100*1024*1024);
+  if(window.__ysOriginalFile&&window.__ysOriginalFile.size>200*1024*1024&&!downloadId){
+    /* v0700: pick-time chunk upload (restored path) — wait for it
+       with Step 1 progress, then proven server flow. */
+    $('go').disabled=true;$('err').style.display='none';
+    window.__ysStage('prog');window.scrollTo(0,0);
+    if(window.__resetProg)window.__resetProg();
+    try{await ensureServerUpload(pc=>updateProcessing({status:'running',
+      step:'upload',percent:pc,step_label:'Server ကို တင်နေဆဲ… '+pc+'%'}));}
+    catch(e){showFailure(e);return;}
+    $('go').disabled=false;return serverGoFlow();
+  }
   if(_large&&renderModeChoice==='phone'&&!downloadId){
     /* v0400: Long/large + phone render = streaming audio extract
        (audio only uploaded) + phone render from local file. No
@@ -5497,6 +5525,12 @@ $('go').onclick=async()=>{
           'ဒီ Video codec ကို ဖုန်းက ဖတ်လို့ မရလို့ ☁️ Server နဲ့ အလိုအလျောက် ဆက်လုပ်မယ်…':
           'ဖုန်းမှာ အသံ ထုတ်လို့ မရလို့ Server နဲ့ ဆက်လုပ်မယ်…');
         $('go').disabled=false;
+        /* v0700: upload first (Step 1 progress + resume), THEN
+           server flow reuses upload_id. Bare serverGoFlow() tried
+           a whole-file stable copy for large files and died. */
+        try{await ensureServerUpload(pc=>updateProcessing({status:'running',
+          step:'upload',percent:pc,step_label:'Server ကို တင်နေဆဲ… '+pc+'%'}));}
+        catch(e2){if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,'failed',window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||0);window.__ysPhoneUsageId='';}showFailure(e2);return;}
         if(window.__ysPhoneUsageId){window.__ysUsageEvent(window.__ysPhoneUsageId,'superseded',window.__ysPhoneUsageMode||state.mode,window.__ysPhoneUsageDur||0);window.__ysPhoneUsageId='';}
         return serverGoFlow();
       }
