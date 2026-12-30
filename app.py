@@ -355,51 +355,12 @@ VOICE_LABELS = {"thiha": "သီဟ (Thiha) အမျိုးသားအသံ
 # NEVER Thiha/Nilar/gTTS substitution for voice01-40.
 # key: (label, base, pitch_offset_hz, rate_offset_pct, formant_factor)
 VOICE_VARIANTS = {
- "voice01": ("အသံ 01", "thiha", 8, 0, 1.02),
- "voice02": ("အသံ 02", "nilar", 0, 0, 1.00),
- "voice03": ("အသံ 03", "thiha", 25, 0, 1.08),
- "voice04": ("Recap အသံ 04", "nilar", -12, 5, 0.96),
- "voice05": ("Recap အသံ 05", "nilar", 10, 5, 1.04),
- "voice06": ("အသံ 06", "nilar", -15, 0, 0.95),
- "voice07": ("အသံ 07", "thiha", 12, 0, 1.04),
- "voice08": ("အသံ 08", "nilar", -2, 0, 1.00),
- "voice09": ("အသံ 09", "thiha", -4, -3, 0.97),
- "voice10": ("အသံ 10", "thiha", 12, 0, 1.04),
- "voice11": ("Fast Recap အသံ 11", "thiha", 20, 15, 1.06),
- "voice12": ("Fast Recap အသံ 12", "nilar", 30, 15, 1.12),
- "voice13": ("Suspense အသံ 13", "thiha", -25, -8, 0.88),
- "voice14": ("Drama အသံ 14", "nilar", 0, -3, 1.00),
- "voice15": ("Storyteller အသံ 15", "thiha", 12, -5, 1.03),
- "voice16": ("Documentary အသံ 16", "thiha", -25, -8, 0.88),
- "voice17": ("Animation အသံ 17", "nilar", 25, 8, 1.10),
- "voice18": ("အသံ 18", "thiha", 18, 5, 1.06),
- "voice19": ("အသံ 19", "thiha", -8, 0, 0.95),
- "voice20": ("အသံ 20", "nilar", 25, 5, 1.10),
- "voice21": ("အသံ 21", "nilar", -8, 0, 0.97),
- "voice22": ("အသံ 22", "thiha", -19, -5, 0.90),
- "voice23": ("အသံ 23", "nilar", 14, 5, 1.07),
- "voice24": ("အသံ 24", "nilar", -2, 0, 1.00),
- "voice25": ("အသံ 25", "nilar", -4, 0, 1.00),
- "voice26": ("အသံ 26", "thiha", -16, -5, 0.92),
- "voice27": ("အသံ 27", "thiha", -12, 0, 0.94),
- "voice28": ("အသံ 28", "nilar", 3, 0, 1.01),
- "voice29": ("အသံ 29", "thiha", -5, 0, 0.97),
- "voice30": ("အသံ 30", "nilar", 20, 5, 1.10),
- "voice31": ("အသံ 31", "thiha", 13, 0, 1.04),
- "voice32": ("အသံ 32", "thiha", 4, 0, 1.01),
- "voice33": ("အသံ 33", "thiha", -25, -8, 0.86),
- "voice34": ("အသံ 34", "thiha", -12, 0, 0.94),
- "voice35": ("အသံ 35", "nilar", -7, 0, 0.97),
- "voice36": ("အသံ 36", "nilar", -11, 0, 0.96),
- "voice37": ("အသံ 37", "thiha", 18, 0, 1.06),
- "voice38": ("အသံ 38", "nilar", -2, 0, 1.00),
- "voice39": ("အသံ 39", "thiha", -16, -5, 0.92),
- "voice40": ("အသံ 40", "thiha", -2, 0, 0.99),
+ "voice10": ("Clone No.10", "thiha", 0, 0, 1.0),
 }
 for _k, (_lab, _base, *_rest) in VOICE_VARIANTS.items():
     VOICES[_k] = VOICES[_base]
     VOICE_LABELS[_k] = f"{_lab} ({'Thiha' if _base=='thiha' else 'Nilar'} ပုံစံချိန်)"
-CLONE_LABELS = {k: f"{v[0]} Clone (OmniVoice)" for k, v in VOICE_VARIANTS.items()}
+CLONE_LABELS = {"voice10": "Clone No.10 (ပုံသေ)"}
 CLONE_BASE = os.environ.get("CLONE_BASE", "https://k2-fsa-omnivoice.hf.space").rstrip("/")
 CLONE_TIMEOUT = _env_int("CLONE_TIMEOUT_SEC", 240, 30, 900)
 CLONE_ATTEMPTS = _env_int("CLONE_ATTEMPTS", 2, 1, 3)
@@ -491,7 +452,7 @@ app = FastAPI(title="Y&S Recap Server")
 # spend the owner's quota for every visitor). Defence in depth: API
 # responses are no-store, secrets are redacted from job payloads, and
 # error/log text is scrubbed of key-shaped strings.
-_SECRET_KEYS = {"api_key", "key", "hf_token", "assemblyai_key",
+_SECRET_KEYS = {"api_key", "key", "hf_token", "replicavox_key", "assemblyai_key",
                 "gemini_key", "x_assemblyai_key", "x_gemini_key",
                 "owner_code", "x_owner_code"}
 _SECRET_RE = re.compile(
@@ -909,6 +870,10 @@ def clean_options(raw: dict) -> dict:
         # Browser localStorage only, sent per request, never logged/saved.
         "hf_token": str(raw.get("hf_token") or "").strip()[:200],
         "clone_server_url": str(raw.get("clone_server_url") or "").strip().rstrip("/")[:300],
+        # Replicavox permanent Clone No.10: browser-only key + fixed clone id,
+        # sent per request, never logged/saved on server.
+        "replicavox_key": str(raw.get("replicavox_key") or "").strip()[:200],
+        "replicavox_clone_id": str(raw.get("replicavox_clone_id") or "").strip()[:120],
         "speed": speed_mult,
         "voice_speed_60": v60,
         "clarity": pick("clarity", CLARITIES, "clear"),
@@ -2551,10 +2516,91 @@ def _clone_omnivoice(text, opts, out):
     raise RuntimeError("OmniVoice မရပါ — " + " | ".join(errors))
 
 
+REPLICAVOX_BASE = "https://api.replicavox.com/v1"
+REPLICAVOX_SETUP_MSG = (
+    "❌ Clone No.10 ပုံသေ မချိတ်ရသေးပါ — ⚙️ Settings > Clone No.10 မှာ "
+    "Replicavox Free API Key ထည့်ပြီး 'Clone No.10 ဖန်တီးမည်' နှိပ်ပါ။ "
+    "Thiha/Nilar နဲ့ အစားမထိုးပါ။")
+
+def _replicavox_headers(opts):
+    return {"Authorization": f"Bearer {opts.get('replicavox_key','')}"}
+
+def _clone_replicavox(text, opts, out):
+    """Permanent fixed Clone No.10 via Replicavox Free (15,000 chars/month,
+    no card; clone id fixed in browser settings). Strict: errors raise."""
+    if not opts.get("replicavox_key") or not opts.get("replicavox_clone_id"):
+        raise RuntimeError(REPLICAVOX_SETUP_MSG)
+    r = httpx.post(f"{REPLICAVOX_BASE}/audio/speech",
+                   headers=_replicavox_headers(opts),
+                   json={"model": "replicavox-signature-v1",
+                         "voice": opts["replicavox_clone_id"],
+                         "input": text[:5000], "language": "my",
+                         "response_format": "mp3",
+                         "speed": float(opts.get("speed") or 1.0)},
+                   timeout=httpx.Timeout(180, connect=30))
+    if r.status_code != 200 or len(r.content) < 500:
+        detail = ""
+        try:
+            detail = str((r.json() or {}).get("error") or "")[:160]
+        except Exception:
+            pass
+        if r.status_code == 403 and "paywall_private_voice" in (detail + r.text[:300]):
+            raise RuntimeError("❌ Clone No.10 က Private ဖြစ်နေတယ် — Replicavox Dashboard မှာ Clone ကို Public ပြောင်းပါ (Free plan API အတွက် လိုတယ်)။ Thiha အစားမထိုးပါ။")
+        if r.status_code == 429:
+            raise RuntimeError("❌ Replicavox Free လစဉ် စာလုံး 15,000 ကုန်သွားပြီ — နောက်လမှ ပြန်ရမယ်။ Thiha အစားမထိုးပါ။")
+        raise RuntimeError(f"Replicavox Clone No.10 မရပါ (HTTP {r.status_code}) {detail}")
+    out.write_bytes(r.content)
+
+def replicavox_setup(key: str, consent: bool) -> dict:
+    """Create/reuse the ONE fixed Clone No.10 from voice10.mp3."""
+    if not key:
+        raise RuntimeError("Replicavox API Key ထည့်ပါ။")
+    if not consent:
+        raise RuntimeError("အသံပိုင်ရှင် ခွင့်ပြုချက် ရှိမှ Clone ဖန်တီးလို့ရပါတယ် — အမှန်ခြစ် နှိပ်ပါ။")
+    headers = {"Authorization": f"Bearer {key}"}
+    # Reuse existing No.10 clone (free plan allows only 1 clone).
+    try:
+        r = httpx.get(f"{REPLICAVOX_BASE}/audio/clones", headers=headers, timeout=60)
+        if r.status_code == 200:
+            data = r.json() or {}
+            items = data.get("data") or data.get("clones") or (data if isinstance(data, list) else [])
+            for it in items:
+                if isinstance(it, dict) and it.get("name") == "Y&S Clone No.10" and (it.get("id") or it.get("clone_id")):
+                    return {"ok": True, "clone_id": it.get("id") or it.get("clone_id"),
+                            "message": "✅ Clone No.10 ပုံသေ ချိတ်ပြီးပြီ — Dashboard မှာ Public ဖြစ်ဖို့ စစ်ပါ။"}
+            if items:
+                first = items[0]
+                if isinstance(first, dict) and (first.get("id") or first.get("clone_id")):
+                    return {"ok": True, "clone_id": first.get("id") or first.get("clone_id"),
+                            "message": "✅ ရှိပြီးသား Clone ကို Clone No.10 အဖြစ် ချိတ်လိုက်ပြီ — Dashboard မှာ Public စစ်ပါ။"}
+    except Exception:
+        pass
+    sample = _clone_sample_path("voice10")
+    if not sample.exists():
+        raise RuntimeError("Clone No.10 နမူနာ မတွေ့ပါ။")
+    with open(sample, "rb") as fh:
+        r = httpx.post(f"{REPLICAVOX_BASE}/audio/clones", headers=headers,
+                       data={"name": "Y&S Clone No.10", "language": "my",
+                             "description": "Y&S Recap fixed Clone No.10"},
+                       files={"file": (sample.name, fh, "audio/mpeg")},
+                       timeout=httpx.Timeout(180, connect=30))
+    if r.status_code not in (200, 201):
+        raise RuntimeError(f"Clone No.10 ဖန်တီးလို့ မရပါ (HTTP {r.status_code}) — Key စစ်ပါ၊ Free clone ၁ ခု ပြည့်နေရင် Dashboard မှာ အဟောင်း ဖျက်ပါ။")
+    data = r.json() or {}
+    cid = data.get("id") or data.get("clone_id") or (data.get("data") or {}).get("id")
+    if not cid:
+        raise RuntimeError("Clone ID ပြန်မရပါ — Dashboard မှာ စစ်ပါ။")
+    return {"ok": True, "clone_id": cid,
+            "message": "✅ Clone No.10 ဖန်တီးပြီးပြီ — Replicavox Dashboard မှာ Public ပြောင်းပါ၊ ပြီးရင် ပုံသေ သုံးလို့ရပြီ။"}
+
+
 def _clone_once(text: str, opts: dict, out: Path) -> None:
     """Clone routes ONLY, retried: own Colab URL -> OmniVoice mirrors.
     v0700: no Thiha/Nilar/gTTS/Seed-VC substitution for voice01-40."""
     errors = []
+    if opts.get("replicavox_key"):
+        # Permanent route first; strict, no Thiha/Nilar substitution.
+        _clone_replicavox(text, opts, out); return
     for attempt in range(1, CLONE_ATTEMPTS + 1):
         if opts.get("clone_server_url"):
             try:
@@ -2582,10 +2628,9 @@ def _clone_once(text: str, opts: dict, out: Path) -> None:
 _clone_preflight_cache: dict[str, float] = {}
 _clone_preflight_lock = threading.Lock()
 CLONE_RECONNECT_MSG = (
-    "❌ Clone Server မချိတ်ရသေးပါ / သေနေပါတယ် — Render မစပါ။ "
-    "Colab Clone Server notebook ကို Run ပြီး ရလာတဲ့ URL အသစ်ကို "
-    "⚙️ Settings > ကိုယ်ပိုင် Clone Server URL မှာ ကူးထည့်ပါ။ "
-    "Colab tab ကို မပိတ်ပါနဲ့။ ပြီးမှ ပြန်စပါ။ "
+    "❌ Clone No.10 မချိတ်ရသေးပါ — Render မစပါ။ "
+    "⚙️ Settings > Clone No.10 မှာ Replicavox Free Key ထည့်ပြီး "
+    "'Clone No.10 ဖန်တီးမည်' နှိပ်ပါ (ပုံသေ)။ "
     "Thiha/Nilar နဲ့ အစားမထိုးပါ။")
 
 
@@ -2598,7 +2643,9 @@ def clone_preflight(opts: dict) -> dict:
         return {"ok": True, "skipped": True,
                 "message": "Clone preflight မလိုပါ။"}
     base = (opts.get("clone_server_url") or "").strip().rstrip("/")
-    if not base and not (opts.get("hf_token") or "").strip():
+    if opts.get("replicavox_key") and not opts.get("replicavox_clone_id"):
+        raise RuntimeError(REPLICAVOX_SETUP_MSG)
+    if not base and not (opts.get("hf_token") or "").strip() and not opts.get("replicavox_key"):
         raise RuntimeError(CLONE_RECONNECT_MSG)
     if base:
         try:
@@ -2611,7 +2658,7 @@ def clone_preflight(opts: dict) -> dict:
                 _clone_preflight_cache.pop(
                     f"{opts['voice']}|{base}", None)
             raise RuntimeError(CLONE_RECONNECT_MSG)
-    key = f"{opts['voice']}|{base}|{'hf' if opts.get('hf_token') else ''}"
+    key = f"{opts['voice']}|{base}|{'hf' if opts.get('hf_token') else ''}|{opts.get('replicavox_clone_id','')}"
     with _clone_preflight_lock:
         hit = _clone_preflight_cache.get(key, 0)
     if time.time() - hit < 600:
@@ -2631,7 +2678,7 @@ def clone_preflight(opts: dict) -> dict:
     with _clone_preflight_lock:
         _clone_preflight_cache[key] = time.time()
     return {"ok": True, "voice": opts["voice"],
-            "route": "colab" if base else "omnivoice",
+            "route": "replicavox" if opts.get("replicavox_key") else ("colab" if base else "omnivoice"),
             "elapsed_sec": round(time.time() - t0, 1),
             "message": f"✅ {CLONE_LABELS[opts['voice']]} စမ်းပြီးပြီ — "
                        "နမူနာအသံအတိုင်း Clone ထွက်မယ်။"}
@@ -2642,7 +2689,7 @@ def _synth_clone(text: str, opts: dict, out: Path) -> str:
     cache_dir = Path(os.environ.get("RECAP_CLONE_CACHE_DIR",
                                     "/tmp/recap-clone-cache"))
     cache_dir.mkdir(parents=True, exist_ok=True)
-    route = "custom" if opts.get("clone_server_url") else "hf"
+    route = ("replicavox:" + str(opts.get("replicavox_clone_id") or "")) if opts.get("replicavox_key") else ("custom" if opts.get("clone_server_url") else "hf")
     key = hashlib.sha1(json.dumps(
         {"v": VERSION, "voice": voice, "text": text, "route": route,
          "speed": opts.get("speed")}, sort_keys=True,
@@ -2656,12 +2703,17 @@ def _synth_clone(text: str, opts: dict, out: Path) -> str:
     return f"clone:{voice}"
 
 
-def clone_status(hf_token: str = "", clone_server_url: str = "") -> dict:
+def clone_status(hf_token: str = "", clone_server_url: str = "",
+                 replicavox_key: str = "", replicavox_clone_id: str = "") -> dict:
+    if replicavox_key and replicavox_clone_id:
+        return {"ok": True, "message": "✅ Clone No.10 ပုံသေ (Replicavox) ချိတ်ထားပြီ — Free 15,000 စာလုံး/လ။"}
+    if replicavox_key:
+        return {"ok": False, "message": REPLICAVOX_SETUP_MSG}
     if clone_server_url:
         try:
             r = httpx.get(f"{clone_server_url.rstrip('/')}/health", timeout=20)
             if r.status_code == 200:
-                return {"ok": True, "message": "✅ ကိုယ်ပိုင် Clone Server (Colab) အလုပ်လုပ်ပါတယ် — အသံ 01–40 အကုန် Clone ရမယ်။"}
+                return {"ok": True, "message": "✅ ကိုယ်ပိုင် Clone Server (Colab) အလုပ်လုပ်ပါတယ် — Clone No.10 Clone ရမယ်။"}
             return {"ok": False, "message": CLONE_RECONNECT_MSG}
         except Exception:
             return {"ok": False, "message": CLONE_RECONNECT_MSG}
@@ -4257,7 +4309,7 @@ def health():
             "whisper_model": WHISPER_MODEL,
             "mock_transcript": MOCK_TRANSCRIPT, "providers": PROVIDERS, "settings": True, "assemblyai": True, "brand_logo": True, "phone_render": True, "phone_first": True, "result_page": True,
             "voices": VOICE_LABELS, "clone_server": True, "usage_owner_only": True, "usage_owner_set": _owner_code_is_set(), "usage_durable": _usage_durable_configured(), "usage_durable_ok": bool(_usage_sync_state.get("ok")),
-            "clone_base": CLONE_BASE, "clone_strict": True, "clone_chunk_chars": CLONE_CHUNK_CHARS, "clone_workers": CLONE_WORKERS, "max_upload_mb": MAX_UPLOAD_MB, "long_max_upload_mb": LONG_MAX_UPLOAD_MB, "ratios": list(RATIOS) + ["original"],
+            "clone_base": CLONE_BASE, "clone_strict": True, "clone_voice": "voice10", "clone_permanent": "replicavox-free", "clone_chunk_chars": CLONE_CHUNK_CHARS, "clone_workers": CLONE_WORKERS, "max_upload_mb": MAX_UPLOAD_MB, "long_max_upload_mb": LONG_MAX_UPLOAD_MB, "ratios": list(RATIOS) + ["original"],
             "fits": FITS, "modes": MODES,
             "output_qualities": {k: {"label": v["label"], "preset": v["preset"], "crf": v["crf"], "ratios": v["ratios"]} for k, v in OUTPUT_QUALITIES.items()}, "sub_fonts": list(SUB_FONTS), "encoder": detect_encoder()}
 
@@ -4298,8 +4350,19 @@ def test_gemini(x_gemini_key: str = Header("")):
 
 
 @app.get("/api/settings/test-clone")
-def test_clone(hf_token: str = "", clone_server_url: str = ""):
-    return clone_status(hf_token, clone_server_url)
+def test_clone(hf_token: str = "", clone_server_url: str = "",
+               replicavox_key: str = "", replicavox_clone_id: str = ""):
+    return clone_status(hf_token, clone_server_url, replicavox_key, replicavox_clone_id)
+
+
+@app.post("/api/clone/setup-replicavox")
+async def setup_replicavox(payload: dict):
+    try:
+        return await asyncio.to_thread(
+            replicavox_setup, str((payload or {}).get("replicavox_key") or "").strip(),
+            bool((payload or {}).get("consent")))
+    except Exception as e:
+        raise HTTPException(502, str(e))
 
 
 @app.post("/api/clone/preflight")
@@ -4321,19 +4384,22 @@ _preview_lock = threading.Lock()
 def voice_preview(voice: str = "thiha", voice_speed_60: str = "1",
                   pitch: str = "4", clarity: str = "clear",
                   clone_enabled: str = "1", hf_token: str = "",
-                  clone_server_url: str = ""):
+                  clone_server_url: str = "", replicavox_key: str = "",
+                  replicavox_clone_id: str = ""):
     """Short sample in the SELECTED voice/settings. Never substitutes a
     different voice: if Thiha/Nilar (edge-tts) fails, return a Burmese
     error so the user knows, instead of playing Google voice as 'Thiha'."""
     opts = clean_options({"voice": voice, "voice_speed_60": voice_speed_60,
                           "pitch": pitch, "clarity": clarity,
-                          "clone_enabled": clone_enabled, "hf_token": hf_token, "clone_server_url": clone_server_url,
-                          "hf_token": hf_token,
-                          "clone_server_url": clone_server_url})
+                          "clone_enabled": clone_enabled, "hf_token": hf_token,
+                          "clone_server_url": clone_server_url,
+                          "replicavox_key": replicavox_key,
+                          "replicavox_clone_id": replicavox_clone_id})
     key = hashlib.sha1(json.dumps(
         {"v": VERSION, "variant": voice_variant(opts),
          **{k: opts[k] for k in ("voice", "voice_speed_60", "pitch",
-                                 "clarity", "clone_enabled")}},
+                                 "clarity", "clone_enabled",
+                                 "replicavox_clone_id")}},
         sort_keys=True, default=str).encode()).hexdigest()[:16]
     cache = Path(os.environ.get("RECAP_PREVIEW_DIR",
                                 "/tmp/recap-voice-preview"))
@@ -4977,7 +5043,7 @@ async def create_job(video: UploadFile | None = File(None),
                      provider: str = Form("gemini"),
                      ratio: str = Form("9:16"), fit: str = Form("blur"),
                      voice: str = Form("thiha"), speed: str = Form(""),
-                     clone_enabled: str = Form("1"), hf_token: str = Form(""), clone_server_url: str = Form(""),
+                     clone_enabled: str = Form("1"), hf_token: str = Form(""), clone_server_url: str = Form(""), replicavox_key: str = Form(""), replicavox_clone_id: str = Form(""),
                      voice_speed_60: str = Form(""),
                      clarity: str = Form("clear"), pitch: str = Form("4"),
                      gap_speed: str = Form("auto"),  # legacy, ignored: gaps are automatic
@@ -5033,6 +5099,7 @@ async def create_job(video: UploadFile | None = File(None),
                      x_gemini_key: str = Header("")):
     opts = clean_options({"ratio": ratio, "fit": fit, "voice": voice,
                           "clone_enabled": clone_enabled, "hf_token": hf_token, "clone_server_url": clone_server_url,
+                          "replicavox_key": replicavox_key, "replicavox_clone_id": replicavox_clone_id,
                           "speed": speed, "voice_speed_60": voice_speed_60,
                           "clarity": clarity, "pitch": pitch,
                           "gap_speed": gap_speed,
