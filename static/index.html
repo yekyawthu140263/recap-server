@@ -915,7 +915,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-0400</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-0500</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -3296,10 +3296,12 @@ if(k==='narration')return 3;
 if(k==='voice')return 4;
 if(k==='sync'||k==='render')return 5;
 return 1;}
+function fmtStepPct(v){v=Math.max(0,Math.min(100,Number(v)||0));
+return (Math.round(v*10)/10).toString().replace(/\.0$/,'');}
 function renderDots(cur,failed,stepPct){
 $('stepDots').innerHTML=STEP_NAMES.map((n,i)=>{
 const idx=i+1,cls=failed?'':(idx<cur?'done':idx===cur?'on':'');
-const extra=idx<cur&&!failed?'100%':idx===cur&&!failed?Math.round(stepPct||0)+'%':'0%';
+const extra=idx<cur&&!failed?'100%':idx===cur&&!failed?fmtStepPct(stepPct)+'%':'0%';
 return '<div class="'+cls+'"><i>'+(idx<cur&&!failed?'✓':idx)+'</i>'+n+'<br>'+idx+' / 6<br><b>'+extra+'</b></div>';}).join('');}
 function stepPercentOf(job,cur){
 if(!job)return 0;
@@ -3315,10 +3317,10 @@ if(cur===1&&pct>16)return Math.min(100,pct);
 const r=ranges[cur]||[0,100];
 if(r[1]<=r[0])return 100;
 return Math.max(0,Math.min(100,(pct-r[0])/(r[1]-r[0])*100));}
-function setRing(pct){pct=Math.max(0,Math.min(100,Math.round(pct||0)));
-$('ringPct').textContent=pct+'%';
+function setRing(pct){pct=Math.max(0,Math.min(100,Number(pct)||0));
+$('ringPct').textContent=fmtStepPct(pct)+'%';
 $('ringFill').style.strokeDashoffset=String(465*(1-pct/100));
-$('pct').textContent=pct+'%';$('fill').style.width=pct+'%';}
+$('pct').textContent=fmtStepPct(pct)+'%';$('fill').style.width=pct+'%';}
 let progMax=0,progStep=0;window.__resetProg=()=>{progMax=0;progStep=0;};
 function updateProcessing(job){
 if(!job||!['error','cancelled'].includes(job.status))$('progAmber').style.display='block';
@@ -3328,9 +3330,9 @@ if(job&&['running','awaiting_translation','phone_ready','queued'].includes(job.s
 if(cur!==progStep){progStep=cur;progMax=0;}
 pct=Math.max(pct,progMax);progMax=pct;}
 setRing(pct);renderDots(cur,false,pct);
-$('pct').textContent='အဆင့် '+cur+'/6 · '+Math.round(pct)+'%';
+$('pct').textContent='အဆင့် '+cur+'/6 · '+fmtStepPct(pct)+'%';
 $('darkTitle').textContent=job&&job.status==='done'?'ပြီးပါပြီ 🎉':'Video လုပ်နေပါသည်...';
-$('darkSub').textContent='အဆင့် '+cur+'/6 · ဒီအဆင့် '+Math.round(pct)+'% — '+((job&&job.step_label)||'စောင့်နေဆဲ');
+$('darkSub').textContent='အဆင့် '+cur+'/6 · ဒီအဆင့် '+fmtStepPct(pct)+'% — '+((job&&job.step_label)||'စောင့်နေဆဲ');
 $('step').textContent=(job&&job.step_label)||'စောင့်နေဆဲ';
 $('stepSpin').style.display=job&&job.status==='done'?'none':'inline-block';
 $('stopBtn').style.display=job&&['done','error','cancelled'].includes(job.status)?'none':'block';
@@ -3342,6 +3344,7 @@ $('progAmber').textContent=_up?
 '⚠️ ဒီစာမျက်နှာကို မပိတ်ပါနဲ့၊ တခြား app ကို မပြောင်းပါနဲ့၊ ဖုန်းကို lock မလုပ်ပါနဲ့ — Upload လုပ်နေပါတယ်။ အင်တာနက် ပြတ်ရင် Upload အစက ပြန်စရနိုင်ပါတယ်။':
 'ℹ️ Page ပိတ်ထားလည်း Server မှာ ဆက်လုပ်နေပါမည် (Server အိပ်မပျော်သရွေ့)။ ပြီးရင် Job History မှာ ပြန်ကြည့်နိုင်ပါတယ်။ 📱 ဖုန်း Render အဆင့်ရောက်ရင်တော့ Page မပိတ်ပါနဲ့။';}
 function showFailure(msg){msg=friendlyErr(msg);progMax=0;progStep=0;
+if(window.__pfTxEnd)window.__pfTxEnd();
 if(window.__pfStopTimer)window.__pfStopTimer();
 $('progWarn').style.display='none';$('progAmber').style.display='none';
 window.__ysStage('prog');setRing(0);renderDots(1,true);
@@ -4795,8 +4798,14 @@ async function pfHttpError(stage,r){
   let detail='';try{const j=await r.clone().json();detail=j.detail||j.error||JSON.stringify(j);}catch(e){try{detail=await r.text();}catch(e2){}}
   const err=new Error(pfDiag(stage,r.status,detail));err.status=r.status;return err;
 }
-function pfStep(pct,step,label,t0,extra){if(window.__stopPoll)window.__stopPoll();
-  updateProcessing({status:'running',step:step,percent:pct,step_label:label});
+function pfStep(pct,step,label,t0,extra,stepPct){if(window.__stopPoll)window.__stopPoll();
+  /* v0500: while step-2 transcript is running (pipeline overlaps
+     audio extraction), extraction's step-1 updates must not flip
+     the UI back to step 1 / reset its percent. */
+  if(!(step==='upload'&&window.__ysTxActive)){
+    const _j={status:'running',step:step,percent:pct,step_label:label};
+    if(stepPct!=null)_j.step_percent=stepPct;
+    updateProcessing(_j);}
   pfLast={t0:t0,extra:extra};
   const draw=()=>{const el=$('progNote');if(!el||!pfLast)return;
     el.textContent='⏱ ကြာချိန် '+fmtDur((Date.now()-pfLast.t0)/1000)+
@@ -4807,6 +4816,56 @@ function pfStep(pct,step,label,t0,extra){if(window.__stopPoll)window.__stopPoll(
   pfTimer=setInterval(draw,1000);
 }
 window.__pfStopTimer=()=>{if(pfTimer)clearInterval(pfTimer);pfTimer=null;};
+/* v0500: live step-2 (Transcript) percent. Real chunk completions
+   anchor it; between chunks a 500ms ticker estimates the in-flight
+   chunk asymptotically (capped at 92% of that chunk, never claiming
+   it done early) so the percent visibly RISES instead of freezing
+   for a whole 60s chunk and then jumping to done. est adapts from
+   actual chunk times. Label always shows real done/total + lines. */
+let pfTx=null;
+function pfTxDraw(){
+  if(!pfTx)return;
+  const now=Date.now();
+  let frac=pfTx.done/Math.max(1,pfTx.total);
+  let chunkSec=0;
+  if(pfTx.inFlight){
+    chunkSec=(now-pfTx.inFlight)/1000;
+    frac+=(1-Math.exp(-(now-pfTx.inFlight)/pfTx.estMs))*0.92/
+      Math.max(1,pfTx.total);
+  }
+  frac=Math.min(0.99,frac);
+  pfStep(16+frac*19,'transcribe',
+    '📝 '+pfTx.label+'… အပိုင်း '+pfTx.done+'/'+pfTx.total+' ပြီးပြီ'+
+    (pfTx.lines?' · '+pfTx.lines+' ကြောင်း ရပြီ':'')+
+    (pfTx.inFlight?' · လက်ရှိအပိုင်း '+Math.round(chunkSec)+' စက္ကန့် ကြာနေဆဲ':''),
+    pfTx.t0,pfTx.extra,Math.round(frac*1000)/10);
+}
+function pfTxBegin(total,t0,estMs,label,extra){
+  pfTxEnd();
+  pfTx={done:0,total:Math.max(1,total||1),t0:t0,estMs:estMs||30000,
+    label:label||'စာသား ထုတ်နေဆဲ',extra:extra||'',lines:0,
+    inFlight:0,timer:setInterval(pfTxDraw,500)};
+  window.__ysTxActive=true;
+  pfTxDraw();
+}
+function pfTxInFlight(){if(pfTx&&!pfTx.inFlight){pfTx.inFlight=Date.now();pfTxDraw();}}
+function pfTxDone(done,total,lines){
+  if(!pfTx)return;
+  if(pfTx.inFlight){
+    const took=Date.now()-pfTx.inFlight;
+    if(took>2000&&took<600000)pfTx.estMs=0.5*pfTx.estMs+0.5*took;
+  }
+  pfTx.inFlight=0;
+  pfTx.done=Math.max(pfTx.done,done||0);
+  if(total)pfTx.total=Math.max(pfTx.total,total);
+  if(lines!=null)pfTx.lines=lines;
+  pfTxDraw();
+}
+function pfTxEnd(){
+  if(pfTx&&pfTx.timer)clearInterval(pfTx.timer);
+  pfTx=null;window.__ysTxActive=false;
+}
+window.__pfTxEnd=pfTxEnd;
 function pfOptions(){
   const o={mode:state.mode,long_target_sec:($('long_target_sec')||{}).value||'360',ratio:state.ratio,fit:$('fit').value,
     clone_enabled:(settings.clone_enabled!==false)?'1':'0',hf_token:settings.hf_token||'',clone_server_url:settings.clone_server_url||'',
@@ -5022,6 +5081,9 @@ async function pfExtractAudio(file,t0,onChunk){
   }
 }
 async function pfAssemblyDirect(blob,key,t0){
+  pfTxBegin(1,t0,45000,'AssemblyAI စာသား ထုတ်နေဆဲ');
+  pfTxInFlight();
+  try{
   const up=await fetch('https://api.assemblyai.com/v2/upload',{
     method:'POST',headers:{authorization:key},body:blob});
   if(!up.ok)throw await pfHttpError('AssemblyAI အသံတင်',up);
@@ -5038,8 +5100,7 @@ async function pfAssemblyDirect(blob,key,t0){
   const tid=(await sub.json()).id;
   for(let n=0;n<400;n++){
     await new Promise(r=>setTimeout(r,3000));
-    pfStep(20+Math.min(12,n), 'transcribe',
-      '📝 AssemblyAI စာသား ထုတ်နေဆဲ…',t0);
+    /* v0500: percent rises via pfTx ticker, not this poll */
     const r=await fetch('https://api.assemblyai.com/v2/transcript/'+tid,
       {headers:{authorization:key}});
     if(!r.ok){if(r.status>=500&&n<398)continue;throw await pfHttpError('AssemblyAI စာသားစောင့်',r);}
@@ -5052,6 +5113,7 @@ async function pfAssemblyDirect(blob,key,t0){
     if(d.status==='error')throw new Error(pfDiag('AssemblyAI စာသားထုတ်',0,d.error||'error'));
   }
   throw new Error(pfDiag('AssemblyAI စာသားထုတ်',0,'timeout'));
+  }finally{pfTxEnd();}
 }
 async function pfGeminiDirect(prompt,key,lines){
   const call=async p=>{
@@ -5164,17 +5226,20 @@ async function phoneFirstFlow(file){
   const pipe={lines:[],err:null,chain:Promise.resolve(),count:0,done:0};
   const onChunk=aKey?null:(chunk,ci,estTotal)=>{
     pipe.count++;
+    if(!pfTx)pfTxBegin(estTotal,t0,30000,'စာသား ထုတ်နေဆဲ');
     pipe.chain=pipe.chain.then(async()=>{
       if(pipe.err)return;
+      pfTxInFlight();
       try{
         const got=await pfTranscribeChunk(chunk,ci,estTotal,t0,'');
         (got.lines||[]).forEach(l=>pipe.lines.push(l));
         pipe.done++;
-        pfStep(18+Math.round(pipe.done/Math.max(1,estTotal)*14),
-          'transcribe','📝 စာသား ထုတ်နေဆဲ… အပိုင်း '+pipe.done+'/'+estTotal,t0);
+        pfTxDone(pipe.done,estTotal,pipe.lines.length);
       }catch(e){pipe.err=e;}
     });};
-  const audio=await pfExtractAudio(file,t0,onChunk);
+  let audio;
+  try{audio=await pfExtractAudio(file,t0,onChunk);}
+  catch(e){pfTxEnd();throw e;}
   const total=audio.duration||videoDur||0;
   curFileDur=total;
   // 2/6 transcript
@@ -5184,12 +5249,13 @@ async function phoneFirstFlow(file){
       'အသံ '+(audio.blob.size/1048576).toFixed(1)+' MB ပဲ တင်တယ်');
     try{lines=ysMergeLines(await pfAssemblyDirect(audio.blob,aKey,t0));}
     catch(e){
-      pfStep(16,'transcribe','📝 AssemblyAI တိုက်ရိုက် မရလို့ Server ကနေ…',t0,e.message);
+      if(window.__resetProg)window.__resetProg();
+      pfStep(16,'transcribe','📝 AssemblyAI တိုက်ရိုက် မရလို့ Server ကနေ…',t0,e.message,0);
       lines=null;
     }
   }
   if(!lines&&pipe.count){
-    await pipe.chain;
+    try{await pipe.chain;}finally{pfTxEnd();}
     if(pipe.err)throw pipe.err;
     lines=ysMergeLines(pipe.lines);
   }
@@ -5197,19 +5263,21 @@ async function phoneFirstFlow(file){
     const chunks=(audio.chunks&&audio.chunks.length)?audio.chunks:
       [{blob:audio.blob,offset:0,ext:audio.ext}];
     const allLines=[];
-    for(let ci=0;ci<chunks.length;ci++){
-      pfStep(18+Math.round(ci/chunks.length*14),'transcribe',
-        '📝 Server Transcript အပိုင်း '+(ci+1)+'/'+chunks.length+
-        ' လုပ်နေဆဲ…',t0);
-      const got=await pfTranscribeChunk(chunks[ci],ci,chunks.length,t0,aKey);
-      (got.lines||[]).forEach(l=>allLines.push(l));
-    }
+    pfTxBegin(chunks.length,t0,30000,'Server Transcript လုပ်နေဆဲ');
+    try{
+      for(let ci=0;ci<chunks.length;ci++){
+        pfTxInFlight();
+        const got=await pfTranscribeChunk(chunks[ci],ci,chunks.length,t0,aKey);
+        (got.lines||[]).forEach(l=>allLines.push(l));
+        pfTxDone(ci+1,chunks.length,allLines.length);
+      }
+    }finally{pfTxEnd();}
     lines=ysMergeLines(allLines);
   }
   if(!lines.length)throw new Error(pfDiag('Transcript',0,'စာသား မရပါ'));
   const speechDur=lines.reduce((s,l)=>s+Math.max(0,l.end-l.start),0);
   pfStep(35,'transcribe','📝 စာသား ရပြီ — '+lines.length+' ကြောင်း',t0,
-    'Video '+fmt(total)+' · စကားပြော '+fmt(speechDur)+' · '+lines.length+' ကြောင်း');
+    'Video '+fmt(total)+' · စကားပြော '+fmt(speechDur)+' · '+lines.length+' ကြောင်း',100);
   // 3/6 Gemini direct or manual
   const prompt=ysBuildPrompt(lines,state.mode,settings.source_lang||'auto',settings.output_lang||'my');
   let narration;
@@ -5220,7 +5288,7 @@ async function phoneFirstFlow(file){
   }else{
     pfStep(40,'narration','📋 Gemini မှာ ကိုယ်တိုင် ဘာသာပြန်ပါ',t0,
       lines.length+' ကြောင်း');
-    updateProcessing({status:'awaiting_translation',percent:40,
+    updateProcessing({status:'awaiting_translation',percent:33,step_percent:0,
       step_label:'📋 Prompt ကို Copy ကူးပြီး Gemini မှာ ဘာသာပြန်ပါ'});
     $('promptText').textContent=prompt;
     setExpectedTransCount(lines.length);
