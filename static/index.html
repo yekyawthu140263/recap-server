@@ -918,7 +918,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1400</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1500</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -6036,22 +6036,50 @@ syncSettingsUI();applyDefaults();
 })();
 </script>
 <script>
-/* v1200 cache-bust: old open tab detects new version, preserves JSON */
-(function(){var CUR='v2026-12-30-1300';
+/* v1500 cache-bust: old open tab detects new version, preserves JSON.
+   CUR is read from the footer .ver (single source in this file) — never
+   hardcode it here: v1400 shipped with CUR=v1300, so the banner showed
+   forever and tapping Refresh could never clear it. */
+(function(){
+ var verEl=document.querySelector('.ver');
+ var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-1500';
  try{var saved=sessionStorage.getItem('ys_saved_json');
   if(saved){var ji=document.getElementById('jsonInput');
    if(ji&&!ji.value){ji.value=saved;ji.dispatchEvent(new Event('input'));}}
  }catch(e){}
+ function suppressed(v){try{
+   return sessionStorage.getItem('ys_ver_reloaded')===v||
+          sessionStorage.getItem('ys_ver_dismissed')===v;}catch(e){return false;}}
+ function removeBanner(){var old=document.getElementById('ysVerBanner');
+  if(old)old.remove();}
  function check(){fetch('/api/health?t='+Date.now(),{cache:'no-store'})
   .then(function(r){return r.json();}).then(function(d){
-   if(d.version&&d.version!==CUR&&!document.getElementById('ysVerBanner')){
-    var b=document.createElement('button');b.id='ysVerBanner';
-    b.textContent='🔄 Version အသစ် '+d.version+' ရပြီ — နှိပ်ပြီး Refresh လုပ်ပါ (JSON မပျောက်ပါ)';
-    b.style.cssText='position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;padding:14px;border:0;border-radius:14px;background:#4f46e5;color:#fff;font-weight:800;font-size:16px';
-    b.onclick=function(){try{var ji=document.getElementById('jsonInput');
-      if(ji)sessionStorage.setItem('ys_saved_json',ji.value);}catch(e){}
-      location.reload();};
-    document.body.appendChild(b);}}).catch(function(){});}
+   /* Version strings are vYYYY-MM-DD-NNNN, so > compares correctly.
+      Same or older server version: no banner (and clear a stale one). */
+   if(!d.version||d.version<=CUR||suppressed(d.version)){removeBanner();return;}
+   if(document.getElementById('ysVerBanner'))return;
+   var wrap=document.createElement('div');wrap.id='ysVerBanner';
+   wrap.style.cssText='position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;display:flex;gap:8px';
+   var b=document.createElement('button');
+   b.textContent='🔄 Version အသစ် '+d.version+' ရပြီ — နှိပ်ပြီး Refresh လုပ်ပါ (JSON မပျောက်ပါ)';
+   b.style.cssText='flex:1;padding:14px;border:0;border-radius:14px;background:#4f46e5;color:#fff;font-weight:800;font-size:16px';
+   b.onclick=function(){try{var ji=document.getElementById('jsonInput');
+     if(ji)sessionStorage.setItem('ys_saved_json',ji.value);
+     /* Remember we already reloaded for this version: if a stale cache
+        still serves the old page, never loop the banner again. */
+     sessionStorage.setItem('ys_ver_reloaded',d.version);}catch(e){}
+     removeBanner();
+     /* Cache-bust navigation (not soft reload) so the phone cannot
+        serve the old HTML from cache. */
+     location.replace(location.pathname+'?v='+encodeURIComponent(d.version)+
+       '&_='+Date.now()+(location.hash||''));};
+   var x=document.createElement('button');x.textContent='✕';
+   x.setAttribute('aria-label','ပိတ်မယ်');
+   x.style.cssText='padding:14px 16px;border:0;border-radius:14px;background:#312e81;color:#fff;font-weight:800;font-size:16px';
+   x.onclick=function(){try{sessionStorage.setItem('ys_ver_dismissed',d.version);}catch(e){}
+     removeBanner();};
+   wrap.appendChild(b);wrap.appendChild(x);
+   document.body.appendChild(wrap);}).catch(function(){});}
  check();setInterval(check,60000);})();
 </script>
 </body></html>
