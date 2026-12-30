@@ -918,7 +918,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1500</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1600</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2554,6 +2554,7 @@ if(state.mode==='aiscript'&&!ysScriptSheets.length&&getVideoFile()){
 }else ysShowScriptSheets();
 setExpectedTransCount((job.transcript_lines||[]).length||
   ((job.prompt_text||'').match(/exactly (\d+) strings/)||[])[1]||0);
+try{sessionStorage.setItem('ys_manual_ctx',JSON.stringify({kind:'server',mode:state.mode,job:currentJob,total:job.total_duration||videoDur||0,expected:(job.transcript_lines||[]).length||0,prompt:job.prompt_text||''}));}catch(e){}
 window.__ysStage('manual');window.scrollTo(0,0);return;}
 if(job.status==='phone_ready'){
 window.__ysStage('prog');
@@ -3218,11 +3219,12 @@ function validateJsonInput(){
     if(data&&_lp.syntax){const fixed=JSON.stringify(data,null,2);
       if(fixed!==t)$('jsonInput').value=fixed;
       const me=$('manualErr');if(me){me.textContent='✅ JSON ပုံစံ အလိုအလျောက် ပြင်ပြီးပြီ — ဆက်လုပ်နိုင်ပါတယ်။';me.style.display='block';}}
+    if(data&&Array.isArray(data.segments)&&!Array.isArray(data.translations)&&state.mode!=='long'&&state.mode!=='aiscript'){state.mode='aiscript';document.querySelectorAll('#modes .mode').forEach(m=>m.classList.toggle('on',m.dataset.v===state.mode));try{summary();}catch(e){}}
     const tr=data&&data.translations;
     if((state.mode==='long'||state.mode==='aiscript')&&data&&Array.isArray(data.segments)){
-      const segs=data.segments.filter(x=>x&&String(x.narration||x.text||'').trim());
+      const segs=data.segments.filter(x=>x&&String(x.narration||x.text||x.script||x.voiceover||x.narration_text||'').trim());
       got=segs.length;ok=got>=3;
-      const est=segs.reduce((a,x)=>a+String(x.narration||x.text||'').trim().length,0)/17;
+      const est=segs.reduce((a,x)=>a+String(x.narration||x.text||x.script||x.voiceover||x.narration_text||'').trim().length,0)/17;
       const target=+(( $('long_target_sec')||{}).value||360);
       const _lastEnd=Math.max(...segs.map(x=>+x.end||0));
       const _hasPayoff=segs.some(x=>String(x.act||'').toLowerCase()==='payoff');
@@ -3253,7 +3255,7 @@ function validateJsonInput(){
   ysUpdateFixButton();
   return ok;
 }
-$('jsonInput').addEventListener('input',validateJsonInput);
+$('jsonInput').addEventListener('input',()=>{try{sessionStorage.setItem('ys_saved_json',$('jsonInput').value);}catch(e){}validateJsonInput();});
 let copyPromptDoneFor='';
 $('copyPrompt').onclick=async()=>{
 const prompt=$('promptText').textContent;
@@ -3289,11 +3291,13 @@ if(!validateJsonInput()){
   alert(msg);return;}
 if(window.__ysLongWarn&&!confirm(window.__ysLongWarn))return;
 $('submitTrans').disabled=true;$('manualErr').style.display='none';
-try{const r=await fetch('/api/jobs/'+currentJob+'/translation',{method:'POST',
+try{if(!currentJob)throw new Error('ဒီ Video ရဲ့ Job ပျောက်သွားပါပြီ (Refresh ကြောင့်) — JSON သိမ်းထားပြီ၊ Video ပြန်ရွေးပြီး အစက ပြန်စပါ။');
+const r=await fetch('/api/jobs/'+currentJob+'/translation',{method:'POST',
 headers:{'Content-Type':'application/json'},body:JSON.stringify({json_text:t})});
-const d=await r.json();if(!r.ok)throw new Error(d.detail||'ထည့်လို့ မရပါ');
+const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||('ထည့်လို့ မရပါ (HTTP '+r.status+')'));
+try{sessionStorage.removeItem('ys_manual_ctx');}catch(e){}
 window.__ysStage('prog');poll();
-}catch(e){$('manualErr').textContent='⚠️ '+e.message;$('manualErr').style.display='block';}
+}catch(e){const me=$('manualErr');me.textContent='⚠️ '+e.message;me.style.display='block';me.scrollIntoView({behavior:'smooth',block:'center'});alert('⚠️ '+e.message);}
 finally{validateJsonInput();}};
 function showErr(m){showFailure(m);}
 // voice preview v3400: generated preview = exact render voice
@@ -4765,7 +4769,7 @@ function ysParseLongRecap(content,total,lines){
   let segs=[];
   for(const item of raw.slice(0,80)){
     if(!item||typeof item!=='object')continue;
-    const t=String(item.narration||item.text||'').trim().slice(0,900);
+    const t=String(item.narration||item.text||item.script||item.voiceover||item.narration_text||'').trim().slice(0,900);
     if(!t)continue;
     let start,end,sid=null,eid=null;
     if(byId[item.start_id]&&byId[item.end_id]&&+item.end_id>=+item.start_id){
@@ -5515,13 +5519,19 @@ async function phoneFirstFlow(file){
     ysShowScriptSheets();
     setExpectedTransCount(lines.length);
     window.__ysStage('manual');window.scrollTo(0,0);
+    window.__ysManualCtx={kind:'phone',mode:state.mode,total:total,lines:lines,prompt:prompt};
+    try{sessionStorage.setItem('ys_manual_ctx',JSON.stringify(window.__ysManualCtx));}catch(e){}
     narration=await new Promise(res=>{phoneManualResolve=
       text=>{try{res(state.mode==='aiscript'?ysParseScriptRecap(text,total,lines):state.mode==='long'?ysParseLongRecap(text,total,lines):ysParseTranslation(text,lines));}
-        catch(e){$('manualErr').textContent='⚠️ '+e.message;
-          $('manualErr').style.display='block';}};});
-    phoneManualResolve=null;
+        catch(e){const me=$('manualErr');me.textContent='⚠️ '+e.message+' — JSON ပြင်ပြီး ဆက်လုပ်မည် ထပ်နှိပ်ပါ။';
+          me.style.display='block';me.scrollIntoView({behavior:'smooth',block:'center'});alert('⚠️ '+e.message);}};});
+    phoneManualResolve=null;window.__ysManualCtx=null;
+    try{sessionStorage.removeItem('ys_manual_ctx');}catch(e){}
     window.__ysStage('prog');
   }
+  return phoneFinishFlow(file,narration,total,t0);
+}
+async function phoneFinishFlow(file,narration,total,t0){
   const opts=pfOptions();
   if(state.mode==='subtitle'){
     // Subtitle-only: skip Thiha TTS entirely. Original audio + original
@@ -5620,20 +5630,69 @@ async function phoneFirstFlow(file){
 const _origSubmitTrans=$('submitTrans').onclick;
 window.__ysLongConfirm=()=>window.__ysLongBlocked?false:
   (!window.__ysLongWarn||confirm(window.__ysLongWarn));
+window.__ysRestoredCtx=null;window.__ysPendingNarration=null;
+function ysParseManualJson(t,ctx){
+  const mode=(ctx&&ctx.mode)||state.mode,total=(ctx&&ctx.total)||videoDur||0,
+    lines=(ctx&&ctx.lines)||[];
+  return mode==='aiscript'?ysParseScriptRecap(t,total,lines):
+    mode==='long'?ysParseLongRecap(t,total,lines):
+    ysParseTranslation(t,lines);
+}
+function ysRestoreManualCtx(){
+  let ctx=null;
+  try{ctx=JSON.parse(sessionStorage.getItem('ys_manual_ctx')||'null');}catch(e){}
+  if(!ctx||!ctx.mode)return;
+  window.__ysRestoredCtx=ctx;state.mode=ctx.mode;
+  document.querySelectorAll('#modes .mode').forEach(m=>m.classList.toggle('on',m.dataset.v===state.mode));
+  if(ctx.total)videoDur=ctx.total;
+  if(ctx.prompt)$('promptText').textContent=ctx.prompt;
+  if(ctx.kind==='server'&&ctx.job)currentJob=ctx.job;
+  setExpectedTransCount(ctx.expected||((ctx.lines||[]).length));
+  try{const saved=sessionStorage.getItem('ys_saved_json');
+    if(saved&&!$('jsonInput').value)$('jsonInput').value=saved;}catch(e){}
+  window.__ysStage('manual');validateJsonInput();
+  const me=$('manualErr');
+  if(me){me.textContent='ℹ️ Refresh ကြောင့် ပြန်ဖွင့်ထားတာပါ — JSON ထည့်ပြီး ဆက်လုပ်မည် နှိပ်ပါ။'+
+    (ctx.kind==='phone'?' ပြီးရင် အဲ့ Video ကိုပဲ ပြန်ရွေးပေးရမယ် (Transcript/Gemini ပြန်မလုပ်ရပါ)။':'');
+    me.style.display='block';}
+}
+let __ysSubmitBusy=false;
 $('submitTrans').onclick=async()=>{
-  if(phoneManualResolve){
-    const t=$('jsonInput').value.trim();
-    if(!validateJsonInput()){
-      const me=$('manualErr');const lp=ysLooseJson(t);
-      const msg=!lp?'⚠️ JSON ဖတ်လို့ မရသေးပါ — 🔧 Fix နှိပ်ပြီး Gemini ကို ပြင်စာ ပို့ပါ။':
-        '⚠️ စာကြောင်း အရေအတွက် မကိုက်သေးပါ — 🔧 Fix သုံးနိုင်ပါတယ်။';
-      if(me){me.textContent=msg;me.style.display='block';}
-      alert(msg);return;}
-    if(!window.__ysLongConfirm())return;
+  if(__ysSubmitBusy)return;
+  const btn=$('submitTrans'),oldTxt=btn.textContent;
+  const t=$('jsonInput').value.trim();
+  const fail=msg=>{const me=$('manualErr');
+    if(me){me.textContent=msg;me.style.display='block';
+      me.scrollIntoView({behavior:'smooth',block:'center'});}
+    alert(msg);};
+  if(!t){fail('⚠️ JSON အရင် ထည့်ပါ။');return;}
+  if(!validateJsonInput()){
+    const lp=ysLooseJson(t);const diag=ysDiagnoseJson(t,ysFixOpts());
+    const first=diag.issues.length?diag.issues[0].my:'';
+    fail(!lp?'⚠️ JSON ဖတ်လို့ မရသေးပါ — 🔧 Fix နှိပ်ပြီး Gemini ကို ပြင်စာ ပို့ပါ။':
+      '⚠️ ဆက်လုပ်လို့ မရသေးပါ'+(first?': '+first:'')+' — 🔧 Fix သုံးနိုင်ပါတယ်။');
+    return;}
+  if(!window.__ysLongConfirm())return;
+  __ysSubmitBusy=true;btn.disabled=true;btn.textContent='⏳ ဆက်လုပ်နေဆဲ…';
+  try{
     $('manualErr').style.display='none';
-    phoneManualResolve(t);return;
-  }
-  return _origSubmitTrans&&_origSubmitTrans();
+    if(phoneManualResolve){
+      ysParseManualJson(t,window.__ysManualCtx); /* surface parse error now */
+      phoneManualResolve(t);return;
+    }
+    const ctx=window.__ysRestoredCtx;
+    if(ctx&&ctx.kind==='phone'){
+      const narration=ysParseManualJson(t,ctx);
+      window.__ysPendingNarration={narration:narration,total:ctx.total,mode:ctx.mode};
+      try{sessionStorage.removeItem('ys_manual_ctx');}catch(e){}
+      window.__ysRestoredCtx=null;
+      window.__ysStage('upload');window.scrollTo(0,0);
+      alert('✅ JSON ရပြီ — အဲ့ Video ကိုပဲ ပြန်ရွေးပြီး စတင်ထုတ်မည် နှိပ်ပါ။ Transcript/Gemini ပြန်မလုပ်ဘဲ အသံထုတ်တာကနေ ဆက်သွားမယ်။');
+      return;
+    }
+    await _origSubmitTrans();
+  }catch(e){fail('⚠️ '+((e&&e.message)||e)+' — JSON ပြင်ပြီး ထပ်နှိပ်ပါ။');}
+  finally{__ysSubmitBusy=false;btn.textContent=oldTxt;validateJsonInput();}
 };
 async function clonePreflightOrThrow(){
   if(state.mode==='subtitle'||!/^voice\d\d$/.test($('voice').value||''))return;
@@ -5653,6 +5712,19 @@ async function clonePreflightOrThrow(){
     step_label:d.message||'✅ Clone အဆင်သင့်ပါ'});
 }
 $('go').onclick=async()=>{
+  if(window.__ysPendingNarration){
+    const pend=window.__ysPendingNarration;
+    let pfile=getVideoFile()||window.__ysOriginalFile;
+    if(!pfile){try{pfile=await awaitStableFile(()=>{});}catch(e){}}
+    if(!pfile){alert('⚠️ Video ဖိုင် ပြန်ရွေးပါ။');return;}
+    state.mode=pend.mode;window.__ysPendingNarration=null;
+    $('go').disabled=true;$('err').style.display='none';
+    window.__ysStage('prog');window.scrollTo(0,0);
+    if(window.__resetProg)window.__resetProg();
+    try{await phoneFinishFlow(pfile,pend.narration,pend.total,Date.now());}
+    catch(e){window.__ysPendingNarration=pend;$('go').disabled=false;showErr(friendlyErr(String((e&&e.message)||e)));}
+    return;
+  }
   try{await clonePreflightOrThrow();}
   catch(e){$('go').disabled=false;showErr(e.message);return;}
   await resolveRenderMode();
@@ -5939,6 +6011,7 @@ $('ownerLock').onclick=()=>{ysOwnerCode='';try{localStorage.removeItem('ys_owner
 $('ownerCode').value='';ysOwnerUI(false);$('usageMsg').textContent='🔒 ပိတ်ပြီးပြီ — Owner code ထည့်မှ ပြန်မြင်ရမယ်။';};
 if(ysOwnerCode){$('ownerCode').value=ysOwnerCode;ysOwnerUI(true);}else ysOwnerUI(false);
 syncSettingsUI();applyDefaults();
+try{ysRestoreManualCtx();}catch(e){}
 
 
 /* DeepClip studio controls sync v2026-12-26-3500 */
@@ -6042,7 +6115,7 @@ syncSettingsUI();applyDefaults();
    forever and tapping Refresh could never clear it. */
 (function(){
  var verEl=document.querySelector('.ver');
- var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-1500';
+ var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-1600';
  try{var saved=sessionStorage.getItem('ys_saved_json');
   if(saved){var ji=document.getElementById('jsonInput');
    if(ji&&!ji.value){ji.value=saved;ji.dispatchEvent(new Event('input'));}}
@@ -6057,6 +6130,8 @@ syncSettingsUI();applyDefaults();
    /* Version strings are vYYYY-MM-DD-NNNN, so > compares correctly.
       Same or older server version: no banner (and clear a stale one). */
    if(!d.version||d.version<=CUR||suppressed(d.version)){removeBanner();return;}
+   /* v1600: reload kills in-memory job (phoneManualResolve/currentJob/mode) — only offer refresh when idle; interval rechecks after job ends. */
+   if(window.__ysStageName==='manual'||window.__ysStageName==='prog'){removeBanner();return;}
    if(document.getElementById('ysVerBanner'))return;
    var wrap=document.createElement('div');wrap.id='ysVerBanner';
    wrap.style.cssText='position:fixed;left:12px;right:12px;bottom:76px;z-index:9999;display:flex;gap:8px';
