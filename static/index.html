@@ -915,7 +915,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-29-1200</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-0100</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -3231,23 +3231,41 @@ if(k==='narration')return 3;
 if(k==='voice')return 4;
 if(k==='sync'||k==='render')return 5;
 return 1;}
-function renderDots(cur,failed){
+function renderDots(cur,failed,stepPct){
 $('stepDots').innerHTML=STEP_NAMES.map((n,i)=>{
 const idx=i+1,cls=failed?'':(idx<cur?'done':idx===cur?'on':'');
-return '<div class="'+cls+'"><i>'+(idx<cur&&!failed?'✓':idx)+'</i>'+n+'<br>'+idx+' / 6</div>';}).join('');}
+const extra=idx<cur&&!failed?'100%':idx===cur&&!failed?Math.round(stepPct||0)+'%':'0%';
+return '<div class="'+cls+'"><i>'+(idx<cur&&!failed?'✓':idx)+'</i>'+n+'<br>'+idx+' / 6<br><b>'+extra+'</b></div>';}).join('');}
+function stepPercentOf(job,cur){
+if(!job)return 0;
+if(job.status==='done')return 100;
+if(job.step_percent!=null&&isFinite(job.step_percent))
+return Math.max(0,Math.min(100,Number(job.step_percent)));
+const label=String(job.step_label||'');
+const m=label.match(/(\d+(?:\.\d+)?)%\s*$/);
+if(m&&(cur===1||cur===5))return Math.max(0,Math.min(100,parseFloat(m[1])));
+const pct=Number(job.percent||0);
+const ranges={1:[0,16],2:[16,35],3:[33,50],4:[50,83],5:[83,100],6:[100,100]};
+if(cur===1&&pct>16)return Math.min(100,pct);
+const r=ranges[cur]||[0,100];
+if(r[1]<=r[0])return 100;
+return Math.max(0,Math.min(100,(pct-r[0])/(r[1]-r[0])*100));}
 function setRing(pct){pct=Math.max(0,Math.min(100,Math.round(pct||0)));
 $('ringPct').textContent=pct+'%';
 $('ringFill').style.strokeDashoffset=String(465*(1-pct/100));
 $('pct').textContent=pct+'%';$('fill').style.width=pct+'%';}
-let progMax=0;window.__resetProg=()=>{progMax=0;};
+let progMax=0,progStep=0;window.__resetProg=()=>{progMax=0;progStep=0;};
 function updateProcessing(job){
 if(!job||!['error','cancelled'].includes(job.status))$('progAmber').style.display='block';
-let pct=job?job.percent||0:0;const cur=stepIndex(job);
-if(job&&job.status==='done')pct=100;
-else if(job&&['running','awaiting_translation','phone_ready','queued'].includes(job.status)){pct=Math.max(pct,progMax);progMax=pct;}
-setRing(pct);renderDots(cur,false);
+const cur=stepIndex(job);
+let pct=stepPercentOf(job,cur);
+if(job&&['running','awaiting_translation','phone_ready','queued'].includes(job.status)){
+if(cur!==progStep){progStep=cur;progMax=0;}
+pct=Math.max(pct,progMax);progMax=pct;}
+setRing(pct);renderDots(cur,false,pct);
+$('pct').textContent='အဆင့် '+cur+'/6 · '+Math.round(pct)+'%';
 $('darkTitle').textContent=job&&job.status==='done'?'ပြီးပါပြီ 🎉':'Video လုပ်နေပါသည်...';
-$('darkSub').textContent=(job&&job.step_label)||'စောင့်နေဆဲ';
+$('darkSub').textContent='အဆင့် '+cur+'/6 · ဒီအဆင့် '+Math.round(pct)+'% — '+((job&&job.step_label)||'စောင့်နေဆဲ');
 $('step').textContent=(job&&job.step_label)||'စောင့်နေဆဲ';
 $('stepSpin').style.display=job&&job.status==='done'?'none':'inline-block';
 $('stopBtn').style.display=job&&['done','error','cancelled'].includes(job.status)?'none':'block';
@@ -3258,7 +3276,7 @@ const _up=job&&(job.step==='upload'||cur===1&&job.status==='running'&&!job.step)
 $('progAmber').textContent=_up?
 '⚠️ ဒီစာမျက်နှာကို မပိတ်ပါနဲ့၊ တခြား app ကို မပြောင်းပါနဲ့၊ ဖုန်းကို lock မလုပ်ပါနဲ့ — Upload လုပ်နေပါတယ်။ အင်တာနက် ပြတ်ရင် Upload အစက ပြန်စရနိုင်ပါတယ်။':
 'ℹ️ Page ပိတ်ထားလည်း Server မှာ ဆက်လုပ်နေပါမည် (Server အိပ်မပျော်သရွေ့)။ ပြီးရင် Job History မှာ ပြန်ကြည့်နိုင်ပါတယ်။ 📱 ဖုန်း Render အဆင့်ရောက်ရင်တော့ Page မပိတ်ပါနဲ့။';}
-function showFailure(msg){msg=friendlyErr(msg);progMax=0;
+function showFailure(msg){msg=friendlyErr(msg);progMax=0;progStep=0;
 if(window.__pfStopTimer)window.__pfStopTimer();
 $('progWarn').style.display='none';$('progAmber').style.display='none';
 window.__ysStage('prog');setRing(0);renderDots(1,true);
