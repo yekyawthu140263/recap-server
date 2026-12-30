@@ -54,7 +54,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-30-0100"
+VERSION = "v2026-12-30-0200"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -3468,6 +3468,7 @@ def _phone_plan(job_id: str, video: Path, opts: dict, pieces: list[dict],
         "watermark_x", "watermark_y", "logo_on", "auto_caption", "sub_font",
         "sub_size", "sub_color", "sub_outline", "sub_outline_color",
         "sub_bottom_pct", "sub_align", "sub_pos_x", "sub_pos_y",
+        "title_size", "title_pos_x", "title_pos_y",
         "trim_start", "trim_end", "mode")}
     return {
         "job_id": job_id, "title": narration["title"],
@@ -5518,6 +5519,7 @@ async def phone_plan(payload: dict):
         "watermark_x", "watermark_y", "logo_on", "auto_caption", "sub_font",
         "sub_size", "sub_color", "sub_outline", "sub_outline_color",
         "sub_bottom_pct", "sub_align", "sub_pos_x", "sub_pos_y",
+        "title_size", "title_pos_x", "title_pos_y",
         "trim_start", "trim_end", "mode")}
     plan = {"job_id": job_id, "title": title, "width": w, "height": h,
             "fps": OUTPUT_QUALITIES.get(quality, {}).get("fps", 30), "quality": quality,
