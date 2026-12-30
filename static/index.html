@@ -915,7 +915,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-0300</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-0400</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2028,6 +2028,10 @@ $('pvFrame').style.display!=='block')fetchPosterPartial(true);},12000);}}
 }finally{posterBusy=false;posterBusyKey='';
 if(posterPending){posterPending=false;fetchPosterPartial(false);}}}
 async function fetchPreviewFrame(manual){
+/* v0400: auto preview-proxy = another FULL upload competing with
+   the job. Phone/auto mode uses local preview + poster partial;
+   manual tap still allows the proxy. */
+if(!manual&&(typeof settings==='undefined'||settings.render_mode!=='server'))return;
 const _lf=window.__ysOriginalFile||window.__ysStableFile;
 if(_lf&&_lf.size>200*1024*1024){ /* v0500 poster-only for 1GB Long */
   if($('frameStatus')&&!previewReady)$('frameStatus').textContent='ဖိုင်ကြီးမို့ Preview ပုံပဲ ပြမယ် — ▶ စတင်ထုတ်မယ် နှိပ်လို့ ရပါတယ်';
@@ -2196,14 +2200,38 @@ window.addEventListener('ys-file',()=>{
   const f0=window.__ysOriginalFile;
   if(!f0)return;
   window.__ysTeeClaimed=true;
-  const p=ensureServerUpload();
-  window.__ysStablePromise=p.then(
-    ()=>window.__ysStableOk?window.__ysStableFile:null,
-    ()=>null);
-  p.catch(e=>{
-    if($('frameStatus')&&!previewReady)
+  /* v0400 SPEED: phone/auto mode no longer tee-uploads the WHOLE
+     video to the server on pick (104MB at ~2MB/s blocked Step 1
+     and competed with everything). OPFS local copy reads every
+     byte at once (same picker-expiry protection, zero network);
+     only the small extracted audio is uploaded at Start, and the
+     phone renders from the local file. Full upload happens only
+     for explicit Server mode, or as fallback if the local copy
+     fails (ys-stable-failed) / phone decode fails. */
+  const _pref=(typeof settings!=='undefined'&&settings.render_mode)||'auto';
+  if(_pref==='server'){
+    const p=ensureServerUpload();
+    window.__ysStablePromise=p.then(
+      ()=>window.__ysStableOk?window.__ysStableFile:null,()=>null);
+    p.catch(e=>{if($('frameStatus')&&!previewReady)
       $('frameStatus').textContent='⚠️ '+friendlyErr(e.message)+
         ' — ▶ စတင်ထုတ်မယ် နှိပ်ရင် တင်ပြီးသားအပိုင်းကနေ ဆက်တင်ပါမယ်။';});
+    return;
+  }
+  if(f0.size>200*1024*1024){
+    /* Gigabyte Long: no copy, no upload. Streaming audio extract
+       + phone render read the local file in slices. */
+    window.__ysStablePromise=null;
+    if($('frameStatus')&&!previewReady)
+      $('frameStatus').textContent='📱 ဖိုင်ကြီး — Video အပြည့် မတင်ပါ၊ အသံပဲ ထုတ်ပြီး ဖုန်းမှာပဲ Render လုပ်မယ်။ ▶ စတင်ထုတ်မယ် နှိပ်ပါ။';
+    return;
+  }
+  const p=window.__ysEnsureStable();
+  window.__ysStablePromise=p.then(
+    ()=>window.__ysStableOk?window.__ysStableFile:null,()=>null);
+  p.then(()=>{if(window.__ysStableOk&&$('frameStatus')&&!previewReady)
+    $('frameStatus').textContent='✅ Video ဖုန်းထဲ အဆင်သင့်ပါ — Server မတင်ဘဲ ▶ စတင်ထုတ်မယ် နှိပ်လို့ ရပါပြီ';})
+   .catch(()=>{/* ys-stable-failed listener starts server fallback */});
 });
 window.addEventListener('ys-stable-failed',()=>{
   if(!window.__ysOriginalFile||serverUploadId)return;
@@ -3737,8 +3765,9 @@ async function startPhoneRender(job){
       (_trimEnd>0&&(!_fullDur||_trimEnd<_fullDur-0.05));
     let srcBlob=null,srcNote='';
     let localFile=getVideoFile();
-    if(!localFile&&window.__ysOriginalFile){
-      try{localFile=await awaitStableFile();}catch(e){localFile=null;}}
+    /* v0400: render from the local original directly; awaiting the
+       stable copy here could trigger a whole-file server upload. */
+    if(!localFile&&window.__ysOriginalFile)localFile=window.__ysOriginalFile;
     if(localFile&&!trimOn)srcBlob=localFile;
     const loadVideo=async(blob)=>{
       const v=document.createElement('video');
@@ -4808,8 +4837,106 @@ function pfOptions(){
   o.auto_caption=state.autoCaption?'1':'0';
   return o;
 }
-async function pfExtractAudio(file,t0){
-  if(file.size>100*1024*1024){const er=new Error('decode: ဖိုင်ကြီးလို့ Server နဲ့ ဆက်လုပ်မယ်');er.phoneDecode=true;throw er;}
+async function pfLoadLame(){
+  if(window.lamejs)return;
+  await new Promise((res,rej)=>{
+    const sc=document.createElement('script');
+    sc.src='https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js';
+    sc.onload=res;sc.onerror=rej;document.head.appendChild(sc);});
+}
+function pfMp3Chunk(pcm,rate){
+  const enc=new lamejs.Mp3Encoder(1,rate,32),parts=[],step=rate*5;
+  for(let i=0;i<pcm.length;i+=step){
+    const d=enc.encodeBuffer(pcm.subarray(i,Math.min(pcm.length,i+step)));
+    if(d.length)parts.push(new Uint8Array(d));}
+  const end=enc.flush();if(end.length)parts.push(new Uint8Array(end));
+  return new Blob(parts,{type:'audio/mpeg'});
+}
+/* v0400: streaming audio extract for Long/large files. Mediabunny
+   demuxes + WebCodecs-decodes ONLY the audio track in slices, so a
+   24min/104MB (or 1GB) file never becomes a whole-file arrayBuffer
+   + ~500MB decoded PCM (the old OOM that forced full server
+   upload). Downmix+resample to 16k mono on the fly, MP3 32kbps
+   60s chunks (~0.24MB each; 25min audio ~6MB total vs 104MB
+   video), each chunk handed to onChunk immediately so server
+   transcript runs WHILE extraction continues. */
+async function pfExtractAudioStream(file,t0,onChunk){
+  pfStep(5,'upload','🎧 ဖုန်းထဲမှာ အသံပဲ ထုတ်နေဆဲ (Video မတင်ပါ)…',t0);
+  const MB=await loadMediabunny();
+  await pfLoadLame();
+  const input=new MB.Input({formats:MB.ALL_FORMATS,
+    source:new MB.BlobSource(file)});
+  const track=await input.getPrimaryAudioTrack();
+  if(!track)throw new Error('decode: အသံ track မတွေ့ပါ');
+  if(track.canDecode&&!(await track.canDecode()))
+    throw new Error('decode: ဒီ အသံ codec ကို ဖုန်းက ဖတ်လို့ မရပါ');
+  let dur=videoDur||0;
+  try{dur=(await input.computeDuration())||dur;}catch(e){}
+  const rate=16000,chunkLen=rate*60;
+  const chunks=[];let pcm=new Int16Array(chunkLen),pcmN=0,outTotal=0;
+  const estTotal=Math.max(1,Math.ceil((dur||60)/60));
+  const flush=async(final)=>{
+    if(!pcmN&&!final)return;
+    if(!pcmN)return;
+    const blob=pfMp3Chunk(pcm.subarray(0,pcmN),rate);
+    const chunk={blob:blob,offset:(outTotal-pcmN)/rate,ext:'mp3'};
+    chunks.push(chunk);
+    if(onChunk)onChunk(chunk,chunks.length-1,estTotal);
+    pcm=new Int16Array(chunkLen);pcmN=0;
+    pfStep(5+Math.round(Math.min(1,(outTotal/rate)/Math.max(1,dur))*7),
+      'upload','🎧 အသံ ထုတ်နေဆဲ… '+fmtDur(outTotal/rate)+' / '+fmtDur(dur)+
+      ' (အသံ ~'+(ysAudioBytes(outTotal/rate,32)/1048576).toFixed(1)+' MB)',t0);
+    await new Promise(r=>setTimeout(r,0));
+  };
+  /* not async per sample: 24M awaits would crawl. Returns a
+     promise only when a 60s chunk fills. */
+  const pushSample=(v)=>{
+    pcm[pcmN++]=Math.max(-32768,Math.min(32767,Math.round(v*32767)));
+    outTotal++;
+    if(pcmN>=chunkLen)return flush(false);
+    return null;
+  };
+  const sink=new MB.AudioBufferSink(track);
+  let inPos=0,nextOut=0,prevV=0,havePrev=false;
+  for await(const item of sink.buffers()){
+    const buf=item.buffer,ts=item.timestamp||0,sr=buf.sampleRate;
+    /* pad silence if the track starts late / has a gap */
+    const wantOut=Math.round(ts*rate);
+    while(nextOut<wantOut-800){const r=pushSample(0);if(r)await r;nextOut++;}
+    const nCh=buf.numberOfChannels,len=buf.length;
+    const ch0=buf.getChannelData(0);
+    const ch1=nCh>1?buf.getChannelData(1):null;
+    const ratio=sr/rate;
+    for(let i=0;i<len;i++){
+      const v=ch1?(ch0[i]+ch1[i])*0.5:ch0[i];
+      const pos=inPos+i;
+      while(nextOut*ratio<=pos){
+        const frac=nextOut*ratio-(pos-1);
+        const val=havePrev?prevV+(v-prevV)*Math.min(1,Math.max(0,frac)):v;
+        const r=pushSample(val);if(r)await r;nextOut++;
+      }
+      prevV=v;havePrev=true;
+    }
+    inPos+=len;
+  }
+  await flush(true);
+  if(!chunks.length)throw new Error('decode: အသံ မရပါ');
+  return {blob:new Blob(chunks.map(c=>c.blob),{type:'audio/mpeg'}),
+    chunks:chunks,duration:outTotal/rate,ext:'mp3'};
+}
+async function pfExtractAudio(file,t0,onChunk){
+  /* Large/long: streaming first; failure falls back to server flow
+     in the caller (phoneDecode), never a dead end. */
+  if(file.size>60*1024*1024||(videoDur||0)>600){
+    try{return await pfExtractAudioStream(file,t0,onChunk);}
+    catch(e){
+      if(file.size>100*1024*1024){
+        const er=new Error('decode: ဖုန်းမှာ အသံ ထုတ်လို့ မရပါ ('+
+          String((e&&e.message)||e).slice(0,80)+')');
+        er.phoneDecode=true;throw er;}
+      /* <=100MB: fall through to whole-file decode below */
+    }
+  }
   pfStep(5,'upload','🎧 ဖုန်းထဲမှာ အသံ ထုတ်နေဆဲ…',t0);
   const AC=window.AudioContext||window.webkitAudioContext;
   const ac=new AC();
@@ -4855,8 +4982,11 @@ async function pfExtractAudio(file,t0){
         if(d.length)parts.push(new Uint8Array(d));
       }
       const end=enc.flush();if(end.length)parts.push(new Uint8Array(end));
-      chunks.push({blob:new Blob(parts,{type:'audio/mpeg'}),
-        offset:c0/rate,ext:'mp3'});
+      const _ck={blob:new Blob(parts,{type:'audio/mpeg'}),
+        offset:c0/rate,ext:'mp3'};
+      chunks.push(_ck);
+      if(onChunk)onChunk(_ck,chunks.length-1,
+        Math.max(1,Math.ceil(pcm.length/chunkLen)));
       await new Promise(r=>setTimeout(r,0));
     }
     return {blob:new Blob(chunks.map(c=>c.blob),{type:'audio/mpeg'}),
@@ -4984,6 +5114,28 @@ async function pfGeminiDirect(prompt,key,lines){
       ' translation strings, one per ID in order. No other text.'),lines);
   }
 }
+async function pfTranscribeChunk(chunk,ci,total,t0,aKey){
+  let lastErr=null;
+  for(let attempt=1;attempt<=3;attempt++){
+    try{
+      const fd=new FormData();
+      fd.append('audio',chunk.blob,'audio.'+chunk.ext);
+      fd.append('source_language',settings.source_lang||'auto');
+      fd.append('mode',state.mode);
+      fd.append('offset_sec',String(chunk.offset||0));
+      fd.append('chunk_index',String(ci));
+      fd.append('chunk_total',String(Math.max(2,total||2)));
+      const headers={};if(aKey)headers['X-AssemblyAI-Key']=aKey;
+      let r;
+      try{r=await fetch('/api/phone/transcribe',{method:'POST',headers:headers,body:fd});}
+      catch(e){throw new Error(pfDiag('Server Transcript',0,e.message));}
+      if(!r.ok)throw await pfHttpError('Server Transcript',r);
+      return await r.json().catch(()=>({}));
+    }catch(e){lastErr=e;
+      if(attempt<3)await new Promise(r=>setTimeout(r,2500*attempt));}
+  }
+  throw lastErr||new Error(pfDiag('Transcript',0,''));
+}
 async function phoneFirstFlow(file){
   currentJob='';
   window.__ysPhoneUsageId='phone-'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
@@ -5006,8 +5158,23 @@ async function phoneFirstFlow(file){
       ') ကို ဖုန်း Browser က ဖတ်လို့ မရပါ');
     er.phoneDecode=true;er.codec=_codec;throw er;
   }
-  // 1/6 extract audio on phone
-  const audio=await pfExtractAudio(file,t0);
+  // 1/6 extract audio on phone. Without an AssemblyAI key, each
+  // 60s audio chunk goes to server transcript WHILE extraction
+  // continues (pipeline), instead of extract-all then transcribe-all.
+  const pipe={lines:[],err:null,chain:Promise.resolve(),count:0,done:0};
+  const onChunk=aKey?null:(chunk,ci,estTotal)=>{
+    pipe.count++;
+    pipe.chain=pipe.chain.then(async()=>{
+      if(pipe.err)return;
+      try{
+        const got=await pfTranscribeChunk(chunk,ci,estTotal,t0,'');
+        (got.lines||[]).forEach(l=>pipe.lines.push(l));
+        pipe.done++;
+        pfStep(18+Math.round(pipe.done/Math.max(1,estTotal)*14),
+          'transcribe','📝 စာသား ထုတ်နေဆဲ… အပိုင်း '+pipe.done+'/'+estTotal,t0);
+      }catch(e){pipe.err=e;}
+    });};
+  const audio=await pfExtractAudio(file,t0,onChunk);
   const total=audio.duration||videoDur||0;
   curFileDur=total;
   // 2/6 transcript
@@ -5021,34 +5188,20 @@ async function phoneFirstFlow(file){
       lines=null;
     }
   }
+  if(!lines&&pipe.count){
+    await pipe.chain;
+    if(pipe.err)throw pipe.err;
+    lines=ysMergeLines(pipe.lines);
+  }
   if(!lines){
     const chunks=(audio.chunks&&audio.chunks.length)?audio.chunks:
       [{blob:audio.blob,offset:0,ext:audio.ext}];
-    const allLines=[];let lastErr=null;
+    const allLines=[];
     for(let ci=0;ci<chunks.length;ci++){
-      let got=null;
-      for(let attempt=1;attempt<=3&&!got;attempt++){
-        try{
-          pfStep(18+Math.round(ci/chunks.length*14),'transcribe',
-            '📝 Server Transcript အပိုင်း '+(ci+1)+'/'+chunks.length+
-            ' လုပ်နေဆဲ…',t0,'ကြိုးစားမှု '+attempt+'/3');
-          const fd=new FormData();
-          fd.append('audio',chunks[ci].blob,'audio.'+chunks[ci].ext);
-          fd.append('source_language',settings.source_lang||'auto');
-          fd.append('mode',state.mode);
-          fd.append('offset_sec',String(chunks[ci].offset||0));
-          fd.append('chunk_index',String(ci));
-          fd.append('chunk_total',String(chunks.length));
-          const headers={};if(aKey)headers['X-AssemblyAI-Key']=aKey;
-          let r;
-          try{r=await fetch('/api/phone/transcribe',{method:'POST',headers:headers,body:fd});}
-          catch(e){throw new Error(pfDiag('Server Transcript',0,e.message));}
-          if(!r.ok)throw await pfHttpError('Server Transcript',r);
-          got=await r.json().catch(()=>({}));
-        }catch(e){lastErr=e;
-          if(attempt<3)await new Promise(r=>setTimeout(r,2500*attempt));}
-      }
-      if(!got)throw lastErr||new Error(pfDiag('Transcript',0,''));
+      pfStep(18+Math.round(ci/chunks.length*14),'transcribe',
+        '📝 Server Transcript အပိုင်း '+(ci+1)+'/'+chunks.length+
+        ' လုပ်နေဆဲ…',t0);
+      const got=await pfTranscribeChunk(chunks[ci],ci,chunks.length,t0,aKey);
       (got.lines||[]).forEach(l=>allLines.push(l));
     }
     lines=ysMergeLines(allLines);
@@ -5208,11 +5361,17 @@ $('go').onclick=async()=>{
   catch(e){$('go').disabled=false;showErr(e.message);return;}
   await resolveRenderMode();
   let file=getVideoFile();
-  if(window.__ysOriginalFile&&!downloadId&&
-     ((videoDur||0)>900||window.__ysOriginalFile.size>100*1024*1024)){
-    /* v0600: 25min file: never whole-file phone decode. Wait for
-       resumable chunk upload (started at pick), then server flow
-       reuses upload_id — no picker re-read. */
+  const _large=window.__ysOriginalFile&&
+    ((videoDur||0)>900||window.__ysOriginalFile.size>100*1024*1024);
+  if(_large&&renderModeChoice==='phone'&&!downloadId){
+    /* v0400: Long/large + phone render = streaming audio extract
+       (audio only uploaded) + phone render from local file. No
+       whole-video server upload. Decode failure still falls back
+       to server flow in the phoneFirstFlow catch below. */
+    file=file||window.__ysOriginalFile;
+  }else if(_large&&!downloadId){
+    /* v0600: server mode, 25min file: wait for resumable chunk
+       upload, then server flow reuses upload_id. */
     $('go').disabled=true;$('err').style.display='none';
     window.__ysStage('prog');window.scrollTo(0,0);
     if(window.__resetProg)window.__resetProg();
@@ -5227,7 +5386,7 @@ $('go').onclick=async()=>{
        do not recopy the expired picker file, run on server. */
     return serverGoFlow();
   }
-  if(!file&&window.__ysOriginalFile&&!downloadId&&
+  if(!file&&window.__ysOriginalFile&&!downloadId&&!_large&&
      !(renderModeChoice!=='phone'&&(serverUploadId||previewUploadId))){
     /* Start WAITS for the verified stable copy (auto-retry inside),
        progress shown — never reads the expired original reference. */
