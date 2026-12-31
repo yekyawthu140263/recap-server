@@ -698,7 +698,7 @@ input[type=range]{accent-color:#4f46e5}
   <div class="note"><b>၂။ Copy ကူးပြီး Gemini မှာ ဘာသာပြန်</b> — အောက်က <b>📋 Copy ကူးမယ်</b> နှိပ်ပါ၊ နောက်တစ်ခါ ထပ်နှိပ်ရင် Gemini တန်းပွင့်မယ် — Paste လုပ်ပို့ပါ။<br>
   <b>၃။ JSON ပြန်ထည့်</b> — Gemini ပြန်ပေးတဲ့ JSON ကို အောက်အကွက်မှာ ထည့်ပြီး <b>ဆက်လုပ်မယ်</b> နှိပ်ပါ။ အရေအတွက်မကိုက် / ဇာတ်သိမ်းမပါ စတဲ့ Error ရှိရင် <b>🔧 Fix</b> နှိပ်ပါ — Error အလိုက် ပြင်စာ အလိုအလျောက် ထုတ်ပြီး Copy လုပ်ပေးမယ်၊ နောက်တစ်ခါ ထပ်နှိပ်ရင် Gemini ပွင့်မယ် — Paste လုပ်ပို့ပြီး JSON အသစ်ကို ပြန်ထည့်ပါ။<br>
   <b>၄။ Video+အသံ ညှိပြီး Render</b> — Thiha အသံကို တစ်ကြောင်းချင်း Video နဲ့ ညှိမယ်၊ စကားပြောတဲ့အပိုင်း အတိအကျ၊ မပြောတဲ့အပိုင်း မြန်ကျော်ပြီး Render လုပ်ပေးမယ်။ ပြီးရင် Video သိမ်းရုံပဲ။</div>
-  <div id="scriptSheets" style="display:none;margin:10px 0"><b>🖼 Frame ပုံစုများ</b><div class="note" id="scriptSheetNote"></div><div id="scriptSheetImgs" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"></div><button class="btn" id="scriptSheetShare" style="margin-top:8px">📤 ပုံတွေ Share / သိမ်းမယ်</button></div>
+  <div id="scriptSheets" style="display:none;margin:10px 0"><b>🖼 Frame ပုံစုများ</b><div class="note" id="scriptSheetNote"></div><div id="scriptSheetImgs" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"></div><button class="btn" id="scriptSheetShare" style="margin-top:8px">📤 ပုံတွေ Share / သိမ်းမယ်</button><button class="btn" id="scriptSheetRetry" style="margin-top:8px;display:none">↻ Frame ပုံစု ပြန်ထုတ်မယ်</button></div>
   <pre id="promptText"></pre>
   <button class="btn primary" id="copyPrompt">📋 Copy ကူးမယ်</button>
   <label class="lab">ဘာသာပြန် JSON ပြန်ထည့်ပါ</label>
@@ -920,7 +920,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1900</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-2000</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -2555,10 +2555,8 @@ else $('progWarn').style.display='none';
 if(job.status==='cancelled'){showFailure(job.error||'အလုပ်ကို ရပ်လိုက်ပါပြီ။');return;}
 if(job.status==='awaiting_translation'){
 $('promptText').textContent=job.prompt_text||'';
-if(state.mode==='aiscript'&&!ysScriptSheets.length&&getVideoFile()){
-  ysExtractContactSheets(getVideoFile(),videoDur||job.total_duration||0,Date.now())
-    .then(()=>ysShowScriptSheets()).catch(()=>{});
-}else ysShowScriptSheets();
+if(state.mode==='aiscript')ysEnsureScriptSheets(videoDur||job.total_duration||0);
+else ysShowScriptSheets();
 setExpectedTransCount((job.transcript_lines||[]).length||
   ((job.prompt_text||'').match(/exactly (\d+) strings/)||[])[1]||0);
 try{sessionStorage.setItem('ys_manual_ctx',JSON.stringify({kind:'server',mode:state.mode,job:currentJob,total:job.total_duration||videoDur||0,expected:(job.transcript_lines||[]).length||0,prompt:job.prompt_text||''}));}catch(e){}
@@ -3277,6 +3275,7 @@ $('copyPrompt').textContent=secondTap?'✅ Gemini ဖွင့်ပြီးပ
 catch(e){const r=document.createRange();r.selectNodeContents($('promptText'));
 getSelection().removeAllRanges();getSelection().addRange(r);
 alert('စာသားကို ရွေးထားပေးပြီ — Copy နှိပ်ပါ');}};
+if($('scriptSheetRetry'))$('scriptSheetRetry').onclick=()=>{ysScriptSheets=[];ysEnsureScriptSheets(videoDur||0);};
 $('scriptSheetShare').onclick=async()=>{
   const files=ysScriptSheets.map(x=>new File([x.blob],x.name,{type:'image/jpeg'}));
   try{
@@ -5290,14 +5289,22 @@ let ysScriptSheets=[]; // [{blob,url,b64,name}]
 async function ysExtractContactSheets(file,total,t0){
   ysScriptSheets.forEach(x=>{try{URL.revokeObjectURL(x.url);}catch(e){}});
   ysScriptSheets=[];
+  total=total||videoDur||0;
   const interval=total<=900?10:total<=3600?20:30;
   const times=[];for(let t=interval/2;t<total;t+=interval)times.push(Math.min(total-0.1,t));
   if(!times.length)times.push(0);
-  pfStep(36,'narration','🖼 Frame ပုံစု ထုတ်နေဆဲ… 0/'+times.length,t0);
-  const url=URL.createObjectURL(file);
-  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;
+  if(!window.__ysSheetsQuiet)pfStep(36,'narration','🖼 Frame ပုံစု ထုတ်နေဆဲ… 0/'+times.length,t0);
+  const _isUrl=typeof file==='string';
+  const url=_isUrl?file:URL.createObjectURL(file);
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';
+  v.setAttribute('playsinline','');v.style.cssText='position:fixed;left:-9999px;top:0;width:320px;height:180px;opacity:0;pointer-events:none';
+  document.body.appendChild(v);v.src=url;
   try{
     await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(new Error('frame video'));setTimeout(()=>rej(new Error('frame timeout')),20000);});
+    if(!total&&isFinite(v.duration)&&v.duration>0){total=v.duration;
+      times.length=0;for(let t=interval/2;t<total;t+=interval)times.push(Math.min(total-0.1,t));
+      if(!times.length)times.push(0);}
+    if(!v.videoWidth)throw new Error('frame decode');
     const tileW=320,tileH=Math.max(180,Math.round(320*(v.videoHeight||720)/(v.videoWidth||405)));
     const cols=3,rows=4,per=cols*rows;
     let sheet=document.createElement('canvas');sheet.width=cols*tileW+8;sheet.height=rows*tileH+8;
@@ -5325,21 +5332,46 @@ async function ysExtractContactSheets(file,total,t0){
           sheet.width=cols*tileW+8;sheet.height=rows*tileH+8;
           ctx=sheet.getContext('2d');ctx.fillStyle='#111';
           ctx.fillRect(0,0,sheet.width,sheet.height);}}
-      if(i%6===0||i===times.length-1)
+      if(!window.__ysSheetsQuiet&&(i%6===0||i===times.length-1))
         pfStep(36+Math.round((i+1)/times.length*4),'narration',
           '🖼 Frame ပုံစု ထုတ်နေဆဲ… '+(i+1)+'/'+times.length,t0);
     }
-  }finally{try{v.removeAttribute('src');v.load();}catch(e){}URL.revokeObjectURL(url);}
+  }finally{try{v.removeAttribute('src');v.load();v.remove();}catch(e){}if(!_isUrl)URL.revokeObjectURL(url);}
   if(!ysScriptSheets.length)throw new Error('Frame ပုံစု ထုတ်လို့ မရပါ — Server Render နဲ့ စမ်းပါ။');
   return ysScriptSheets;
 }
+let ysSheetsBusy=false,ysSheetsErr='';
 function ysShowScriptSheets(){
   const box=$('scriptSheets');if(!box)return;
-  if(state.mode!=='aiscript'||!ysScriptSheets.length){box.style.display='none';return;}
+  if(state.mode!=='aiscript'){box.style.display='none';return;}
   box.style.display='block';
-  $('scriptSheetNote').textContent='ပုံ '+ysScriptSheets.length+' ပုံ — Gemini မှာ Prompt နဲ့အတူ ဒီပုံတွေ အကုန် တွဲပို့ပါ။ Share နှိပ်ရင် သိမ်း/ပို့လို့ရတယ်။';
-  $('scriptSheetImgs').innerHTML=ysScriptSheets.map(x=>
-    '<img src="'+x.url+'" alt="'+x.name+'" style="width:100%;border-radius:10px">').join('');
+  const rb=$('scriptSheetRetry'),sb=$('scriptSheetShare');
+  if(ysScriptSheets.length){
+    $('scriptSheetNote').textContent='ပုံ '+ysScriptSheets.length+' ပုံ — Gemini မှာ Prompt နဲ့အတူ ဒီပုံတွေ အကုန် တွဲပို့ပါ။ Share နှိပ်ရင် သိမ်း/ပို့လို့ရတယ်။';
+    $('scriptSheetImgs').innerHTML=ysScriptSheets.map(x=>
+      '<img src="'+x.url+'" alt="'+x.name+'" style="width:100%;border-radius:10px">').join('');
+    if(rb)rb.style.display='none';if(sb)sb.style.display='';
+  }else{
+    $('scriptSheetImgs').innerHTML='';
+    $('scriptSheetNote').textContent=ysSheetsBusy?'🖼 Frame ပုံစု ထုတ်နေဆဲ… ခဏစောင့်ပါ။':
+      '⚠️ Frame ပုံစု မရသေးပါ'+(ysSheetsErr?' — '+ysSheetsErr:'')+' ↻ ပြန်ထုတ်မယ် နှိပ်ပါ။';
+    if(rb){rb.style.display='';rb.disabled=ysSheetsBusy;}
+    if(sb)sb.style.display='none';
+  }
+}
+async function ysEnsureScriptSheets(total){
+  if(state.mode!=='aiscript')return ysScriptSheets;
+  if(ysScriptSheets.length){ysShowScriptSheets();return ysScriptSheets;}
+  if(ysSheetsBusy)return ysScriptSheets;
+  const src=getVideoFile()||window.__ysOriginalFile||
+    (downloadId?'/api/link-download/'+downloadId+'/video':null);
+  ysSheetsBusy=true;ysSheetsErr='';ysShowScriptSheets();
+  try{
+    if(!src)throw new Error('Video ဖိုင် မတွေ့ပါ — Video ပြန်ရွေးပါ');
+    await ysExtractContactSheets(src,total||videoDur||0,Date.now());
+  }catch(e){ysSheetsErr=String((e&&e.message)||e);}
+  finally{ysSheetsBusy=false;ysShowScriptSheets();}
+  return ysScriptSheets;
 }
 async function pfGeminiDirect(prompt,key,lines,images){
   const call=async p=>{
@@ -5459,6 +5491,13 @@ async function phoneFirstFlow(file){
   window.__ysUsageEvent(window.__ysPhoneUsageId,'started',state.mode,videoDur||0);
   const t0=Date.now();
   curFileName=file.name;curFileDur=videoDur||0;
+  /* v2000: AI Script frame sheets extract IN PARALLEL with audio/
+     transcript (was: only after transcript, and lost entirely when
+     mode reset / server path). Awaited at narration step. */
+  window.__ysSheetsQuiet=state.mode==='aiscript';
+  const _sheetsP=state.mode==='aiscript'
+    ?ysEnsureScriptSheets(videoDur||0).catch(()=>ysScriptSheets)
+    :null;
   $('go').disabled=true;$('err').style.display='none';
   window.__ysStage('prog');window.scrollTo(0,0);
   const cleanKey=k=>{k=(k||'').replace(/\s+/g,'');
@@ -5578,7 +5617,12 @@ async function phoneFirstFlow(file){
   // 3/6 Gemini direct or manual
   const prompt=ysBuildPrompt(lines,state.mode,settings.source_lang||'auto',settings.output_lang||'my');
   let narration;
-  if(state.mode==='aiscript')await ysExtractContactSheets(file,total,t0);
+  if(state.mode==='aiscript'){
+    if(_sheetsP)await _sheetsP;window.__ysSheetsQuiet=false;
+    if(!ysScriptSheets.length)await ysEnsureScriptSheets(total);
+    if(!ysScriptSheets.length)throw new Error('Frame ပုံစု ထုတ်လို့ မရပါ'+(ysSheetsErr?' — '+ysSheetsErr:'')+' — AI Script က Frame ပုံ လိုပါတယ်။ Video codec စစ်ပြီး ပြန်စပါ။');
+    pfStep(38,'narration','🖼 Frame ပုံစု '+ysScriptSheets.length+' ပုံ ရပြီ',t0,'Gemini ကို ပုံ+စာသား တွဲပို့မယ်',100);
+  }
   if(gKey){
     pfStep(40,'narration','🤖 Gemini တိုက်ရိုက် ဘာသာပြန်နေဆဲ…',t0,
       lines.length+' ကြောင်း');
@@ -5942,9 +5986,9 @@ $('logoCircle').innerHTML=logo?'<img src="'+logo+'" style="width:100%;height:100
 $('logoRemove').style.display=logo?'block':'none';
 $('logoNote').textContent=logo?'✅ Logo သိမ်းထားပြီ ('+fmtBytes(lsSize(LOGO_KEY))+')':'';
 updateStorage();}
-function applyDefaults(){
+function applyDefaults(keepMode){
 settings=loadSettings();
-state.mode='pro';const _sw2=$('scriptWrap');if(_sw2)_sw2.style.display='none'; /* v1100: every new video starts Pro (DeepClip); Long only when user taps it for this video */const _lw2=$('longTargetWrap');if(_lw2)_lw2.style.display=state.mode==='long'?'block':'none';document.querySelectorAll('#modes .mode').forEach(m=>m.classList.toggle('on',m.dataset.v===state.mode));
+if(!keepMode)state.mode='pro'; /* v2000: Settings ပြန်ထွက်ရင် ရွေးထားတဲ့ Mode (AI Script) မပျောက်ရ */const _sw2=$('scriptWrap');if(_sw2)_sw2.style.display=state.mode==='aiscript'?'block':'none'; /* v1100: every new video starts Pro; keepMode keeps tapped mode */const _lw2=$('longTargetWrap');if(_lw2)_lw2.style.display=state.mode==='long'?'block':'none';document.querySelectorAll('#modes .mode').forEach(m=>m.classList.toggle('on',m.dataset.v===state.mode));
 $('voice').value=settings.voice;$('voice').dispatchEvent(new Event('change'));
 state.ratio=settings.ratio;
 document.querySelectorAll('#ratioSeg button').forEach(b=>b.classList.toggle('on',b.dataset.v===settings.ratio));
@@ -5964,7 +6008,7 @@ $('mainWrap').style.display='none';document.querySelector('.bottom').style.displ
 $('settingsView').style.display='block';window.scrollTo(0,0);};
 $('settingsBack').onclick=()=>{$('settingsView').style.display='none';
 $('mainWrap').style.display='block';window.__ysStage(window.__ysStageName||'upload');
-applyDefaults();window.scrollTo(0,0);};
+applyDefaults(true);window.scrollTo(0,0);};
 document.querySelectorAll('input[name=uiLang]').forEach(r=>r.onchange=()=>{settings.ui_lang=r.value;saveSettings();syncSettingsUI();});
 [['set_output_lang','output_lang'],['set_source_lang','source_lang'],['set_voice','voice'],
 ['set_ratio','ratio'],['set_sub_font','sub_font'],['set_render_mode','render_mode']].forEach(([id,k])=>{
@@ -6200,7 +6244,7 @@ try{ysRestoreManualCtx();}catch(e){}
    forever and tapping Refresh could never clear it. */
 (function(){
  var verEl=document.querySelector('.ver');
- var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-1900';
+ var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-2000';
  try{var saved=sessionStorage.getItem('ys_saved_json');
   if(saved){var ji=document.getElementById('jsonInput');
    if(ji&&!ji.value){ji.value=saved;ji.dispatchEvent(new Event('input'));}}
