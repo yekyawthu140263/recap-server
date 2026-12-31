@@ -841,7 +841,7 @@ input[type=range]{accent-color:#4f46e5}
 <label class="note" style="display:block;margin-top:8px"><input type="checkbox" id="cloneConsent"> အသံပိုင်ရှင် ခွင့်ပြုချက် ရှိပါတယ်</label>
 <button class="btn" id="cloneSetup" style="width:100%;margin-top:8px">Clone No.10 ဖန်တီးမည် / ချိတ်မည်</button>
 <div class="note" id="cloneIdMsg"></div></div>
-<input id="set_clone_url" type="url" placeholder="https://xxxx.trycloudflare.com" style="width:100%;padding:12px;border:1px solid #d8dcf0;border-radius:12px;margin-top:6px"></div>
+<input id="set_clone_url" type="url" placeholder="https://xxxx.trycloudflare.com" style="width:100%;padding:12px;border:1px solid #d8dcf0;border-radius:12px;margin-top:6px">
 <button class="btn" id="cloneTest" style="width:100%;margin-top:10px">Clone Server စစ်ကြည့်မည်</button>
 <div class="note" id="cloneMsg"></div></div>
 
@@ -916,7 +916,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-2200</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-2400</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -6235,7 +6235,7 @@ try{ysRestoreManualCtx();}catch(e){}
    forever and tapping Refresh could never clear it. */
 (function(){
  var verEl=document.querySelector('.ver');
- var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-2200';
+ var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-2400';
  try{var saved=sessionStorage.getItem('ys_saved_json');
   if(saved){var ji=document.getElementById('jsonInput');
    if(ji&&!ji.value){ji.value=saved;ji.dispatchEvent(new Event('input'));}}
