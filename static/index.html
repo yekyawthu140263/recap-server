@@ -920,7 +920,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1800</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-1900</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -5133,17 +5133,27 @@ async function pfExtractAudioStream(file,t0,onChunk){
     chunks:chunks,duration:outTotal/rate,ext:'mp3'};
 }
 async function pfExtractAudio(file,t0,onChunk){
-  /* Large/long: streaming first; failure falls back to server flow
-     in the caller (phoneDecode), never a dead end. */
-  if(file.size>60*1024*1024||(videoDur||0)>600){
+  /* v1900: streaming extract from 3min up (was 10min/60MB) — it
+     emits 60s chunks DURING extraction so transcript overlaps;
+     whole-file decodeAudioData+resample emitted nothing until the
+     end. Streaming failure on a small file falls back to the old
+     whole-file path; long/large NEVER does (v0700 OOM) and goes
+     to server chunk upload instead. */
+  if(file.size>60*1024*1024||(videoDur||0)>180){
     try{return await pfExtractAudioStream(file,t0,onChunk);}
     catch(e){
-      /* v0700: long/large NEVER falls through to whole-file
-         decodeAudioData (OOM/hang = Step 1 dead). Server chunk
-         upload fallback instead. */
-      const er=new Error('decode: ဖုန်းမှာ အသံ ထုတ်လို့ မရပါ ('+
-        String((e&&e.message)||e).slice(0,80)+')');
-      er.phoneDecode=true;throw er;
+      if(file.size>60*1024*1024||(videoDur||0)>600){
+        const er=new Error('decode: ဖုန်းမှာ အသံ ထုတ်လို့ မရပါ ('+
+          String((e&&e.message)||e).slice(0,80)+')');
+        er.phoneDecode=true;throw er;
+      }
+      /* small file: old whole-file path below — but only when no
+         chunk was emitted yet, else pipe lines would duplicate */
+      if(window.__ysChunksEmitted>0){
+        const er=new Error('decode: ဖုန်းမှာ အသံ ထုတ်လို့ မရပါ ('+
+          String((e&&e.message)||e).slice(0,80)+')');
+        er.phoneDecode=true;throw er;
+      }
     }
   }
   pfStep(5,'upload','🎧 ဖုန်းထဲမှာ အသံ ထုတ်နေဆဲ…',t0);
@@ -5230,16 +5240,16 @@ async function pfExtractAudio(file,t0,onChunk){
     return {blob:whole,chunks:chunks,duration:dur,ext:'wav'};
   }
 }
-async function pfAssemblyDirect(blob,key,t0){
-  pfTxBegin(1,t0,45000,'AssemblyAI စာသား ထုတ်နေဆဲ');
-  pfTxInFlight();
-  try{
+/* v1900: one AssemblyAI job for one audio blob, segment times
+   shifted by offset. No speaker_labels (diarization = extra pass,
+   slower; lines break on pauses/sentence ends). Poll starts at
+   1.2s then 2s instead of a flat 3s. Caller owns pfTx progress. */
+async function pfAssemblyChunk(blob,key,offset){
   const up=await fetch('https://api.assemblyai.com/v2/upload',{
     method:'POST',headers:{authorization:key},body:blob});
   if(!up.ok)throw await pfHttpError('AssemblyAI အသံတင်',up);
   const audioUrl=(await up.json()).upload_url;
-  const payload={audio_url:audioUrl,punctuate:true,format_text:true,
-    speaker_labels:true};
+  const payload={audio_url:audioUrl,punctuate:true,format_text:true};
   if(settings.source_lang==='zh'||settings.source_lang==='en')
     payload.language_code=settings.source_lang;
   else payload.language_detection=true;
@@ -5248,21 +5258,31 @@ async function pfAssemblyDirect(blob,key,t0){
       'content-type':'application/json'},body:JSON.stringify(payload)});
   if(!sub.ok)throw await pfHttpError('AssemblyAI စာသားတောင်း',sub);
   const tid=(await sub.json()).id;
-  for(let n=0;n<400;n++){
-    await new Promise(r=>setTimeout(r,3000));
+  for(let n=0;n<600;n++){
+    await new Promise(r=>setTimeout(r,n===0?1200:2000));
     /* v0500: percent rises via pfTx ticker, not this poll */
     const r=await fetch('https://api.assemblyai.com/v2/transcript/'+tid,
       {headers:{authorization:key}});
-    if(!r.ok){if(r.status>=500&&n<398)continue;throw await pfHttpError('AssemblyAI စာသားစောင့်',r);}
+    if(!r.ok){if(r.status>=500&&n<598)continue;throw await pfHttpError('AssemblyAI စာသားစောင့်',r);}
     const d=await r.json();
     if(d.status==='completed'){
       const segs=ysAssemblySegments(d);
-      if(!segs.length)throw new Error('စကားပြောသံ မတွေ့ပါ');
+      /* a silent 5-min group is not an error; only a whole-video
+         job (offset 0, single group) with no speech is */
+      segs.forEach(s=>{s.start+=offset||0;s.end+=offset||0;});
       return segs;
     }
     if(d.status==='error')throw new Error(pfDiag('AssemblyAI စာသားထုတ်',0,d.error||'error'));
   }
   throw new Error(pfDiag('AssemblyAI စာသားထုတ်',0,'timeout'));
+}
+async function pfAssemblyDirect(blob,key,t0){
+  pfTxBegin(1,t0,30000,'AssemblyAI စာသား ထုတ်နေဆဲ');
+  pfTxInFlight();
+  try{
+    const segs=await pfAssemblyChunk(blob,key,0);
+    if(!segs.length)throw new Error('စကားပြောသံ မတွေ့ပါ');
+    return segs;
   }finally{pfTxEnd();}
 }
 
@@ -5454,12 +5474,45 @@ async function phoneFirstFlow(file){
       ') ကို ဖုန်း Browser က ဖတ်လို့ မရပါ');
     er.phoneDecode=true;er.codec=_codec;throw er;
   }
-  // 1/6 extract audio on phone. Without an AssemblyAI key, each
-  // 60s audio chunk goes to server transcript WHILE extraction
-  // continues (pipeline), instead of extract-all then transcribe-all.
-  const pipe={lines:[],err:null,chain:Promise.resolve(),count:0,done:0};
-  const onChunk=aKey?null:(chunk,ci,estTotal)=>{
-    pipe.count++;
+  // 1/6 extract audio on phone, transcript PIPELINED with it:
+  // v1900 AssemblyAI key: 60s chunks group into ~5min jobs sent
+  // direct to AssemblyAI (max 3 at once) WHILE extraction continues
+  // — before, extraction finished fully, then one whole-file job.
+  // No key: each 60s chunk to server Whisper in order (server is
+  // serial on 0.1 CPU; parallel requests would only queue).
+  const pipe={lines:[],err:null,chain:Promise.resolve(),count:0,done:0,
+    buf:[],jobs:[],active:0,waiters:[],groups:0};
+  const pipeSem=async()=>{if(pipe.active<3){pipe.active++;return;}
+    await new Promise(r=>pipe.waiters.push(r));pipe.active++;};
+  const pipeRelease=()=>{pipe.active--;
+    const w=pipe.waiters.shift();if(w)w();};
+  const pipeFlushGroup=()=>{
+    if(!pipe.buf.length)return;
+    const grp=pipe.buf;pipe.buf=[];pipe.groups++;
+    const blob=new Blob(grp.map(c=>c.blob),{type:grp[0].blob.type});
+    const offset=grp[0].offset||0;
+    pipe.jobs.push((async()=>{
+      await pipeSem();
+      try{
+        if(pipe.err)return;
+        pfTxInFlight();
+        const segs=await pfAssemblyChunk(blob,aKey,offset);
+        segs.forEach(l=>pipe.lines.push(l));
+        pipe.done++;
+        pfTxDone(pipe.done,pipe.groups,pipe.lines.length);
+      }catch(e){if(!pipe.err)pipe.err=e;}
+      finally{pipeRelease();}
+    })());};
+  window.__ysChunksEmitted=0;
+  const onChunk=(chunk,ci,estTotal)=>{
+    pipe.count++;window.__ysChunksEmitted++;
+    if(aKey){
+      if(!pfTx)pfTxBegin(Math.max(1,Math.ceil(estTotal/5)),t0,25000,
+        'AssemblyAI စာသား ထုတ်နေဆဲ');
+      pipe.buf.push(chunk);
+      if(pipe.buf.length>=5)pipeFlushGroup();
+      return;
+    }
     if(!pfTx)pfTxBegin(estTotal,t0,30000,'စာသား ထုတ်နေဆဲ');
     pipe.chain=pipe.chain.then(async()=>{
       if(pipe.err)return;
@@ -5473,12 +5526,22 @@ async function phoneFirstFlow(file){
     });};
   let audio;
   try{audio=await pfExtractAudio(file,t0,onChunk);}
-  catch(e){pfTxEnd();throw e;}
+  catch(e){pipe.err=pipe.err||e;pfTxEnd();throw e;}
   const total=audio.duration||videoDur||0;
   curFileDur=total;
   // 2/6 transcript
   let lines;
-  if(aKey){
+  if(aKey&&pipe.count){
+    pipeFlushGroup(); // last partial group
+    try{await Promise.all(pipe.jobs);}finally{pfTxEnd();}
+    if(!pipe.err&&pipe.lines.length)lines=ysMergeLines(pipe.lines);
+    else{
+      if(window.__resetProg)window.__resetProg();
+      pfStep(16,'transcribe','📝 AssemblyAI တိုက်ရိုက် မရလို့ Server ကနေ…',t0,
+        pipe.err?pipe.err.message:'စကားပြောသံ မတွေ့ပါ',0);
+      lines=null;
+    }
+  }else if(aKey){
     pfStep(16,'transcribe','📝 AssemblyAI တိုက်ရိုက် ပို့နေဆဲ…',t0,
       'အသံ '+(audio.blob.size/1048576).toFixed(1)+' MB ပဲ တင်တယ်');
     try{lines=ysMergeLines(await pfAssemblyDirect(audio.blob,aKey,t0));}
@@ -5488,7 +5551,7 @@ async function phoneFirstFlow(file){
       lines=null;
     }
   }
-  if(!lines&&pipe.count){
+  if(!lines&&!aKey&&pipe.count){
     try{await pipe.chain;}finally{pfTxEnd();}
     if(pipe.err)throw pipe.err;
     lines=ysMergeLines(pipe.lines);
@@ -6137,7 +6200,7 @@ try{ysRestoreManualCtx();}catch(e){}
    forever and tapping Refresh could never clear it. */
 (function(){
  var verEl=document.querySelector('.ver');
- var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-1800';
+ var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-1900';
  try{var saved=sessionStorage.getItem('ys_saved_json');
   if(saved){var ji=document.getElementById('jsonInput');
    if(ji&&!ji.value){ji.value=saved;ji.dispatchEvent(new Event('input'));}}
