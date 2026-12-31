@@ -55,7 +55,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-30-2100"
+VERSION = "v2026-12-30-2200"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -2548,8 +2548,17 @@ REPLICAVOX_SETUP_MSG = (
     "Replicavox Free API Key ထည့်ပြီး 'Clone No.10 ဖန်တီးမည်' နှိပ်ပါ။ "
     "Thiha/Nilar နဲ့ အစားမထိုးပါ။")
 
+def _replicavox_key_clean(key) -> str:
+    """Settings paste may carry quotes / 'Bearer ' / line breaks (401 cause):
+    keep only the sk_... token itself."""
+    k = str(key or "").strip().strip('"').strip("'").strip()
+    if k.lower().startswith("bearer "):
+        k = k[7:].strip()
+    m = re.search(r"sk_[A-Za-z0-9_-]+", k)
+    return m.group(0) if m else re.sub(r"\s+", "", k)
+
 def _replicavox_headers(opts):
-    return {"Authorization": f"Bearer {opts.get('replicavox_key','')}"}
+    return {"Authorization": f"Bearer {_replicavox_key_clean(opts.get('replicavox_key',''))}"}
 
 def _clone_replicavox(text, opts, out):
     """Permanent fixed Clone No.10 via Replicavox Free (15,000 chars/month,
@@ -2578,29 +2587,49 @@ def _clone_replicavox(text, opts, out):
     out.write_bytes(r.content)
 
 def replicavox_setup(key: str, consent: bool) -> dict:
-    """Create/reuse the ONE fixed Clone No.10 from voice10.mp3."""
+    """Link the existing Clone No.10 (Settings only); create only if none.
+    Consent is required to CREATE, not to link an existing clone."""
+    key = _replicavox_key_clean(key)
     if not key:
-        raise RuntimeError("Replicavox API Key ထည့်ပါ။")
-    if not consent:
-        raise RuntimeError("အသံပိုင်ရှင် ခွင့်ပြုချက် ရှိမှ Clone ဖန်တီးလို့ရပါတယ် — အမှန်ခြစ် နှိပ်ပါ။")
+        raise RuntimeError("⚙️ Settings > Clone No.10 မှာ Replicavox API Key ထည့်ပါ။")
     headers = {"Authorization": f"Bearer {key}"}
     # Reuse existing No.10 clone (free plan allows only 1 clone).
     try:
         r = httpx.get(f"{REPLICAVOX_BASE}/audio/clones", headers=headers, timeout=60)
-        if r.status_code == 200:
-            data = r.json() or {}
-            items = data.get("data") or data.get("clones") or (data if isinstance(data, list) else [])
-            for it in items:
-                if isinstance(it, dict) and it.get("name") == "Y&S Clone No.10" and (it.get("id") or it.get("clone_id")):
-                    return {"ok": True, "clone_id": it.get("id") or it.get("clone_id"),
-                            "message": "✅ Clone No.10 ပုံသေ ချိတ်ပြီးပြီ — Dashboard မှာ Public ဖြစ်ဖို့ စစ်ပါ။"}
-            if items:
-                first = items[0]
-                if isinstance(first, dict) and (first.get("id") or first.get("clone_id")):
-                    return {"ok": True, "clone_id": first.get("id") or first.get("clone_id"),
-                            "message": "✅ ရှိပြီးသား Clone ကို Clone No.10 အဖြစ် ချိတ်လိုက်ပြီ — Dashboard မှာ Public စစ်ပါ။"}
-    except Exception:
-        pass
+    except Exception as e:
+        raise RuntimeError(f"Replicavox ဆက်သွယ်လို့ မရပါ — အင်တာနက် စစ်ပြီး ထပ်နှိပ်ပါ။ ({e})")
+    if r.status_code in (401, 403):
+        raise RuntimeError("❌ Replicavox Key မမှန်ပါ (401) — Key ကို အပြည့်အစုံ ကူးထည့်ထားလား စစ်ပါ။ "
+                           "မရရင် replicavox.com Dashboard > API မှာ Key အသစ် ဖန်တီးပြီး "
+                           "⚙️ Settings > Clone No.10 မှာပဲ အသစ် Paste လုပ်ပါ။ Clone အဟောင်း မပျက်ပါ။")
+    if r.status_code == 200:
+        data = r.json() or {}
+        items = []
+        if isinstance(data, list):
+            items = data
+        elif isinstance(data, dict):
+            for kk in ("data", "clones", "voices", "items"):
+                v = data.get(kk)
+                if isinstance(v, list):
+                    items = v; break
+                if isinstance(v, dict):
+                    for kk2 in ("data", "clones", "voices", "items"):
+                        if isinstance(v.get(kk2), list):
+                            items = v[kk2]; break
+                    if items:
+                        break
+        def _cid(it):
+            return it.get("id") or it.get("clone_id") or it.get("voice_id") if isinstance(it, dict) else None
+        for it in items:
+            if isinstance(it, dict) and it.get("name") == "Y&S Clone No.10" and _cid(it):
+                return {"ok": True, "clone_id": _cid(it),
+                        "message": "✅ Clone No.10 ပုံသေ ချိတ်ပြီးပြီ — Dashboard မှာ Public ဖြစ်ဖို့ စစ်ပါ။"}
+        for it in items:
+            if _cid(it):
+                return {"ok": True, "clone_id": _cid(it),
+                        "message": "✅ ရှိပြီးသား Clone ကို Clone No.10 အဖြစ် ချိတ်လိုက်ပြီ — Dashboard မှာ Public စစ်ပါ။"}
+    if not consent:
+        raise RuntimeError("Clone အသစ် ဖန်တီးဖို့ အသံပိုင်ရှင် ခွင့်ပြုချက် အမှန်ခြစ် နှိပ်ပါ။ (ရှိပြီးသား Clone ချိတ်ဖို့ မလိုပါ)")
     sample = _clone_sample_path("voice10")
     if not sample.exists():
         raise RuntimeError("Clone No.10 နမူနာ မတွေ့ပါ။")
@@ -2610,6 +2639,8 @@ def replicavox_setup(key: str, consent: bool) -> dict:
                              "description": "Y&S Recap fixed Clone No.10"},
                        files={"file": (sample.name, fh, "audio/mpeg")},
                        timeout=httpx.Timeout(180, connect=30))
+    if r.status_code in (401, 403):
+        raise RuntimeError("❌ Replicavox Key မမှန်ပါ (401) — Dashboard > API မှာ Key အသစ် ဖန်တီးပြီး ⚙️ Settings > Clone No.10 မှာပဲ Paste လုပ်ပါ။")
     if r.status_code not in (200, 201):
         raise RuntimeError(f"Clone No.10 ဖန်တီးလို့ မရပါ (HTTP {r.status_code}) — Key စစ်ပါ၊ Free clone ၁ ခု ပြည့်နေရင် Dashboard မှာ အဟောင်း ဖျက်ပါ။")
     data = r.json() or {}
@@ -2618,7 +2649,6 @@ def replicavox_setup(key: str, consent: bool) -> dict:
         raise RuntimeError("Clone ID ပြန်မရပါ — Dashboard မှာ စစ်ပါ။")
     return {"ok": True, "clone_id": cid,
             "message": "✅ Clone No.10 ဖန်တီးပြီးပြီ — Replicavox Dashboard မှာ Public ပြောင်းပါ၊ ပြီးရင် ပုံသေ သုံးလို့ရပြီ။"}
-
 
 def _clone_once(text: str, opts: dict, out: Path) -> None:
     """Clone routes ONLY, retried: own Colab URL -> OmniVoice mirrors.
@@ -2732,6 +2762,13 @@ def _synth_clone(text: str, opts: dict, out: Path) -> str:
 def clone_status(hf_token: str = "", clone_server_url: str = "",
                  replicavox_key: str = "", replicavox_clone_id: str = "") -> dict:
     if replicavox_key and replicavox_clone_id:
+        try:
+            r = httpx.get(f"{REPLICAVOX_BASE}/audio/clones",
+                          headers={"Authorization": f"Bearer {_replicavox_key_clean(replicavox_key)}"}, timeout=30)
+            if r.status_code in (401, 403):
+                return {"ok": False, "message": "❌ Replicavox Key မမှန်ပါ (401) — ⚙️ Settings > Clone No.10 မှာ Key အသစ် Paste လုပ်ပြီး ချိတ်မည် နှိပ်ပါ။"}
+        except Exception:
+            pass
         return {"ok": True, "message": "✅ Clone No.10 ပုံသေ (Replicavox) ချိတ်ထားပြီ — Free 15,000 စာလုံး/လ။"}
     if replicavox_key:
         return {"ok": False, "message": REPLICAVOX_SETUP_MSG}
