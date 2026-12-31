@@ -55,7 +55,7 @@ def _env_int(name: str, default: int, lo: int, hi: int) -> int:
 # host core, each with frame buffers -> OOM/restart on Render free).
 FFMPEG_THREADS = _env_int("FFMPEG_THREADS", 1, 1, 4)  # v2300: 1 thread fastest on Render free 0.1 CPU (measured)
 TTS_WORKERS = _env_int("TTS_WORKERS", 8, 1, 8)  # network-bound
-VERSION = "v2026-12-30-1800"
+VERSION = "v2026-12-30-1900"
 
 BASE = Path(__file__).resolve().parent
 JOBS_DIR = Path(os.environ.get("RECAP_JOBS_DIR", BASE / "jobs"))
@@ -1187,14 +1187,19 @@ def extract_audio(video: Path, wav: Path) -> None:
 
 _whisper_model = None
 _whisper_lock = threading.Lock()
+_whisper_gen = 0  # v1900: idle-release generation (see below)
 
 
 def _get_whisper_model():
-    """Load from the image cache on demand. The model is RELEASED after
-    each transcript (see transcribe): keeping ctranslate2 resident while
-    ffmpeg renders was a large slice of the 512 MB budget. Tiny reloads
-    from local cache in seconds; no re-download."""
-    global _whisper_model
+    """Load from the image cache on demand. v1900: the model stays
+    resident between the phone's 60s transcript chunks (reloading
+    tiny from cache before EVERY chunk added seconds x chunk count)
+    and is released after 120s idle instead — before any render,
+    which comes minutes later. A new transcript bumps the generation
+    so a stale idle timer can never free a model in use."""
+    global _whisper_model, _whisper_gen
+    with _whisper_lock:
+        _whisper_gen += 1  # invalidate any pending idle-release
     if _whisper_model is None:
         with _whisper_lock:
             if _whisper_model is None:
@@ -1221,6 +1226,25 @@ def _release_whisper_model() -> None:
         _whisper_model = None
     gc.collect()
     _malloc_trim()
+
+
+def _release_whisper_later(delay: float = 120.0) -> None:
+    """v1900: free the model only after `delay`s with no new
+    transcript, so back-to-back phone chunks reuse it but the
+    512 MB budget is back before render/manual wait."""
+    global _whisper_gen
+    with _whisper_lock:
+        _whisper_gen += 1
+        gen = _whisper_gen
+
+    def _later():
+        time.sleep(delay)
+        with _whisper_lock:
+            stale = gen != _whisper_gen
+        if not stale:
+            _release_whisper_model()
+
+    threading.Thread(target=_later, daemon=True).start()
 
 
 WHISPER_CHUNK_SEC = 60.0  # OOM guard: never feed Whisper >60s at once
@@ -1368,10 +1392,10 @@ def transcribe(wav: Path, progress_cb=None, source_language: str = "auto") -> li
             gc.collect()
             _malloc_trim()
     finally:
-        # Free the model BEFORE the (long, manual) translation wait and
-        # the render, so ffmpeg gets the full 512 MB.
+        # v1900: keep the model for the next phone chunk; idle-release
+        # after 120s (render path also frees it immediately).
         del model
-        _release_whisper_model()
+        _release_whisper_later()
     out.sort(key=lambda x: (x["start"], x["end"]))
     if not out:
         raise RuntimeError("စာသား ပြောင်းလို့ မရပါ — Video ထဲ စကားပြောသံ မကြားရပါ။")
@@ -1477,8 +1501,10 @@ def transcribe_assemblyai(wav: Path, api_key: str, source_language: str = "auto"
         audio_url = up.json().get("upload_url")
         if not audio_url:
             raise RuntimeError("AssemblyAI upload_url မရပါ။")
+        # v1900: no speaker_labels — diarization adds a whole extra
+        # pass; lines break on pauses/sentence ends instead.
         payload = {"audio_url": audio_url, "punctuate": True,
-                   "format_text": True, "speaker_labels": True}
+                   "format_text": True}
         if source_language in ("zh", "en"):
             payload["language_code"] = source_language
         else:
@@ -1513,8 +1539,8 @@ def transcribe_assemblyai(wav: Path, api_key: str, source_language: str = "auto"
                 raise RuntimeError("AssemblyAI error: " + str(data.get("error") or "unknown")[:200])
             # v0500: no progress_cb(0,0) here — it reset step-2 percent
             # to 0 on every poll; the run_job heartbeat estimator
-            # advances it live instead.
-            time.sleep(3)
+            # advances it live instead. v1900: poll 1.5s, not 3s.
+            time.sleep(1.5)
         raise RuntimeError("AssemblyAI စောင့်ချိန် ကျော်သွားပါတယ်။")
     except RuntimeError:
         raise
@@ -5607,23 +5633,30 @@ async def phone_transcribe(audio: UploadFile = File(...),
         # One 60s chunk per request, serialized + off event loop: short
         # requests survive proxy timeouts, Whisper never stacks (502).
         with heavy_slot():
-            r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
-                     "-threads", "1", "-i", str(src), "-ac", "1", "-ar", "16000",
-                     "-c:a", "pcm_s16le", str(wav)])
-            if r.returncode != 0:
-                raise HTTPException(400, "အသံဖိုင် ဖတ်လို့ မရပါ။")
-            total = probe_duration(wav)
             key = x_assemblyai_key.strip()
+            transcript = None
+            total = 0.0
             if key:
+                # v1900: phone audio is already 16k MP3 — send it to
+                # AssemblyAI as-is; the ffmpeg WAV conversion per 60s
+                # chunk on 0.1 CPU was pure delay.
                 try:
-                    transcript = transcribe_assemblyai(wav, key, source_language)
+                    transcript = transcribe_assemblyai(src, key, source_language)
                     log.append("Transcript: AssemblyAI (server proxy)")
+                    total = (transcript[-1]["end"] if transcript else 0.0)
                 except RuntimeError as e:
                     log.append(f"⚠️ AssemblyAI မရလို့ Whisper သုံးပါတယ်: {e}")
-                    transcript = transcribe(wav, source_language=source_language)
-            else:
+                    transcript = None
+            if transcript is None:
+                r = run(["ffmpeg", "-nostats", "-loglevel", "error", "-y",
+                         "-threads", "1", "-i", str(src), "-ac", "1",
+                         "-ar", "16000", "-c:a", "pcm_s16le", str(wav)])
+                if r.returncode != 0:
+                    raise HTTPException(400, "အသံဖိုင် ဖတ်လို့ မရပါ။")
+                total = probe_duration(wav)
                 transcript = transcribe(wav, source_language=source_language)
-                log.append("Transcript: Whisper (server, audio only)")
+                if not key:
+                    log.append("Transcript: Whisper (server, audio only)")
             lines = merge_transcript_lines(transcript)
             off = max(0.0, float(offset_sec or 0))
             for l in lines:
