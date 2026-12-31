@@ -916,7 +916,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-2100</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-2200</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -5967,7 +5967,7 @@ $('set_brand_apply').classList.toggle('on',!!settings.brand_apply);
 if($('set_clone'))$('set_clone').classList.toggle('on',settings.clone_enabled!==false);
 if($('set_hf_token')){$('set_hf_token').value=settings.hf_token||'';$('set_hf_token').onchange=e=>{settings.hf_token=e.target.value.trim();saveSettings('HF Token သိမ်းပြီ။');};}
 if($('set_clone_url')){$('set_clone_url').value=settings.clone_server_url||'';$('set_clone_url').onchange=e=>{settings.clone_server_url=e.target.value.trim().replace(/\/$/,'');saveSettings('Clone Server URL သိမ်းပြီ။');};}
-if($('set_replicavox_key')){$('set_replicavox_key').value=settings.replicavox_key||'';const _rk=()=>{settings.replicavox_key=$('set_replicavox_key').value.trim();saveSettings(settings.replicavox_key?'✅ Replicavox Key သိမ်းပြီ — ခွင့်ပြုချက်ခြစ်ပြီး Clone No.10 ဖန်တီးမည် နှိပ်ပါ။':'Replicavox Key မရှိသေးပါ။');};$('set_replicavox_key').onchange=_rk;$('set_replicavox_key').oninput=_rk;if($('replicavoxSave'))$('replicavoxSave').onclick=_rk;}
+if($('set_replicavox_key')){$('set_replicavox_key').value=settings.replicavox_key||'';const _rk=()=>{settings.replicavox_key=(($('set_replicavox_key').value||'').match(/sk_[A-Za-z0-9_-]+/)||[$('set_replicavox_key').value.trim().replace(/^Bearer\s+/i,'').replace(/[\s"']/g,'')])[0];saveSettings(settings.replicavox_key?'✅ Replicavox Key သိမ်းပြီ — ခွင့်ပြုချက်ခြစ်ပြီး Clone No.10 ဖန်တီးမည် နှိပ်ပါ။':'Replicavox Key မရှိသေးပါ။');};$('set_replicavox_key').onchange=_rk;$('set_replicavox_key').oninput=_rk;if($('replicavoxSave'))$('replicavoxSave').onclick=_rk;}
 if($('cloneIdMsg'))$('cloneIdMsg').textContent=settings.replicavox_clone_id?'✅ Clone No.10 ပုံသေ ချိတ်ထားပြီ။':'Clone No.10 မချိတ်ရသေးပါ။';
 $('set_watermark').value=settings.watermark||'Y&SRECAP';
 $('assemblySaved').innerHTML=localStorage.getItem(AKEY)?'<span class="badge2">✅ '+maskKey(localStorage.getItem(AKEY))+'</span>':'မထည့်ရသေးပါ';
@@ -6009,7 +6009,7 @@ $('set_brand_apply').onclick=()=>{settings.brand_apply=!settings.brand_apply;
 $('set_brand_apply').classList.toggle('on',settings.brand_apply);saveSettings();};
 $('set_watermark').oninput=()=>{settings.watermark=$('set_watermark').value;saveSettings();};
 if($('set_clone')){$('set_clone').classList.add('on');$('set_clone').onclick=()=>{settings.clone_enabled=true;$('set_clone').classList.add('on');saveSettings('🎙️ Clone No.10 က Clone အစစ်ပဲ သုံးမယ် — Thiha/Nilar အစားမထိုးပါ။');};}
-if($('cloneSetup'))$('cloneSetup').onclick=async()=>{const b=$('cloneSetup');b.disabled=true;$('cloneMsg').textContent='⏳ Clone No.10 ဖန်တီးနေဆဲ…';try{settings.replicavox_key=($('set_replicavox_key').value||'').trim();const r=await fetch('/api/clone/setup-replicavox',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({replicavox_key:settings.replicavox_key,consent:!!$('cloneConsent').checked})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||'Clone ဖန်တီးလို့ မရပါ');settings.replicavox_clone_id=d.clone_id;saveSettings(d.message||'✅ Clone No.10 ချိတ်ပြီးပြီ။');$('cloneMsg').textContent=d.message||'✅ Clone No.10 ချိတ်ပြီးပြီ။';syncSettingsUI();}catch(e){$('cloneMsg').textContent='⚠️ '+e.message;}finally{b.disabled=false;}};
+if($('cloneSetup'))$('cloneSetup').onclick=async()=>{const b=$('cloneSetup');b.disabled=true;$('cloneMsg').textContent='⏳ Clone No.10 ဖန်တီးနေဆဲ…';try{settings.replicavox_key=(($('set_replicavox_key').value||'').match(/sk_[A-Za-z0-9_-]+/)||[($('set_replicavox_key').value||'').trim().replace(/^Bearer\s+/i,'').replace(/[\s"']/g,'')])[0];$('set_replicavox_key').value=settings.replicavox_key;const r=await fetch('/api/clone/setup-replicavox',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({replicavox_key:settings.replicavox_key,consent:!!$('cloneConsent').checked})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||'Clone ဖန်တီးလို့ မရပါ');settings.replicavox_clone_id=d.clone_id;saveSettings(d.message||'✅ Clone No.10 ချိတ်ပြီးပြီ။');$('cloneMsg').textContent=d.message||'✅ Clone No.10 ချိတ်ပြီးပြီ။';syncSettingsUI();}catch(e){$('cloneMsg').textContent='⚠️ '+e.message;}finally{b.disabled=false;}};
 if($('cloneTest'))$('cloneTest').onclick=async()=>{const b=$('cloneTest');b.disabled=true;$('cloneMsg').textContent='⏳ Clone Server စစ်နေဆဲ…';try{const r=await fetch('/api/settings/test-clone?'+new URLSearchParams({hf_token:settings.hf_token||'',clone_server_url:settings.clone_server_url||'',replicavox_key:settings.replicavox_key||'',replicavox_clone_id:settings.replicavox_clone_id||''}));const d=await r.json();$('cloneMsg').textContent=d.message||(d.ok?'✅ Clone Server အလုပ်လုပ်ပါတယ်။':'⚠️ Clone Server မရပါ။');}catch(e){$('cloneMsg').textContent='⚠️ Clone Server စစ်လို့ မရပါ — အင်တာနက် စစ်ပြီး ထပ်နှိပ်ပါ။';}finally{b.disabled=false;}};
 $('set_render_mode').addEventListener('change',()=>resolveRenderMode());
 $('set_reset').onclick=()=>{settings={...SET_DEFAULTS};saveSettings('↺ မူလအတိုင်း ပြန်ထားပြီ။');syncSettingsUI();};
@@ -6235,7 +6235,7 @@ try{ysRestoreManualCtx();}catch(e){}
    forever and tapping Refresh could never clear it. */
 (function(){
  var verEl=document.querySelector('.ver');
- var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-2100';
+ var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-2200';
  try{var saved=sessionStorage.getItem('ys_saved_json');
   if(saved){var ji=document.getElementById('jsonInput');
    if(ji&&!ji.value){ji.value=saved;ji.dispatchEvent(new Event('input'));}}
