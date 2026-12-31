@@ -428,10 +428,10 @@ input[type=range]{accent-color:#4f46e5}
       <div class="mode" data-v="dialogue"><b>🎙 AI Dialogue Recap</b><small>စကားမပြောနေရာ မူရင်းအသံ · စကားပြောနေရာ AI အသံပဲ</small></div>
       <div class="mode" data-v="subtitle"><b>Subtitle Mode</b><small>မူရင်းအသံထား · မြန်မာစာတန်းပဲ ထိုး</small></div>
     </div>
-    <div id="scriptWrap" style="display:none"><div class="note">📝 <b>AI Script Recap</b>: ဖုန်းက Timestamp ပါတဲ့ Frame ပုံစုတွေ (၁၀ မိနစ် ≈ ၅ ပုံ) ထုတ်ပြီး Transcript နဲ့အတူ Gemini ကို ပို့မယ်။ Gemini Key ရှိရင် အလိုအလျောက်၊ မရှိရင် ပုံတွေ သိမ်း/Share ပြီး Gemini မှာ ကိုယ်တိုင် တွဲပို့ရမယ်။ Pro Recap က အရင် DeepClip ပုံစံအတိုင်းပဲ မပြောင်းပါ။ ၃၀ မိနစ်အထိ။</div></div>
+    <div id="scriptWrap" style="display:none"><div class="note">📝 <b>AI Script Recap</b>: ဖုန်းက Timestamp ပါတဲ့ Frame ပုံစုတွေ (၁၀ မိနစ် ≈ ၅ ပုံ) ထုတ်ပြီး Transcript နဲ့အတူ Gemini ကို ပို့မယ်။ ပုံတွေ သိမ်း/Share ပြီး Gemini မှာ ကိုယ်တိုင် တွဲပို့လို့လည်း ရတယ်။ Pro Recap က အရင် DeepClip ပုံစံအတိုင်းပဲ မပြောင်းပါ။ ၃၀ မိနစ်အထိ။</div></div>
     <div id="longTargetWrap" style="display:none">
     <label class="lab">Long Recap Output ကြာချိန် — အလိုအလျောက် (Auto)</label><div class="note">🤖 ကြာချိန် မသတ်မှတ်ပါ — ဇာတ်လမ်း ဇာတ်အိမ် အပြည့်ပါဖို့ လိုသလောက် Gemini က သူ့ဘာသာ ဆုံးဖြတ်မယ် (Hook → ဇာတ်သိမ်း အပြည့်)။</div>
-    <div class="note">🎬 Long Recap: Hook အရင်၊ ဇာတ်သိမ်း အပြည့်ပါမယ်။ ကြာချိန် အလိုအလျောက်ပါ။ ၂ နာရီ / 2GB အထိ ရတယ်။ 📱 ဖုန်း Hardware ဆို Video အပြည့် မတင်ဘူး — အသံသေးသေးပဲ တင်ပြီး ရွေးထားတဲ့ အကွက်တွေပဲ ဖုန်းထဲက Render လုပ်မယ်။ AssemblyAI + Gemini Key ရှိရင် အမြန်ဆုံး။ <b>၃၀ မိနစ်ကျော် Long ဆို AssemblyAI Key ထည့်ထားတာ အကောင်းဆုံး</b> — မရှိရင် Server Whisper (tiny) က တရုတ်စကား အမှားများပြီး Gemini ဇာတ်ကြောင်း လွဲနိုင်တယ်။</div>
+    <div class="note">🎬 Long Recap: Hook အရင်၊ ဇာတ်သိမ်း အပြည့်ပါမယ်။ ကြာချိန် အလိုအလျောက်ပါ။ ၂ နာရီ / 2GB အထိ ရတယ်။ 📱 ဖုန်း Hardware ဆို Video အပြည့် မတင်ဘူး — အသံသေးသေးပဲ တင်ပြီး ရွေးထားတဲ့ အကွက်တွေပဲ ဖုန်းထဲက Render လုပ်မယ်။</div>
     </div>
     <label class="lab">အချိုး</label>
     <div class="seg" id="ratioSeg">
@@ -491,7 +491,7 @@ input[type=range]{accent-color:#4f46e5}
     <button class="btn primary" id="voicePreview" style="margin-top:16px">▶ ထုတ်မယ့်အသံ နားထောင်မယ်</button>
     <div class="note" id="previewNote">ဒီခလုတ်က Video ထဲ တကယ်ထွက်မယ့် အသံအတိအကျပါ (ရွေးထားတဲ့ အသံ/အမြန်နှုန်း/အသံနိမ့်မြင့်/ပီသမှု)။ ထပ်နှိပ်ရင် ရပ်မယ်။</div>
     <div class="err" id="previewErr"></div>
-    <div class="note">🎙️ Clone No.10: ကတ်ပေါ်က <b>▶ နမူနာ</b> နှိပ်လိုက်ရင် အဲ့အသံကို ရွေးပြီး Video Output က အဲ့နမူနာအသံအတိုင်း Clone ထွက်မယ်။</div><div class="note">🎙 Clone အစစ်ပဲ သုံးမယ် — မရရင် Thiha/Nilar အစားမထိုးဘဲ ရပ်ပြီး Settings မှာ Clone No.10 ချိတ်ခိုင်းမယ်။</div>
+    <div class="note">🎙️ Clone No.10: ကတ်ပေါ်က <b>▶ နမူနာ</b> နှိပ်လိုက်ရင် အဲ့အသံကို ရွေးပြီး Video Output က အဲ့နမူနာအသံအတိုင်း Clone ထွက်မယ်။</div><div class="note">🎙 Clone အစစ်ပဲ သုံးမယ် — မရရင် Thiha/Nilar အစားမထိုးဘဲ ရပ်မယ်။</div>
   </div>
 
   <div class="panel" id="pSub">
@@ -645,10 +645,6 @@ input[type=range]{accent-color:#4f46e5}
       <li>📋 Copy ကူးမယ် နှိပ်ပါ၊ နောက်တစ်ခါ ထပ်နှိပ်ရင် Gemini တန်းပွင့်မယ် — Paste လုပ်ပို့ပါ။</li>
       <li>Gemini ပြန်ပေးတဲ့ JSON ကို Copy ကူးပြီး အောက်အကွက်မှာ ထည့်ပါ။</li>
       <li>Thiha အသံ + Sync + Render အလိုအလျောက် ဆက်လုပ်မယ်။</li></ol></div>
-    <div class="rowline"><span>AssemblyAI Key (Transcript)</span><b id="gemTabAssembly">-</b></div>
-    <div class="rowline"><span>Gemini Key (Caption/Hashtag)</span><b id="gemTabGemini">-</b></div>
-    <div class="note">Key တွေက ⚙️ ဆက်တင် မှာ ထည့်ရတယ် — Browser ထဲမှာပဲ သိမ်းတယ်။ Gemini Key မရှိလည်း Manual JSON နဲ့ အလုပ်လုပ်တယ်။</div>
-    <button class="btn" id="gemTabSettings" style="width:100%;margin-top:10px">⚙️ ဆက်တင် မှာ Key ထည့်မယ်</button>
     <button class="btn primary" id="gemTabManual" style="width:100%;margin-top:10px">📋 Prompt / JSON အကွက်သို့ သွားမယ်</button>
     <div class="note" id="gemTabNote">Transcript မပြီးသေးရင် Prompt အကွက် မပေါ်သေးပါ — အရင် ▶ စတင်ထုတ်မယ် နှိပ်ပါ။</div>
   </div>
@@ -920,7 +916,7 @@ input[type=range]{accent-color:#4f46e5}
 </div></div>
 <div id="toast" role="alert"></div>
 <button id="reselectBtn" class="btn primary" style="display:none;position:fixed;left:16px;right:16px;bottom:92px;z-index:9999">📁 Video ပြန်ရွေးမယ်</button>
-<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-2000</span></div>
+<div class="bottom" id="bottomBar" style="display:none"><div class="sum"><b id="sumTop">Video မရွေးရသေး</b><span id="sumBot">Video ရွေးပြီးရင် စတင်လို့ရပါပြီ</span> <span class="ver">v2026-12-30-2100</span></div>
 <button id="go">▶ စတင်ထုတ်မယ်</button></div>
 
 <script>
@@ -4580,15 +4576,10 @@ $('thumbPct').oninput=()=>{$('thumbPctVal').textContent=$('thumbPct').value+'%';
 
 // ---- Gemini tab ----
 function syncGeminiTab(){
-  const a=localStorage.getItem('ys_assemblyai_key');
-  const g=localStorage.getItem('ys_gemini_key');
-  $('gemTabAssembly').textContent=a?('✅ ••••'+a.slice(-4)):'မထည့်ရသေး (Whisper သုံးမယ်)';
-  $('gemTabGemini').textContent=g?('✅ ••••'+g.slice(-4)):'မထည့်ရသေး (Manual JSON သုံးမယ်)';
   $('gemTabNote').textContent=$('manualCard').style.display!=='none'?
     '✅ Prompt အဆင်သင့်ဖြစ်ပြီ — 📋 Prompt / JSON အကွက်သို့ သွားမယ် ကို နှိပ်ပါ။':
     'Transcript မပြီးသေးရင် Prompt အကွက် မပေါ်သေးပါ — အရင် ▶ စတင်ထုတ်မယ် နှိပ်ပါ။';
 }
-$('gemTabSettings').onclick=()=>$('settingsBtn').click();
 $('gemTabManual').onclick=()=>{
   if($('manualCard').style.display!=='none')
     $('manualCard').scrollIntoView({behavior:'smooth'});
@@ -6244,7 +6235,7 @@ try{ysRestoreManualCtx();}catch(e){}
    forever and tapping Refresh could never clear it. */
 (function(){
  var verEl=document.querySelector('.ver');
- var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-2000';
+ var CUR=(verEl&&verEl.textContent||'').trim()||'v2026-12-30-2100';
  try{var saved=sessionStorage.getItem('ys_saved_json');
   if(saved){var ji=document.getElementById('jsonInput');
    if(ji&&!ji.value){ji.value=saved;ji.dispatchEvent(new Event('input'));}}
